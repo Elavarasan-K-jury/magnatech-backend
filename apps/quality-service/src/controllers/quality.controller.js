@@ -1,0 +1,195 @@
+const { qualityService } = require('../services')
+const { sendSuccess } = require('@aerospace/shared-utils')
+
+function meta(req) {
+  return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
+}
+
+class QualityController {
+
+  /* ─────────── QUALITY PLAN ─────────── */
+
+  async findAllQualityPlans(req, res, next) {
+    try { const result = await qualityService.findAllQualityPlans(req.query); sendSuccess(res, result.data, 'Quality plans fetched') }
+    catch (e) { next(e) }
+  }
+  async createQualityPlan(req, res, next) {
+    try { const result = await qualityService.createQualityPlan(req.body); sendSuccess(res, result, 'Quality plan created', 201) }
+    catch (e) { next(e) }
+  }
+  async findQualityPlanById(req, res, next) {
+    try { const result = await qualityService.findQualityPlanById(req.params.id); sendSuccess(res, result, 'Quality plan fetched') }
+    catch (e) { next(e) }
+  }
+  async updateQualityPlan(req, res, next) {
+    try { const result = await qualityService.updateQualityPlan(req.params.id, req.body); sendSuccess(res, result, 'Quality plan updated') }
+    catch (e) { next(e) }
+  }
+  async deleteQualityPlan(req, res, next) {
+    try { await qualityService.deleteQualityPlan(req.params.id); sendSuccess(res, null, 'Quality plan deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── INCOMING INSPECTION ─────────── */
+
+  async findAllIncomingInspections(req, res, next) {
+    try { const result = await qualityService.findAllIncomingInspections(req.query); sendSuccess(res, result.data, 'Incoming inspections fetched') }
+    catch (e) { next(e) }
+  }
+  async createIncomingInspection(req, res, next) {
+    try { const result = await qualityService.createIncomingInspection(req.body); sendSuccess(res, result, 'Incoming inspection created', 201) }
+    catch (e) { next(e) }
+  }
+  async findIncomingInspectionById(req, res, next) {
+    try { const result = await qualityService.findIncomingInspectionById(req.params.id); sendSuccess(res, result, 'Incoming inspection fetched') }
+    catch (e) { next(e) }
+  }
+  async updateIncomingInspection(req, res, next) {
+    try { const result = await qualityService.updateIncomingInspection(req.params.id, req.body); sendSuccess(res, result, 'Incoming inspection updated') }
+    catch (e) { next(e) }
+  }
+  async deleteIncomingInspection(req, res, next) {
+    try { await qualityService.deleteIncomingInspection(req.params.id); sendSuccess(res, null, 'Incoming inspection deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── INPROCESS INSPECTION ─────────── */
+
+  async findAllInprocessInspections(req, res, next) {
+    try { const result = await qualityService.findAllInprocessInspections(req.query); sendSuccess(res, result.data, 'Inprocess inspections fetched') }
+    catch (e) { next(e) }
+  }
+  async createInprocessInspection(req, res, next) {
+    try { const result = await qualityService.createInprocessInspection(req.body); sendSuccess(res, result, 'Inprocess inspection created', 201) }
+    catch (e) { next(e) }
+  }
+  async findInprocessInspectionById(req, res, next) {
+    try { const result = await qualityService.findInprocessInspectionById(req.params.id); sendSuccess(res, result, 'Inprocess inspection fetched') }
+    catch (e) { next(e) }
+  }
+  async updateInprocessInspection(req, res, next) {
+    try { const result = await qualityService.updateInprocessInspection(req.params.id, req.body); sendSuccess(res, result, 'Inprocess inspection updated') }
+    catch (e) { next(e) }
+  }
+  async deleteInprocessInspection(req, res, next) {
+    try { await qualityService.deleteInprocessInspection(req.params.id); sendSuccess(res, null, 'Inprocess inspection deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── FINAL INSPECTION ─────────── */
+
+  async findAllFinalInspections(req, res, next) {
+    try { const result = await qualityService.findAllFinalInspections(req.query); sendSuccess(res, result.data, 'Final inspections fetched') }
+    catch (e) { next(e) }
+  }
+  async createFinalInspection(req, res, next) {
+    try { const result = await qualityService.createFinalInspection(req.body); sendSuccess(res, result, 'Final inspection created', 201) }
+    catch (e) { next(e) }
+  }
+  async findFinalInspectionById(req, res, next) {
+    try { const result = await qualityService.findFinalInspectionById(req.params.id); sendSuccess(res, result, 'Final inspection fetched') }
+    catch (e) { next(e) }
+  }
+  async updateFinalInspection(req, res, next) {
+    try { const result = await qualityService.updateFinalInspection(req.params.id, req.body); sendSuccess(res, result, 'Final inspection updated') }
+    catch (e) { next(e) }
+  }
+  async deleteFinalInspection(req, res, next) {
+    try { await qualityService.deleteFinalInspection(req.params.id); sendSuccess(res, null, 'Final inspection deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── FAI REPORT ─────────── */
+
+  async findAllFAIReports(req, res, next) {
+    try { const result = await qualityService.findAllFAIReports(req.query); sendSuccess(res, result.data, 'FAI reports fetched') }
+    catch (e) { next(e) }
+  }
+  async createFAIReport(req, res, next) {
+    try { const result = await qualityService.createFAIReport(req.body); sendSuccess(res, result, 'FAI report created', 201) }
+    catch (e) { next(e) }
+  }
+  async findFAIReportById(req, res, next) {
+    try { const result = await qualityService.findFAIReportById(req.params.id); sendSuccess(res, result, 'FAI report fetched') }
+    catch (e) { next(e) }
+  }
+  async updateFAIReport(req, res, next) {
+    try { const result = await qualityService.updateFAIReport(req.params.id, req.body); sendSuccess(res, result, 'FAI report updated') }
+    catch (e) { next(e) }
+  }
+  async deleteFAIReport(req, res, next) {
+    try { await qualityService.deleteFAIReport(req.params.id); sendSuccess(res, null, 'FAI report deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── DIMENSION REPORT ─────────── */
+
+  async findAllDimensionReports(req, res, next) {
+    try { const result = await qualityService.findAllDimensionReports(req.query); sendSuccess(res, result.data, 'Dimension reports fetched') }
+    catch (e) { next(e) }
+  }
+  async createDimensionReport(req, res, next) {
+    try { const result = await qualityService.createDimensionReport(req.body); sendSuccess(res, result, 'Dimension report created', 201) }
+    catch (e) { next(e) }
+  }
+  async findDimensionReportById(req, res, next) {
+    try { const result = await qualityService.findDimensionReportById(req.params.id); sendSuccess(res, result, 'Dimension report fetched') }
+    catch (e) { next(e) }
+  }
+  async updateDimensionReport(req, res, next) {
+    try { const result = await qualityService.updateDimensionReport(req.params.id, req.body); sendSuccess(res, result, 'Dimension report updated') }
+    catch (e) { next(e) }
+  }
+  async deleteDimensionReport(req, res, next) {
+    try { await qualityService.deleteDimensionReport(req.params.id); sendSuccess(res, null, 'Dimension report deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── INSTRUMENT ─────────── */
+
+  async findAllInstruments(req, res, next) {
+    try { const result = await qualityService.findAllInstruments(req.query); sendSuccess(res, result.data, 'Instruments fetched') }
+    catch (e) { next(e) }
+  }
+  async createInstrument(req, res, next) {
+    try { const result = await qualityService.createInstrument(req.body); sendSuccess(res, result, 'Instrument created', 201) }
+    catch (e) { next(e) }
+  }
+  async findInstrumentById(req, res, next) {
+    try { const result = await qualityService.findInstrumentById(req.params.id); sendSuccess(res, result, 'Instrument fetched') }
+    catch (e) { next(e) }
+  }
+  async updateInstrument(req, res, next) {
+    try { const result = await qualityService.updateInstrument(req.params.id, req.body); sendSuccess(res, result, 'Instrument updated') }
+    catch (e) { next(e) }
+  }
+  async deleteInstrument(req, res, next) {
+    try { await qualityService.deleteInstrument(req.params.id); sendSuccess(res, null, 'Instrument deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── CALIBRATION PLAN ─────────── */
+
+  async findAllCalibrationPlans(req, res, next) {
+    try { const result = await qualityService.findAllCalibrationPlans(req.query); sendSuccess(res, result.data, 'Calibration plans fetched') }
+    catch (e) { next(e) }
+  }
+  async createCalibrationPlan(req, res, next) {
+    try { const result = await qualityService.createCalibrationPlan(req.body); sendSuccess(res, result, 'Calibration plan created', 201) }
+    catch (e) { next(e) }
+  }
+  async findCalibrationPlanById(req, res, next) {
+    try { const result = await qualityService.findCalibrationPlanById(req.params.id); sendSuccess(res, result, 'Calibration plan fetched') }
+    catch (e) { next(e) }
+  }
+  async updateCalibrationPlan(req, res, next) {
+    try { const result = await qualityService.updateCalibrationPlan(req.params.id, req.body); sendSuccess(res, result, 'Calibration plan updated') }
+    catch (e) { next(e) }
+  }
+  async deleteCalibrationPlan(req, res, next) {
+    try { await qualityService.deleteCalibrationPlan(req.params.id); sendSuccess(res, null, 'Calibration plan deleted') }
+    catch (e) { next(e) }
+  }
+}
+
+module.exports = { QualityController, qualityController: new QualityController() }

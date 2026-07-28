@@ -1,0 +1,25 @@
+const { DataTypes, Model } = require('sequelize')
+const sequelize = require('../config/database')
+
+class LogEntry extends Model {}
+
+LogEntry.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    logNo: { type: DataTypes.STRING(100), allowNull: false, field: 'log_no' },
+    date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
+    routeCardNo: { type: DataTypes.STRING(100), allowNull: false, field: 'route_card_no' },
+    operationDetail: { type: DataTypes.STRING(255), allowNull: true, field: 'operation_detail' },
+    machine: { type: DataTypes.STRING(200), allowNull: true, field: 'machine' },
+    operatorName: { type: DataTypes.STRING(200), allowNull: false, field: 'operator_name' },
+    startTime: { type: DataTypes.STRING(50), allowNull: true, field: 'start_time' },
+    endTime: { type: DataTypes.STRING(50), allowNull: true, field: 'end_time' },
+    quantityProduced: { type: DataTypes.INTEGER, defaultValue: 0, field: 'quantity_produced' },
+    quantityRejected: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity_rejected' },
+    rejectionReason: { type: DataTypes.TEXT, allowNull: true, field: 'rejection_reason' },
+    remarks: { type: DataTypes.TEXT, allowNull: true, field: 'remarks' },
+  },
+  { sequelize, tableName: 'log_entries', paranoid: true }
+)
+
+module.exports = LogEntry

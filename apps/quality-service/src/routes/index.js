@@ -1,0 +1,23 @@
+const { Router } = require('express')
+const healthRoutes = require('./health.routes')
+const qualityPlanRoutes = require('./quality-plan.routes')
+const incomingInspectionRoutes = require('./incoming-inspection.routes')
+const inprocessInspectionRoutes = require('./inprocess-inspection.routes')
+const finalInspectionRoutes = require('./final-inspection.routes')
+const faiReportRoutes = require('./fai-report.routes')
+const dimensionReportRoutes = require('./dimension-report.routes')
+const instrumentRoutes = require('./instrument.routes')
+const calibrationPlanRoutes = require('./calibration-plan.routes')
+
+const router = Router()
+router.use('/health', healthRoutes)
+router.use('/quality-plans', qualityPlanRoutes)
+router.use('/incoming-inspections', incomingInspectionRoutes)
+router.use('/inprocess-inspections', inprocessInspectionRoutes)
+router.use('/final-inspections', finalInspectionRoutes)
+router.use('/fai-reports', faiReportRoutes)
+router.use('/dimension-reports', dimensionReportRoutes)
+router.use('/instruments', instrumentRoutes)
+router.use('/calibration-plans', calibrationPlanRoutes)
+
+module.exports = router

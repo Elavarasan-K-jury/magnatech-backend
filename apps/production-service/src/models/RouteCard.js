@@ -1,0 +1,21 @@
+const { DataTypes, Model } = require('sequelize')
+const sequelize = require('../config/database')
+
+class RouteCard extends Model {}
+
+RouteCard.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    routeCardNo: { type: DataTypes.STRING(100), allowNull: false, field: 'route_card_no' },
+    workOrderId: { type: DataTypes.STRING(100), allowNull: false, field: 'work_order_id' },
+    workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },
+    partNumberName: { type: DataTypes.STRING(200), allowNull: true, field: 'part_number_name' },
+    revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
+    dateCreated: { type: DataTypes.DATEONLY, allowNull: true, field: 'date_created' },
+    totalOperations: { type: DataTypes.INTEGER, defaultValue: 0, field: 'total_operations' },
+    status: { type: DataTypes.STRING(50), defaultValue: 'Pending', field: 'status' },
+  },
+  { sequelize, tableName: 'route_cards', paranoid: true }
+)
+
+module.exports = RouteCard

@@ -1,0 +1,21 @@
+const { DataTypes, Model } = require('sequelize')
+const sequelize = require('../config/database')
+
+class EngineeringChangeNote extends Model {}
+
+EngineeringChangeNote.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    ecnNo: { type: DataTypes.STRING(100), allowNull: false, field: 'ecn_no' },
+    date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
+    productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },
+    productNo: { type: DataTypes.STRING(100), allowNull: true, field: 'product_no' },
+    name: { type: DataTypes.STRING(200), allowNull: true, field: 'name' },
+    revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
+    ecnDetails: { type: DataTypes.TEXT, allowNull: true, field: 'ecn_details' },
+    partNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'part_number' },
+  },
+  { sequelize, tableName: 'engineering_change_notes', paranoid: true }
+)
+
+module.exports = EngineeringChangeNote

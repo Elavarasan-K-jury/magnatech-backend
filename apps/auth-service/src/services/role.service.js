@@ -1,0 +1,74 @@
+const { Role, Permission } = require('../models')
+const { AppError, NotFoundError } = require('@aerospace/shared-utils')
+
+class RoleService {
+  async findAll() {
+    return Role.findAll({
+      include: [
+        { association: 'department', attributes: ['id', 'name', 'slug'] },
+        { association: 'permissions', attributes: ['id', 'name', 'slug', 'module'], through: { attributes: [] } },
+      ],
+    })
+  }
+
+  async findById(id) {
+    const role = await Role.findByPk(id, {
+      include: [
+        { association: 'department', attributes: ['id', 'name', 'slug'] },
+        { association: 'permissions', attributes: ['id', 'name', 'slug', 'module'], through: { attributes: [] } },
+      ],
+    })
+    if (!role) throw new NotFoundError('Role')
+    return role
+  }
+
+  async create(data) {
+    const existing = await Role.findOne({ where: { slug: data.slug } })
+    if (existing) throw new AppError(409, 'Role slug already exists')
+
+    const role = await Role.create({
+      name: data.name, slug: data.slug, description: data.description || null, departmentId: data.departmentId,
+    })
+
+    if (data.permissionIds && data.permissionIds.length > 0) {
+      const permissions = await Permission.findAll({ where: { id: data.permissionIds } })
+      await role.setPermissions(permissions)
+    }
+
+    return this.findById(role.id)
+  }
+
+  async update(id, data) {
+    const role = await Role.findByPk(id)
+    if (!role) throw new NotFoundError('Role')
+
+    await role.update({
+      ...(data.name !== undefined && { name: data.name }),
+      ...(data.description !== undefined && { description: data.description }),
+      ...(data.departmentId !== undefined && { departmentId: data.departmentId }),
+      ...(data.isActive !== undefined && { isActive: data.isActive }),
+    })
+
+    if (data.permissionIds) {
+      const permissions = await Permission.findAll({ where: { id: data.permissionIds } })
+      await role.setPermissions(permissions)
+    }
+
+    return this.findById(role.id)
+  }
+
+  async delete(id) {
+    const role = await Role.findByPk(id)
+    if (!role) throw new NotFoundError('Role')
+    await role.destroy()
+  }
+
+  async toggleStatus(id) {
+    const role = await Role.findByPk(id)
+    if (!role) throw new NotFoundError('Role')
+    await role.update({ isActive: !role.isActive })
+    return this.findById(role.id)
+  }
+}
+
+module.exports = { RoleService, roleService: new RoleService() }

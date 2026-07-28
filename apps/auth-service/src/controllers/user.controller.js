@@ -1,0 +1,80 @@
+const { userService } = require('../services')
+const { sendSuccess, sendPaginated } = require('@aerospace/shared-utils')
+
+class UserController {
+  async findAll(req, res, next) {
+    try {
+      const result = await userService.findAll(req.query)
+      sendPaginated(res, result.users, { total: result.total, page: result.page, limit: result.limit })
+    } catch (error) { next(error) }
+  }
+
+  async findById(req, res, next) {
+    try { const user = await userService.findById(req.params.id); sendSuccess(res, user) }
+    catch (error) { next(error) }
+  }
+
+  async create(req, res, next) {
+    try { const user = await userService.create(req.body); sendSuccess(res, user, 'User created', 201) }
+    catch (error) { next(error) }
+  }
+
+  async update(req, res, next) {
+    try { const user = await userService.update(req.params.id, req.body); sendSuccess(res, user, 'User updated') }
+    catch (error) { next(error) }
+  }
+
+  async delete(req, res, next) {
+    try { await userService.delete(req.params.id); sendSuccess(res, null, 'User deleted') }
+    catch (error) { next(error) }
+  }
+
+  async toggleStatus(req, res, next) {
+    try { const user = await userService.toggleStatus(req.params.id); sendSuccess(res, user, 'User status toggled') }
+    catch (error) { next(error) }
+  }
+
+  async updateRole(req, res, next) {
+    try { const user = await userService.updateRole(req.params.id, req.body.roleId); sendSuccess(res, user, 'User role updated') }
+    catch (error) { next(error) }
+  }
+
+  async updateDepartment(req, res, next) {
+    try { const user = await userService.updateDepartment(req.params.id, req.body.departmentId); sendSuccess(res, user, 'User department updated') }
+    catch (error) { next(error) }
+  }
+
+  async getPermissions(req, res, next) {
+    try { const permissions = await userService.getPermissions(req.params.id); sendSuccess(res, permissions) }
+    catch (error) { next(error) }
+  }
+
+  async updateUserPermissions(req, res, next) {
+    try {
+      const payload = req.body.permissionActions || req.body.permissionIds || req.body
+      const user = await userService.updateUserPermissions(req.params.id, payload)
+      sendSuccess(res, user, 'User permissions updated')
+    } catch (error) { next(error) }
+  }
+
+  async getPermissionActions(req, res, next) {
+    try {
+      const result = await userService.getUserPermissionActions(req.params.id)
+      sendSuccess(res, result)
+    } catch (error) { next(error) }
+  }
+
+  async resetPassword(req, res, next) {
+    try {
+      const user = await userService.resetPassword(req.params.id, req.body.password)
+      sendSuccess(res, user, 'Password reset successfully')
+    } catch (error) { next(error) }
+  }
+
+  async getUpcomingBirthdays(req, res, next) {
+    try { const birthdays = await userService.getUpcomingBirthdays(); sendSuccess(res, birthdays) }
+    catch (error) { next(error) }
+  }
+}
+
+module.exports = { UserController, userController: new UserController() }

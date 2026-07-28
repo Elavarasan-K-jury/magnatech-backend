@@ -1,0 +1,9 @@
+{
+  "name": "@aerospace/config",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  }
+}

@@ -1,0 +1,80 @@
+const { verifyToken, sendError } = require('@aerospace/shared-utils')
+const { config } = require('../config')
+const { User, Role, RolePermission, Permission, UserPermission } = require('../models')
+const { Op } = require('sequelize')
+
+async function getUserPermissions(userId) {
+  const user = await User.findByPk(userId, { attributes: ['roleId'] })
+  if (!user) return { slugs: [], allAccess: false, actions: {} }
+
+  const rolePermissions = await RolePermission.findAll({
+    where: { roleId: user.roleId },
+    include: [{ association: 'permission', attributes: ['slug', 'module'] }],
+  })
+
+  const roleSlugs = rolePermissions.map((rp) => rp.permission.slug)
+  const allAccess = rolePermissions.some((rp) => rp.permission.module === 'All')
+
+  const userPerms = await UserPermission.findAll({
+    where: { userId },
+    include: [{ association: 'permission', attributes: ['slug', 'module'] }],
+  })
+
+  const userSlugs = userPerms.map((up) => up.permission.slug)
+  const userAllAccess = allAccess || userPerms.some((up) => up.permission.module === 'All')
+
+  const slugs = [...new Set([...roleSlugs, ...userSlugs])]
+  if (userAllAccess) slugs.push('ALL_ACCESS')
+
+  const actions = {}
+  for (const up of userPerms) {
+    actions[up.permission.slug] = {
+      canCreate: up.canCreate,
+      canView: up.canView,
+      canEdit: up.canEdit,
+      canDelete: up.canDelete,
+    }
+  }
+
+  return { slugs, allAccess: userAllAccess, actions }
+}
+
+const authenticate = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return sendError(res, 'No token provided', 401)
+    }
+
+    const token = authHeader.split(' ')[1]
+    const decoded = verifyToken(token, config.jwt.secret)
+
+    const user = await User.findByPk(decoded.id, {
+      attributes: ['id', 'email', 'roleId', 'departmentId', 'isActive'],
+      include: [{ association: 'role', attributes: ['slug'] }],
+    })
+
+    if (!user || !user.isActive) {
+      return sendError(res, 'User not found or inactive', 401)
+    }
+
+    const { slugs, allAccess, actions } = await getUserPermissions(user.id)
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      roleId: user.roleId,
+      roleSlug: user.role?.slug || '',
+      departmentId: user.departmentId,
+      permissions: slugs,
+      allAccess,
+      userActions: actions,
+    }
+
+    next()
+  } catch (error) {
+    return sendError(res, 'Invalid or expired token', 401)
+  }
+}
+
+module.exports = { authenticate }

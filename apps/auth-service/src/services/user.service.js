@@ -1,0 +1,317 @@
+const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog } = require('../models')
+const { Op } = require('sequelize')
+const { AppError, NotFoundError, hashPassword } = require('@aerospace/shared-utils')
+
+class UserService {
+  async findAll(query = {}) {
+    const where = {}
+    if (query.isActive !== undefined) where.isActive = query.isActive === 'true'
+    if (query.departmentId) where.departmentId = query.departmentId
+    if (query.roleId) where.roleId = query.roleId
+    if (query.search) {
+      where[Op.or] = [
+        { firstName: { [Op.iLike]: `%${query.search}%` } },
+        { lastName: { [Op.iLike]: `%${query.search}%` } },
+        { email: { [Op.iLike]: `%${query.search}%` } },
+        { employeeCode: { [Op.iLike]: `%${query.search}%` } },
+      ]
+    }
+
+    const page = parseInt(query.page, 10) || 1
+    const limit = parseInt(query.limit, 10) || 20
+    const offset = (page - 1) * limit
+
+    const systemAdminRole = await Role.findOne({ where: { slug: 'system-admin' } })
+    if (systemAdminRole) {
+      const existingRoleFilter = where.roleId
+      if (existingRoleFilter) {
+        if (existingRoleFilter === systemAdminRole.id) {
+          return { users: [], total: 0, page, limit }
+        }
+        where.roleId = { [Op.and]: [existingRoleFilter, { [Op.ne]: systemAdminRole.id }] }
+      } else {
+        where.roleId = { [Op.ne]: systemAdminRole.id }
+      }
+    }
+
+    const { rows, count } = await User.findAndCountAll({
+      where,
+      include: [
+        { association: 'department', attributes: ['id', 'name', 'slug'] },
+        { association: 'role', attributes: ['id', 'name', 'slug'] },
+      ],
+      order: [['createdAt', 'DESC']],
+      limit,
+      offset,
+    })
+
+    return { users: rows.map((u) => this.sanitize(u)), total: count, page, limit }
+  }
+
+  async findById(id) {
+    const user = await User.findByPk(id, {
+      include: [
+        { association: 'department', attributes: ['id', 'name', 'slug'] },
+        { association: 'role', attributes: ['id', 'name', 'slug'] },
+      ],
+    })
+    if (!user) throw new NotFoundError('User')
+    return this.sanitize(user)
+  }
+
+  async create(data) {
+    const existing = await User.findOne({ where: { email: data.email } })
+    if (existing) throw new AppError(409, 'Email already registered')
+
+    const passwordHash = await hashPassword(data.password || 'Temp@123456')
+    const { permissionActions, permissionIds, ...userData } = data
+
+    const role = await Role.findByPk(userData.roleId, {
+      include: [{ association: 'permissions', attributes: ['module'] }],
+    })
+    const roleHasAllAccess = role?.permissions?.some((p) => p.module === 'All')
+
+    const user = await User.create({ ...userData, passwordHash })
+
+    if (!roleHasAllAccess && permissionActions && permissionActions.length > 0) {
+      const entries = permissionActions.map((pa) => ({
+        userId: user.id,
+        permissionId: pa.permissionId,
+        canCreate: pa.canCreate || false,
+        canView: pa.canView || false,
+        canEdit: pa.canEdit || false,
+        canDelete: pa.canDelete || false,
+      }))
+      await UserPermission.bulkCreate(entries)
+    } else if (!roleHasAllAccess && permissionIds && permissionIds.length > 0) {
+      const perms = await Permission.findAll({ where: { id: permissionIds } })
+      const entries = perms.map((p) => ({ userId: user.id, permissionId: p.id, canView: true, canCreate: true, canEdit: true, canDelete: true }))
+      await UserPermission.bulkCreate(entries)
+    }
+
+    return this.findById(user.id)
+  }
+
+  async update(id, data) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+
+    if (data.email && data.email !== user.email) {
+      const existing = await User.findOne({ where: { email: data.email } })
+      if (existing) throw new AppError(409, 'Email already in use')
+    }
+
+    const updates = {}
+    if (data.firstName !== undefined) updates.firstName = data.firstName
+    if (data.lastName !== undefined) updates.lastName = data.lastName
+    if (data.email !== undefined) updates.email = data.email
+    if (data.employeeCode !== undefined) updates.employeeCode = data.employeeCode
+    if (data.departmentId !== undefined) updates.departmentId = data.departmentId
+    if (data.roleId !== undefined) updates.roleId = data.roleId
+    if (data.dateOfBirth !== undefined) updates.dateOfBirth = data.dateOfBirth
+    if (data.avatarUrl !== undefined) updates.avatarUrl = data.avatarUrl
+    if (data.aboutMe !== undefined) updates.aboutMe = data.aboutMe
+
+    await user.update(updates)
+    return this.findById(user.id)
+  }
+
+  async delete(id) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+    const role = await Role.findByPk(user.roleId)
+    if (role && role.slug === 'system-admin') {
+      throw new AppError(403, 'Cannot delete system administrator')
+    }
+    await user.destroy()
+  }
+
+  async toggleStatus(id) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+    const role = await Role.findByPk(user.roleId)
+    if (role && role.slug === 'system-admin') {
+      throw new AppError(403, 'Cannot deactivate system administrator')
+    }
+    await user.update({ isActive: !user.isActive })
+    return this.findById(user.id)
+  }
+
+  async updateRole(id, roleId) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+
+    const role = await Role.findByPk(roleId)
+    if (!role) throw new NotFoundError('Role')
+
+    await user.update({ roleId })
+    return this.findById(user.id)
+  }
+
+  async updateDepartment(id, departmentId) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+
+    const department = await Department.findByPk(departmentId)
+    if (!department) throw new NotFoundError('Department')
+
+    await user.update({ departmentId })
+    return this.findById(user.id)
+  }
+
+  async getPermissions(id) {
+    const user = await User.findByPk(id, { attributes: ['roleId'] })
+    if (!user) throw new NotFoundError('User')
+
+    const rolePermissions = await RolePermission.findAll({
+      where: { roleId: user.roleId },
+      include: [{ association: 'permission', attributes: ['id', 'name', 'slug', 'module'] }],
+    })
+
+    return rolePermissions.map((rp) => rp.permission)
+  }
+
+  async updateUserPermissions(id, payload) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+
+    let entries = []
+
+    if (Array.isArray(payload)) {
+      if (payload.length > 0 && typeof payload[0] === 'string') {
+        const perms = await Permission.findAll({ where: { id: payload } })
+        entries = perms.map((p) => ({ userId: id, permissionId: p.id, canView: true, canCreate: true, canEdit: true, canDelete: true }))
+      } else {
+        entries = payload.map((pa) => ({
+          userId: id,
+          permissionId: pa.permissionId,
+          canCreate: pa.canCreate || false,
+          canView: pa.canView || false,
+          canEdit: pa.canEdit || false,
+          canDelete: pa.canDelete || false,
+        }))
+      }
+    } else if (payload?.permissionActions) {
+      entries = payload.permissionActions.map((pa) => ({
+        userId: id,
+        permissionId: pa.permissionId,
+        canCreate: pa.canCreate || false,
+        canView: pa.canView || false,
+        canEdit: pa.canEdit || false,
+        canDelete: pa.canDelete || false,
+      }))
+    }
+
+    await UserPermission.destroy({ where: { userId: id } })
+    if (entries.length > 0) {
+      await UserPermission.bulkCreate(entries)
+    }
+
+    return this.findById(id)
+  }
+
+  async getUserPermissionActions(id) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+
+    const rolePerms = await RolePermission.findAll({
+      where: { roleId: user.roleId },
+      include: [{ association: 'permission', attributes: ['id', 'slug', 'name', 'module'] }],
+    })
+
+    const userPerms = await UserPermission.findAll({
+      where: { userId: id },
+      include: [{ association: 'permission', attributes: ['id', 'slug', 'name', 'module'] }],
+    })
+
+    const roleHasAllAccess = rolePerms.some((rp) => rp.permission.module === 'All')
+
+    const actionMap = {}
+    for (const up of userPerms) {
+      actionMap[up.permissionId] = {
+        canCreate: up.canCreate,
+        canView: up.canView,
+        canEdit: up.canEdit,
+        canDelete: up.canDelete,
+      }
+    }
+
+    return {
+      allAccess: roleHasAllAccess,
+      permissions: rolePerms.map((rp) => ({
+        permissionId: rp.permissionId,
+        slug: rp.permission.slug,
+        name: rp.permission.name,
+        module: rp.permission.module,
+        actions: actionMap[rp.permissionId] || { canCreate: false, canView: false, canEdit: false, canDelete: false },
+      })),
+    }
+  }
+
+  async getUpcomingBirthdays(limit = 10) {
+    const today = new Date()
+    const currentMonth = today.getMonth() + 1
+    const currentDay = today.getDate()
+
+    const users = await User.findAll({
+      where: {
+        dateOfBirth: { [Op.ne]: null },
+        isActive: true,
+      },
+      include: [
+        { association: 'department', attributes: ['id', 'name', 'slug'] },
+        { association: 'role', attributes: ['id', 'name', 'slug'] },
+      ],
+      attributes: ['id', 'firstName', 'lastName', 'email', 'employeeCode', 'dateOfBirth', 'departmentId', 'roleId'],
+      limit,
+    })
+
+    const withUpcoming = users
+      .map((u) => {
+        const dob = new Date(u.dateOfBirth)
+        const thisYear = new Date(today.getFullYear(), dob.getMonth(), dob.getDate())
+        const nextYear = new Date(today.getFullYear() + 1, dob.getMonth(), dob.getDate())
+        const diffThis = thisYear - today
+        const diffNext = nextYear - today
+        const daysUntil = diffThis >= 0 ? Math.ceil(diffThis / 86400000) : Math.ceil(diffNext / 86400000)
+        return { ...this.sanitize(u), daysUntilBirthday: daysUntil }
+      })
+      .filter((u) => u.daysUntilBirthday <= 60)
+      .sort((a, b) => a.daysUntilBirthday - b.daysUntilBirthday)
+      .slice(0, limit)
+
+    return withUpcoming
+  }
+
+  async resetPassword(id, newPassword) {
+    const user = await User.findByPk(id)
+    if (!user) throw new NotFoundError('User')
+    const passwordHash = await hashPassword(newPassword)
+    await user.update({ passwordHash })
+    return this.findById(user.id)
+  }
+
+  sanitize(user) {
+    return {
+      id: user.id,
+      email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      employeeCode: user.employeeCode,
+      departmentId: user.departmentId,
+      department: user.department || undefined,
+      roleId: user.roleId,
+      role: user.role || undefined,
+      isActive: user.isActive,
+      isVerified: user.isVerified,
+      dateOfBirth: user.dateOfBirth || undefined,
+      avatarUrl: user.avatarUrl || undefined,
+      aboutMe: user.aboutMe || undefined,
+      lastLoginAt: user.lastLoginAt,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    }
+  }
+}
+
+module.exports = { UserService, userService: new UserService() }

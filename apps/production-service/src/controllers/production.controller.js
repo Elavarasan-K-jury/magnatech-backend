@@ -1,0 +1,126 @@
+const { productionService } = require('../services')
+const { sendSuccess } = require('@aerospace/shared-utils')
+
+function meta(req) {
+  return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
+}
+
+class ProductionController {
+
+  /* ─────────── ROUTE CARD ─────────── */
+
+  async findAllRouteCards(req, res, next) {
+    try { const result = await productionService.findAllRouteCards(req.query); sendSuccess(res, result.data, 'Route cards fetched') }
+    catch (e) { next(e) }
+  }
+  async createRouteCard(req, res, next) {
+    try { const result = await productionService.createRouteCard(req.body, meta(req)); sendSuccess(res, result, 'Route card created', 201) }
+    catch (e) { next(e) }
+  }
+  async findRouteCardById(req, res, next) {
+    try { const result = await productionService.findRouteCardById(req.params.id); sendSuccess(res, result, 'Route card fetched') }
+    catch (e) { next(e) }
+  }
+  async updateRouteCard(req, res, next) {
+    try { const result = await productionService.updateRouteCard(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Route card updated') }
+    catch (e) { next(e) }
+  }
+  async deleteRouteCard(req, res, next) {
+    try { await productionService.deleteRouteCard(req.params.id, meta(req)); sendSuccess(res, null, 'Route card deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── ROUTE CARD LINE ─────────── */
+
+  async findAllRouteCardLines(req, res, next) {
+    try { const result = await productionService.findAllRouteCardLines(req.query); sendSuccess(res, result.data, 'Route card lines fetched') }
+    catch (e) { next(e) }
+  }
+  async createRouteCardLine(req, res, next) {
+    try { const result = await productionService.createRouteCardLine(req.body, meta(req)); sendSuccess(res, result, 'Route card line created', 201) }
+    catch (e) { next(e) }
+  }
+  async findRouteCardLineById(req, res, next) {
+    try { const result = await productionService.findRouteCardLineById(req.params.id); sendSuccess(res, result, 'Route card line fetched') }
+    catch (e) { next(e) }
+  }
+  async updateRouteCardLine(req, res, next) {
+    try { const result = await productionService.updateRouteCardLine(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Route card line updated') }
+    catch (e) { next(e) }
+  }
+  async deleteRouteCardLine(req, res, next) {
+    try { await productionService.deleteRouteCardLine(req.params.id, meta(req)); sendSuccess(res, null, 'Route card line deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── MACHINE SCHEDULE ─────────── */
+
+  async findAllMachineSchedules(req, res, next) {
+    try { const result = await productionService.findAllMachineSchedules(req.query); sendSuccess(res, result.data, 'Machine schedules fetched') }
+    catch (e) { next(e) }
+  }
+  async createMachineSchedule(req, res, next) {
+    try { const result = await productionService.createMachineSchedule(req.body, meta(req)); sendSuccess(res, result, 'Machine schedule created', 201) }
+    catch (e) { next(e) }
+  }
+  async findMachineScheduleById(req, res, next) {
+    try { const result = await productionService.findMachineScheduleById(req.params.id); sendSuccess(res, result, 'Machine schedule fetched') }
+    catch (e) { next(e) }
+  }
+  async updateMachineSchedule(req, res, next) {
+    try { const result = await productionService.updateMachineSchedule(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Machine schedule updated') }
+    catch (e) { next(e) }
+  }
+  async deleteMachineSchedule(req, res, next) {
+    try { await productionService.deleteMachineSchedule(req.params.id, meta(req)); sendSuccess(res, null, 'Machine schedule deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── LOG ENTRY ─────────── */
+
+  async findAllLogEntries(req, res, next) {
+    try { const result = await productionService.findAllLogEntries(req.query); sendSuccess(res, result.data, 'Log entries fetched') }
+    catch (e) { next(e) }
+  }
+  async createLogEntry(req, res, next) {
+    try { const result = await productionService.createLogEntry(req.body, meta(req)); sendSuccess(res, result, 'Log entry created', 201) }
+    catch (e) { next(e) }
+  }
+  async findLogEntryById(req, res, next) {
+    try { const result = await productionService.findLogEntryById(req.params.id); sendSuccess(res, result, 'Log entry fetched') }
+    catch (e) { next(e) }
+  }
+  async updateLogEntry(req, res, next) {
+    try { const result = await productionService.updateLogEntry(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Log entry updated') }
+    catch (e) { next(e) }
+  }
+  async deleteLogEntry(req, res, next) {
+    try { await productionService.deleteLogEntry(req.params.id, meta(req)); sendSuccess(res, null, 'Log entry deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── FIXTURE DETAIL ─────────── */
+
+  async findAllFixtureDetails(req, res, next) {
+    try { const result = await productionService.findAllFixtureDetails(req.query); sendSuccess(res, result.data, 'Fixture details fetched') }
+    catch (e) { next(e) }
+  }
+  async createFixtureDetail(req, res, next) {
+    try { const result = await productionService.createFixtureDetail(req.body, meta(req)); sendSuccess(res, result, 'Fixture detail created', 201) }
+    catch (e) { next(e) }
+  }
+  async findFixtureDetailById(req, res, next) {
+    try { const result = await productionService.findFixtureDetailById(req.params.id); sendSuccess(res, result, 'Fixture detail fetched') }
+    catch (e) { next(e) }
+  }
+  async updateFixtureDetail(req, res, next) {
+    try { const result = await productionService.updateFixtureDetail(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Fixture detail updated') }
+    catch (e) { next(e) }
+  }
+  async deleteFixtureDetail(req, res, next) {
+    try { await productionService.deleteFixtureDetail(req.params.id, meta(req)); sendSuccess(res, null, 'Fixture detail deleted') }
+    catch (e) { next(e) }
+  }
+}
+
+module.exports = { ProductionController, productionController: new ProductionController() }

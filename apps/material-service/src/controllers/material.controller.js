@@ -1,0 +1,327 @@
+const { materialService } = require('../services')
+const { sendSuccess } = require('@aerospace/shared-utils')
+
+function meta(req) {
+  return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
+}
+
+class MaterialController {
+  async findAllOrders(req, res, next) {
+    try { const result = await materialService.findAllOrders(req.query); sendSuccess(res, result.data, 'Orders fetched') }
+    catch (e) { next(e) }
+  }
+  async createOrder(req, res, next) {
+    try { const result = await materialService.createOrder(req.body, meta(req)); sendSuccess(res, result, 'Order created', 201) }
+    catch (e) { next(e) }
+  }
+  async findOrderById(req, res, next) {
+    try { const result = await materialService.findOrderById(req.params.id); sendSuccess(res, result, 'Order fetched') }
+    catch (e) { next(e) }
+  }
+  async updateOrder(req, res, next) {
+    try { const result = await materialService.updateOrder(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Order updated') }
+    catch (e) { next(e) }
+  }
+  async cancelOrder(req, res, next) {
+    try { const result = await materialService.cancelOrder(req.params.id, meta(req)); sendSuccess(res, result, 'Order cancelled') }
+    catch (e) { next(e) }
+  }
+  async closeOrder(req, res, next) {
+    try { const result = await materialService.closeOrder(req.params.id, meta(req)); sendSuccess(res, result, 'Order closed') }
+    catch (e) { next(e) }
+  }
+  async deleteOrder(req, res, next) {
+    try { await materialService.deleteOrder(req.params.id, meta(req)); sendSuccess(res, null, 'Order deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllCustomers(req, res, next) {
+    try { const result = await materialService.findAllCustomers(req.query); sendSuccess(res, result.data, 'Customers fetched') }
+    catch (e) { next(e) }
+  }
+  async findCustomerById(req, res, next) {
+    try { const result = await materialService.findCustomerById(req.params.id); sendSuccess(res, result, 'Customer fetched') }
+    catch (e) { next(e) }
+  }
+
+  async findAllPurchaseOrders(req, res, next) {
+    try { const result = await materialService.findAllPurchaseOrders(req.query); sendSuccess(res, result.data, 'Purchase orders fetched') }
+    catch (e) { next(e) }
+  }
+  async createPurchaseOrder(req, res, next) {
+    try { const result = await materialService.createPurchaseOrder(req.body, meta(req)); sendSuccess(res, result, 'Purchase order created', 201) }
+    catch (e) { next(e) }
+  }
+  async findPurchaseOrderById(req, res, next) {
+    try { const result = await materialService.findPurchaseOrderById(req.params.id); sendSuccess(res, result, 'Purchase order fetched') }
+    catch (e) { next(e) }
+  }
+  async updatePurchaseOrder(req, res, next) {
+    try { const result = await materialService.updatePurchaseOrder(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Purchase order updated') }
+    catch (e) { next(e) }
+  }
+  async approvePurchaseOrder(req, res, next) {
+    try { const result = await materialService.approvePurchaseOrder(req.params.id, meta(req)); sendSuccess(res, result, 'Purchase order approved') }
+    catch (e) { next(e) }
+  }
+  async amendPurchaseOrder(req, res, next) {
+    try { const result = await materialService.amendPurchaseOrder(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Purchase order amended') }
+    catch (e) { next(e) }
+  }
+  async trackPurchaseOrder(req, res, next) {
+    try { const result = await materialService.trackPurchaseOrder(req.params.id); sendSuccess(res, result, 'Purchase order status fetched') }
+    catch (e) { next(e) }
+  }
+  async deletePurchaseOrder(req, res, next) {
+    try { await materialService.deletePurchaseOrder(req.params.id, meta(req)); sendSuccess(res, null, 'Purchase order deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllVendors(req, res, next) {
+    try { const result = await materialService.findAllVendors(req.query); sendSuccess(res, result.data, 'Vendors fetched') }
+    catch (e) { next(e) }
+  }
+  async createVendor(req, res, next) {
+    try { const result = await materialService.createVendor(req.body, meta(req)); sendSuccess(res, result, 'Vendor created', 201) }
+    catch (e) { next(e) }
+  }
+  async findVendorById(req, res, next) {
+    try { const result = await materialService.findVendorById(req.params.id); sendSuccess(res, result, 'Vendor fetched') }
+    catch (e) { next(e) }
+  }
+  async updateVendor(req, res, next) {
+    try { const result = await materialService.updateVendor(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Vendor updated') }
+    catch (e) { next(e) }
+  }
+  async deleteVendor(req, res, next) {
+    try { await materialService.deleteVendor(req.params.id, meta(req)); sendSuccess(res, null, 'Vendor deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllMaterialInward(req, res, next) {
+    try { const result = await materialService.findAllMaterialInward(req.query); sendSuccess(res, result.data, 'Material inward records fetched') }
+    catch (e) { next(e) }
+  }
+  async createMaterialInward(req, res, next) {
+    try { const result = await materialService.createMaterialInward(req.body, meta(req)); sendSuccess(res, result, 'Material inward created', 201) }
+    catch (e) { next(e) }
+  }
+  async findMaterialInwardById(req, res, next) {
+    try { const result = await materialService.findMaterialInwardById(req.params.id); sendSuccess(res, result, 'Material inward fetched') }
+    catch (e) { next(e) }
+  }
+  async updateMaterialInward(req, res, next) {
+    try { const result = await materialService.updateMaterialInward(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Material inward updated') }
+    catch (e) { next(e) }
+  }
+  async closeMaterialInward(req, res, next) {
+    try { const result = await materialService.closeMaterialInward(req.params.id, meta(req)); sendSuccess(res, result, 'Material inward closed') }
+    catch (e) { next(e) }
+  }
+  async deleteMaterialInward(req, res, next) {
+    try { await materialService.deleteMaterialInward(req.params.id, meta(req)); sendSuccess(res, null, 'Material inward deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllQuarantineReviews(req, res, next) {
+    try { const result = await materialService.findAllQuarantineReviews(req.query); sendSuccess(res, result.data, 'Quarantine reviews fetched') }
+    catch (e) { next(e) }
+  }
+  async findQuarantineReviewById(req, res, next) {
+    try { const result = await materialService.findQuarantineReviewById(req.params.id); sendSuccess(res, result, 'Quarantine review fetched') }
+    catch (e) { next(e) }
+  }
+  async releaseQuarantine(req, res, next) {
+    try { const result = await materialService.releaseQuarantine(req.params.id, meta(req)); sendSuccess(res, result, 'Quarantine released') }
+    catch (e) { next(e) }
+  }
+  async rejectQuarantine(req, res, next) {
+    try { const result = await materialService.rejectQuarantine(req.params.id, meta(req)); sendSuccess(res, result, 'Quarantine rejected') }
+    catch (e) { next(e) }
+  }
+
+  async findAllBatches(req, res, next) {
+    try { const result = await materialService.findAllBatches(req.query); sendSuccess(res, result.data, 'Batches fetched') }
+    catch (e) { next(e) }
+  }
+  async createBatch(req, res, next) {
+    try { const result = await materialService.createBatch(req.body, meta(req)); sendSuccess(res, result, 'Batch created', 201) }
+    catch (e) { next(e) }
+  }
+  async findBatchById(req, res, next) {
+    try { const result = await materialService.findBatchById(req.params.id); sendSuccess(res, result, 'Batch fetched') }
+    catch (e) { next(e) }
+  }
+  async updateBatch(req, res, next) {
+    try { const result = await materialService.updateBatch(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Batch updated') }
+    catch (e) { next(e) }
+  }
+  async splitBatch(req, res, next) {
+    try { const result = await materialService.splitBatch(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Batch split', 201) }
+    catch (e) { next(e) }
+  }
+  async closeBatch(req, res, next) {
+    try { const result = await materialService.closeBatch(req.params.id, meta(req)); sendSuccess(res, result, 'Batch closed') }
+    catch (e) { next(e) }
+  }
+  async deleteBatch(req, res, next) {
+    try { await materialService.deleteBatch(req.params.id, meta(req)); sendSuccess(res, null, 'Batch deleted') }
+    catch (e) { next(e) }
+  }
+
+  async searchBatchTraceability(req, res, next) {
+    try { const result = await materialService.searchBatchTraceability(req.query); sendSuccess(res, result.data, 'Traceability results fetched') }
+    catch (e) { next(e) }
+  }
+  async findBatchTraceabilityById(req, res, next) {
+    try { const result = await materialService.findBatchTraceabilityById(req.params.id); sendSuccess(res, result, 'Traceability details fetched') }
+    catch (e) { next(e) }
+  }
+
+  async findAllDeliveryChallans(req, res, next) {
+    try { const result = await materialService.findAllDeliveryChallans(req.query); sendSuccess(res, result.data, 'Delivery challans fetched') }
+    catch (e) { next(e) }
+  }
+  async createDeliveryChallan(req, res, next) {
+    try { const result = await materialService.createDeliveryChallan(req.body, meta(req)); sendSuccess(res, result, 'Delivery challan created', 201) }
+    catch (e) { next(e) }
+  }
+  async findDeliveryChallanById(req, res, next) {
+    try { const result = await materialService.findDeliveryChallanById(req.params.id); sendSuccess(res, result, 'Delivery challan fetched') }
+    catch (e) { next(e) }
+  }
+  async updateDeliveryChallan(req, res, next) {
+    try { const result = await materialService.updateDeliveryChallan(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Delivery challan updated') }
+    catch (e) { next(e) }
+  }
+  async closeDeliveryChallan(req, res, next) {
+    try { const result = await materialService.closeDeliveryChallan(req.params.id, meta(req)); sendSuccess(res, result, 'Delivery challan closed') }
+    catch (e) { next(e) }
+  }
+  async matchDeliveryChallanToPO(req, res, next) {
+    try { const result = await materialService.matchDeliveryChallanToPO(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Delivery challan matched to PO') }
+    catch (e) { next(e) }
+  }
+  async deleteDeliveryChallan(req, res, next) {
+    try { await materialService.deleteDeliveryChallan(req.params.id, meta(req)); sendSuccess(res, null, 'Delivery challan deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllInventoryAllocations(req, res, next) {
+    try { const result = await materialService.findAllInventoryAllocations(req.query); sendSuccess(res, result.data, 'Inventory allocations fetched') }
+    catch (e) { next(e) }
+  }
+  async createInventoryAllocation(req, res, next) {
+    try { const result = await materialService.createInventoryAllocation(req.body, meta(req)); sendSuccess(res, result, 'Inventory allocation created', 201) }
+    catch (e) { next(e) }
+  }
+  async findInventoryAllocationById(req, res, next) {
+    try { const result = await materialService.findInventoryAllocationById(req.params.id); sendSuccess(res, result, 'Inventory allocation fetched') }
+    catch (e) { next(e) }
+  }
+  async updateInventoryAllocation(req, res, next) {
+    try { const result = await materialService.updateInventoryAllocation(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Inventory allocation updated') }
+    catch (e) { next(e) }
+  }
+  async deleteInventoryAllocation(req, res, next) {
+    try { await materialService.deleteInventoryAllocation(req.params.id, meta(req)); sendSuccess(res, null, 'Inventory allocation deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findDispatchDetails(req, res, next) {
+    try { const result = await materialService.findDispatchDetails(req.query); sendSuccess(res, result.data, 'Dispatch details fetched') }
+    catch (e) { next(e) }
+  }
+  async findClosedChallanDetails(req, res, next) {
+    try { const result = await materialService.findClosedChallanDetails(req.query); sendSuccess(res, result.data, 'Closed challan details fetched') }
+    catch (e) { next(e) }
+  }
+  async findProcessInventory(req, res, next) {
+    try { const result = await materialService.findProcessInventory(req.query); sendSuccess(res, result.data, 'Process inventory fetched') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── STOCK REGISTER ─────────── */
+
+  async findAllStockRegister(req, res, next) {
+    try { const result = await materialService.findAllStockRegister(req.query); sendSuccess(res, result.data, 'Stock register entries fetched') }
+    catch (e) { next(e) }
+  }
+  async createStockRegister(req, res, next) {
+    try { const result = await materialService.createStockRegister(req.body, meta(req)); sendSuccess(res, result, 'Stock register entry created', 201) }
+    catch (e) { next(e) }
+  }
+  async findStockRegisterById(req, res, next) {
+    try { const result = await materialService.findStockRegisterById(req.params.id); sendSuccess(res, result, 'Stock register entry fetched') }
+    catch (e) { next(e) }
+  }
+  async updateStockRegister(req, res, next) {
+    try { const result = await materialService.updateStockRegister(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Stock register entry updated') }
+    catch (e) { next(e) }
+  }
+  async deleteStockRegister(req, res, next) {
+    try { await materialService.deleteStockRegister(req.params.id, meta(req)); sendSuccess(res, null, 'Stock register entry deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── MATERIAL ISSUES ─────────── */
+
+  async findAllMaterialIssues(req, res, next) {
+    try { const result = await materialService.findAllMaterialIssues(req.query); sendSuccess(res, result.data, 'Material issues fetched') }
+    catch (e) { next(e) }
+  }
+  async createMaterialIssue(req, res, next) {
+    try { const result = await materialService.createMaterialIssue(req.body, meta(req)); sendSuccess(res, result, 'Material issue created', 201) }
+    catch (e) { next(e) }
+  }
+  async findMaterialIssueById(req, res, next) {
+    try { const result = await materialService.findMaterialIssueById(req.params.id); sendSuccess(res, result, 'Material issue fetched') }
+    catch (e) { next(e) }
+  }
+  async updateMaterialIssue(req, res, next) {
+    try { const result = await materialService.updateMaterialIssue(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Material issue updated') }
+    catch (e) { next(e) }
+  }
+  async deleteMaterialIssue(req, res, next) {
+    try { await materialService.deleteMaterialIssue(req.params.id, meta(req)); sendSuccess(res, null, 'Material issue deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── REJECTION RETURNS ─────────── */
+
+  async findAllRejectionReturns(req, res, next) {
+    try { const result = await materialService.findAllRejectionReturns(req.query); sendSuccess(res, result.data, 'Rejection returns fetched') }
+    catch (e) { next(e) }
+  }
+  async createRejectionReturn(req, res, next) {
+    try { const result = await materialService.createRejectionReturn(req.body, meta(req)); sendSuccess(res, result, 'Rejection return created', 201) }
+    catch (e) { next(e) }
+  }
+  async findRejectionReturnById(req, res, next) {
+    try { const result = await materialService.findRejectionReturnById(req.params.id); sendSuccess(res, result, 'Rejection return fetched') }
+    catch (e) { next(e) }
+  }
+  async updateRejectionReturn(req, res, next) {
+    try { const result = await materialService.updateRejectionReturn(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Rejection return updated') }
+    catch (e) { next(e) }
+  }
+  async deleteRejectionReturn(req, res, next) {
+    try { await materialService.deleteRejectionReturn(req.params.id, meta(req)); sendSuccess(res, null, 'Rejection return deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllPOTerms(req, res, next) {
+    try { const result = await materialService.findAllPOTerms(); sendSuccess(res, result.data, 'PO terms fetched') }
+    catch (e) { next(e) }
+  }
+  async createPOTerm(req, res, next) {
+    try { const result = await materialService.createPOTerm(req.body, meta(req)); sendSuccess(res, result, 'PO term created', 201) }
+    catch (e) { next(e) }
+  }
+  async updatePOTerm(req, res, next) {
+    try { const result = await materialService.updatePOTerm(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'PO term updated') }
+    catch (e) { next(e) }
+  }
+}
+
+module.exports = { MaterialController, materialController: new MaterialController() }

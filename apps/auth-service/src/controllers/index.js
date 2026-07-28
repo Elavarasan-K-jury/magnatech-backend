@@ -1,0 +1,8 @@
+const { authController } = require('./auth.controller')
+const { roleController } = require('./role.controller')
+const { permissionController } = require('./permission.controller')
+const { departmentController } = require('./department.controller')
+const { userController } = require('./user.controller')
+const { adminController } = require('./admin.controller')
+
+module.exports = { authController, roleController, permissionController, departmentController, userController, adminController }

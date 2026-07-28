@@ -1,0 +1,32 @@
+{
+  "name": "@aerospace/backend",
+  "private": true,
+  "//scripts-naming-convention": "For each service under apps/<name>, add 4 scripts: dev:<name>, seed:<name>, test:<name>, build:<name> — only for commands that exist in that service's package.json. Example: apps/auth-service has dev, seed, test so we add dev:auth, seed:auth, test:auth. When adding a new service (e.g. apps/user-service), repeat this pattern.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "dev:auth": "npm run dev --workspace=apps/auth-service",
+    "seed:auth": "npm run seed --workspace=apps/auth-service",
+    "test:auth": "npm run test --workspace=apps/auth-service",
+    "dev:file": "npm run dev --workspace=apps/file-service",
+    "test:file": "npm run test --workspace=apps/file-service",
+    "dev:sales": "npm run dev --workspace=apps/sales-service",
+    "test:sales": "npm run test --workspace=apps/sales-service",
+    "dev:material": "npm run dev --workspace=apps/material-service",
+    "test:material": "npm run test --workspace=apps/material-service",
+    "dev:gateway": "npm run dev --workspace=apps/gateway",
+    "test:gateway": "npm run test --workspace=apps/gateway",
+    "dev:engineering": "npm run dev --workspace=apps/engineering-service",
+    "test:engineering": "npm run test --workspace=apps/engineering-service",
+    "dev:production": "npm run dev --workspace=apps/production-service",
+    "test:production": "npm run test --workspace=apps/production-service",
+    "dev:maintenance": "npm run dev --workspace=apps/maintenance-service",
+    "test:maintenance": "npm run test --workspace=apps/maintenance-service",
+    "dev:quality": "npm run dev --workspace=apps/quality-service",
+    "test:quality": "npm run test --workspace=apps/quality-service"
+  }
+}
