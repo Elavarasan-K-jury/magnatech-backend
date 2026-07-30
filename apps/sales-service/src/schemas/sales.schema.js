@@ -64,6 +64,7 @@ const UpdateCustomerOrderInput = CreateCustomerOrderInput.partial().openapi('Upd
 
 const CreateWorkOrderInput = z.object({
   customerOrderId: z.string().min(1).openapi({ example: 'CO-2024-001' }),
+  customerOrderNumber: z.string().optional().openapi({ example: 'CO-2024-001' }),
   date: z.string().optional().openapi({ example: '2024-02-05' }),
   workOrderBatchNumber: z.string().min(1).openapi({ example: 'WO-2024-001' }),
   workOrderDate: z.string().optional().openapi({ example: '2024-02-05' }),

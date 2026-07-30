@@ -10,11 +10,11 @@ class QualityController {
   /* ─────────── QUALITY PLAN ─────────── */
 
   async findAllQualityPlans(req, res, next) {
-    try { const result = await qualityService.findAllQualityPlans(req.query); sendSuccess(res, result.data, 'Quality plans fetched') }
+try { const result = await qualityService.findAllQualityPlans(req.query); sendSuccess(res, result.data, 'Quality plans fetched') }
     catch (e) { next(e) }
   }
   async createQualityPlan(req, res, next) {
-    try { const result = await qualityService.createQualityPlan(req.body); sendSuccess(res, result, 'Quality plan created', 201) }
+    try { const result = await qualityService.createQualityPlan(req.body, meta(req)); sendSuccess(res, result, 'Quality plan created', 201) }
     catch (e) { next(e) }
   }
   async findQualityPlanById(req, res, next) {
@@ -22,11 +22,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateQualityPlan(req, res, next) {
-    try { const result = await qualityService.updateQualityPlan(req.params.id, req.body); sendSuccess(res, result, 'Quality plan updated') }
+    try { const result = await qualityService.updateQualityPlan(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Quality plan updated') }
     catch (e) { next(e) }
   }
   async deleteQualityPlan(req, res, next) {
-    try { await qualityService.deleteQualityPlan(req.params.id); sendSuccess(res, null, 'Quality plan deleted') }
+    try { await qualityService.deleteQualityPlan(req.params.id, meta(req)); sendSuccess(res, null, 'Quality plan deleted') }
     catch (e) { next(e) }
   }
 
@@ -37,7 +37,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createIncomingInspection(req, res, next) {
-    try { const result = await qualityService.createIncomingInspection(req.body); sendSuccess(res, result, 'Incoming inspection created', 201) }
+    try { const result = await qualityService.createIncomingInspection(req.body, meta(req)); sendSuccess(res, result, 'Incoming inspection created', 201) }
     catch (e) { next(e) }
   }
   async findIncomingInspectionById(req, res, next) {
@@ -45,11 +45,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateIncomingInspection(req, res, next) {
-    try { const result = await qualityService.updateIncomingInspection(req.params.id, req.body); sendSuccess(res, result, 'Incoming inspection updated') }
+    try { const result = await qualityService.updateIncomingInspection(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Incoming inspection updated') }
     catch (e) { next(e) }
   }
   async deleteIncomingInspection(req, res, next) {
-    try { await qualityService.deleteIncomingInspection(req.params.id); sendSuccess(res, null, 'Incoming inspection deleted') }
+    try { await qualityService.deleteIncomingInspection(req.params.id, meta(req)); sendSuccess(res, null, 'Incoming inspection deleted') }
     catch (e) { next(e) }
   }
 
@@ -60,7 +60,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createInprocessInspection(req, res, next) {
-    try { const result = await qualityService.createInprocessInspection(req.body); sendSuccess(res, result, 'Inprocess inspection created', 201) }
+    try { const result = await qualityService.createInprocessInspection(req.body, meta(req)); sendSuccess(res, result, 'Inprocess inspection created', 201) }
     catch (e) { next(e) }
   }
   async findInprocessInspectionById(req, res, next) {
@@ -68,11 +68,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateInprocessInspection(req, res, next) {
-    try { const result = await qualityService.updateInprocessInspection(req.params.id, req.body); sendSuccess(res, result, 'Inprocess inspection updated') }
+    try { const result = await qualityService.updateInprocessInspection(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Inprocess inspection updated') }
     catch (e) { next(e) }
   }
   async deleteInprocessInspection(req, res, next) {
-    try { await qualityService.deleteInprocessInspection(req.params.id); sendSuccess(res, null, 'Inprocess inspection deleted') }
+    try { await qualityService.deleteInprocessInspection(req.params.id, meta(req)); sendSuccess(res, null, 'Inprocess inspection deleted') }
     catch (e) { next(e) }
   }
 
@@ -83,7 +83,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createFinalInspection(req, res, next) {
-    try { const result = await qualityService.createFinalInspection(req.body); sendSuccess(res, result, 'Final inspection created', 201) }
+    try { const result = await qualityService.createFinalInspection(req.body, meta(req)); sendSuccess(res, result, 'Final inspection created', 201) }
     catch (e) { next(e) }
   }
   async findFinalInspectionById(req, res, next) {
@@ -91,11 +91,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateFinalInspection(req, res, next) {
-    try { const result = await qualityService.updateFinalInspection(req.params.id, req.body); sendSuccess(res, result, 'Final inspection updated') }
+    try { const result = await qualityService.updateFinalInspection(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Final inspection updated') }
     catch (e) { next(e) }
   }
   async deleteFinalInspection(req, res, next) {
-    try { await qualityService.deleteFinalInspection(req.params.id); sendSuccess(res, null, 'Final inspection deleted') }
+    try { await qualityService.deleteFinalInspection(req.params.id, meta(req)); sendSuccess(res, null, 'Final inspection deleted') }
     catch (e) { next(e) }
   }
 
@@ -106,7 +106,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createFAIReport(req, res, next) {
-    try { const result = await qualityService.createFAIReport(req.body); sendSuccess(res, result, 'FAI report created', 201) }
+    try { const result = await qualityService.createFAIReport(req.body, meta(req)); sendSuccess(res, result, 'FAI report created', 201) }
     catch (e) { next(e) }
   }
   async findFAIReportById(req, res, next) {
@@ -114,11 +114,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateFAIReport(req, res, next) {
-    try { const result = await qualityService.updateFAIReport(req.params.id, req.body); sendSuccess(res, result, 'FAI report updated') }
+    try { const result = await qualityService.updateFAIReport(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'FAI report updated') }
     catch (e) { next(e) }
   }
   async deleteFAIReport(req, res, next) {
-    try { await qualityService.deleteFAIReport(req.params.id); sendSuccess(res, null, 'FAI report deleted') }
+    try { await qualityService.deleteFAIReport(req.params.id, meta(req)); sendSuccess(res, null, 'FAI report deleted') }
     catch (e) { next(e) }
   }
 
@@ -129,7 +129,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createDimensionReport(req, res, next) {
-    try { const result = await qualityService.createDimensionReport(req.body); sendSuccess(res, result, 'Dimension report created', 201) }
+    try { const result = await qualityService.createDimensionReport(req.body, meta(req)); sendSuccess(res, result, 'Dimension report created', 201) }
     catch (e) { next(e) }
   }
   async findDimensionReportById(req, res, next) {
@@ -137,11 +137,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateDimensionReport(req, res, next) {
-    try { const result = await qualityService.updateDimensionReport(req.params.id, req.body); sendSuccess(res, result, 'Dimension report updated') }
+    try { const result = await qualityService.updateDimensionReport(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Dimension report updated') }
     catch (e) { next(e) }
   }
   async deleteDimensionReport(req, res, next) {
-    try { await qualityService.deleteDimensionReport(req.params.id); sendSuccess(res, null, 'Dimension report deleted') }
+    try { await qualityService.deleteDimensionReport(req.params.id, meta(req)); sendSuccess(res, null, 'Dimension report deleted') }
     catch (e) { next(e) }
   }
 
@@ -152,7 +152,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createInstrument(req, res, next) {
-    try { const result = await qualityService.createInstrument(req.body); sendSuccess(res, result, 'Instrument created', 201) }
+    try { const result = await qualityService.createInstrument(req.body, meta(req)); sendSuccess(res, result, 'Instrument created', 201) }
     catch (e) { next(e) }
   }
   async findInstrumentById(req, res, next) {
@@ -160,11 +160,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateInstrument(req, res, next) {
-    try { const result = await qualityService.updateInstrument(req.params.id, req.body); sendSuccess(res, result, 'Instrument updated') }
+    try { const result = await qualityService.updateInstrument(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Instrument updated') }
     catch (e) { next(e) }
   }
   async deleteInstrument(req, res, next) {
-    try { await qualityService.deleteInstrument(req.params.id); sendSuccess(res, null, 'Instrument deleted') }
+    try { await qualityService.deleteInstrument(req.params.id, meta(req)); sendSuccess(res, null, 'Instrument deleted') }
     catch (e) { next(e) }
   }
 
@@ -175,7 +175,7 @@ class QualityController {
     catch (e) { next(e) }
   }
   async createCalibrationPlan(req, res, next) {
-    try { const result = await qualityService.createCalibrationPlan(req.body); sendSuccess(res, result, 'Calibration plan created', 201) }
+    try { const result = await qualityService.createCalibrationPlan(req.body, meta(req)); sendSuccess(res, result, 'Calibration plan created', 201) }
     catch (e) { next(e) }
   }
   async findCalibrationPlanById(req, res, next) {
@@ -183,11 +183,11 @@ class QualityController {
     catch (e) { next(e) }
   }
   async updateCalibrationPlan(req, res, next) {
-    try { const result = await qualityService.updateCalibrationPlan(req.params.id, req.body); sendSuccess(res, result, 'Calibration plan updated') }
+    try { const result = await qualityService.updateCalibrationPlan(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Calibration plan updated') }
     catch (e) { next(e) }
   }
   async deleteCalibrationPlan(req, res, next) {
-    try { await qualityService.deleteCalibrationPlan(req.params.id); sendSuccess(res, null, 'Calibration plan deleted') }
+    try { await qualityService.deleteCalibrationPlan(req.params.id, meta(req)); sendSuccess(res, null, 'Calibration plan deleted') }
     catch (e) { next(e) }
   }
 }

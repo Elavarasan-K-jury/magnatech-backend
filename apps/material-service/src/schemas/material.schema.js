@@ -42,16 +42,7 @@ const CreateMaterialInwardInput = z.object({
   notes: z.string().optional(),
 }).openapi('CreateMaterialInwardInput')
 
-const UpdateMaterialInwardInput = z.object({
-  challanNo: z.string().min(1).optional(),
-  challanDate: z.string().optional(),
-  customerId: z.string().uuid().optional(),
-  materialType: z.string().optional(),
-  exciseChallanNo: z.string().optional(),
-  exciseChallanDate: z.string().optional(),
-  lines: z.array(MaterialInwardLineInput).optional(),
-  notes: z.string().optional(),
-}).openapi('UpdateMaterialInwardInput')
+const UpdateMaterialInwardInput = CreateMaterialInwardInput.partial().openapi('UpdateMaterialInwardInput')
 
 const CreateBatchInput = z.object({
   batchNumber: z.string().min(1).openapi({ example: 'BATCH-2024-001' }),
@@ -139,7 +130,7 @@ const CreateVendorInput = z.object({
   phone: z.string().optional(),
   address: z.string().optional(),
   taxId: z.string().optional(),
-  status: z.string().optional().default('active'),
+  isActive: z.boolean().optional().default(true),
 }).openapi('CreateVendorInput')
 
 const UpdateVendorInput = CreateVendorInput.partial().openapi('UpdateVendorInput')
@@ -184,6 +175,10 @@ registry.register('CreatePurchaseOrderInput', CreatePurchaseOrderInput)
 registry.register('CreateVendorInput', CreateVendorInput)
 registry.register('CreateInventoryAllocationInput', CreateInventoryAllocationInput)
 registry.register('CreatePOTermInput', CreatePOTermInput)
+registry.register('CreateCustomerInput', CreateCustomerInput)
+registry.register('CreateStockRegisterInput', CreateStockRegisterInput)
+registry.register('CreateMaterialIssueInput', CreateMaterialIssueInput)
+registry.register('CreateRejectionReturnInput', CreateRejectionReturnInput)
 
 const CreateStockRegisterInput = z.object({
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),

@@ -83,7 +83,6 @@ const DOMAIN_PERMISSIONS = [
   { name: 'CMM Data Import', slug: 'CMM_DATA_IMPORT', module: 'Quality' },
   { name: 'Material Quarantine Override', slug: 'MATERIAL_QUARANTINE_OVERRIDE', module: 'Quality' },
   { name: 'PO Write', slug: 'PO_WRITE', module: 'Supply Chain' },
-  { name: 'Material Inward Manage', slug: 'MATERIAL_INWARD_MANAGE', module: 'Supply Chain' },
   { name: 'Supplier Manage', slug: 'SUPPLIER_MANAGE', module: 'Supply Chain' },
   { name: 'Pricing Read', slug: 'PRICING_READ', module: 'Commercial' },
   { name: 'Billing Queue Manage', slug: 'BILLING_QUEUE_MANAGE', module: 'Commercial' },

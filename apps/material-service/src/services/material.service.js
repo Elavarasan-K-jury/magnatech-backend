@@ -613,19 +613,25 @@ class MaterialService {
   async findAllInventoryAllocations(query) {
     const { search, batchId, workOrderId, page = 1, limit = 50 } = query
     const where = {}
-    if (search) { where[Op.or] = [{ allocatedTo: { [Op.iLike]: `%${search}%` } }] }
-    if (batchId) where.batchId = batchId
-    if (workOrderId) where.workOrderId = workOrderId
+    if (search) { where[Op.or] = [{ description: { [Op.iLike]: `%${search}%` } }, { remarks: { [Op.iLike]: `%${search}%` } }] }
+    if (batchId) where.parentBatchId = batchId
+    if (workOrderId) where.id = workOrderId
     const offset = (page - 1) * limit
-    const { rows, count } = await Batch.findAll({
-      where: { ...(batchId && { id: batchId }), ...(workOrderId && { id: workOrderId }) },
-      offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
+    const { rows, count } = await Batch.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createInventoryAllocation(data) {
-    return Batch.create(data)
+    const { batchId, workOrderId, allocatedQuantity, allocatedTo, notes } = data
+    const payload = {
+      parentBatchId: batchId || null,
+      quantity: allocatedQuantity,
+      description: allocatedTo ? `Allocated to: ${allocatedTo}` : 'Inventory allocation',
+      remarks: notes || null,
+    }
+    return Batch.create(payload)
   }
 
   async findInventoryAllocationById(id) {
