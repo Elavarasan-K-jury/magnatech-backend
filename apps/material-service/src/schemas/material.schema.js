@@ -166,20 +166,6 @@ const CreateCustomerInput = z.object({
   taxId: z.string().optional(),
 }).openapi('CreateCustomerInput')
 
-registry.register('CreateOrderRegisterInput', CreateOrderRegisterInput)
-registry.register('CreateMaterialInwardInput', CreateMaterialInwardInput)
-registry.register('CreateBatchInput', CreateBatchInput)
-registry.register('SplitBatchInput', SplitBatchInput)
-registry.register('CreateDeliveryChallanInput', CreateDeliveryChallanInput)
-registry.register('CreatePurchaseOrderInput', CreatePurchaseOrderInput)
-registry.register('CreateVendorInput', CreateVendorInput)
-registry.register('CreateInventoryAllocationInput', CreateInventoryAllocationInput)
-registry.register('CreatePOTermInput', CreatePOTermInput)
-registry.register('CreateCustomerInput', CreateCustomerInput)
-registry.register('CreateStockRegisterInput', CreateStockRegisterInput)
-registry.register('CreateMaterialIssueInput', CreateMaterialIssueInput)
-registry.register('CreateRejectionReturnInput', CreateRejectionReturnInput)
-
 const CreateStockRegisterInput = z.object({
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
   description: z.string().optional(),
@@ -214,6 +200,20 @@ const CreateRejectionReturnInput = z.object({
 }).openapi('CreateRejectionReturnInput')
 
 const UpdateRejectionReturnInput = CreateRejectionReturnInput.partial().openapi('UpdateRejectionReturnInput')
+
+registry.register('CreateOrderRegisterInput', CreateOrderRegisterInput)
+registry.register('CreateMaterialInwardInput', CreateMaterialInwardInput)
+registry.register('CreateBatchInput', CreateBatchInput)
+registry.register('SplitBatchInput', SplitBatchInput)
+registry.register('CreateDeliveryChallanInput', CreateDeliveryChallanInput)
+registry.register('CreatePurchaseOrderInput', CreatePurchaseOrderInput)
+registry.register('CreateVendorInput', CreateVendorInput)
+registry.register('CreateInventoryAllocationInput', CreateInventoryAllocationInput)
+registry.register('CreatePOTermInput', CreatePOTermInput)
+registry.register('CreateCustomerInput', CreateCustomerInput)
+registry.register('CreateStockRegisterInput', CreateStockRegisterInput)
+registry.register('CreateMaterialIssueInput', CreateMaterialIssueInput)
+registry.register('CreateRejectionReturnInput', CreateRejectionReturnInput)
 
 module.exports = {
   CreateOrderRegisterInput, UpdateOrderRegisterInput,
