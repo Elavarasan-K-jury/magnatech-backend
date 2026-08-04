@@ -130,6 +130,8 @@ const CreateVendorInput = z.object({
   phone: z.string().optional(),
   address: z.string().optional(),
   taxId: z.string().optional(),
+  gstDocUrl: z.string().optional().openapi({ example: 'https://.../gst-certificate.pdf' }),
+  panDocUrl: z.string().optional().openapi({ example: 'https://.../pan-card.pdf' }),
   isActive: z.boolean().optional().default(true),
 }).openapi('CreateVendorInput')
 
