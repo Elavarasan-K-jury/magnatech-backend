@@ -14,6 +14,10 @@ const CreateProductInput = z.object({
   drawingRevision: z.string().optional().openapi({ example: 'B' }),
   processSheet: z.string().optional().openapi({ example: 'PS-001' }),
   processSheetRevision: z.string().optional().openapi({ example: '1' }),
+  approvalStatus: z.enum(['Pending', 'Approved']).optional().openapi({ example: 'Pending' }),
+  status: z.enum(['Active', 'Inactive']).optional().openapi({ example: 'Active' }),
+  sourceOrderNumber: z.string().optional().openapi({ example: 'CO-2024-001' }),
+  sourceCustomer: z.string().optional().openapi({ example: 'Acme Corp' }),
 }).openapi('CreateProductInput')
 
 const UpdateProductInput = CreateProductInput.partial().openapi('UpdateProductInput')
@@ -26,6 +30,8 @@ const CreatePartInput = z.object({
   revision: z.string().optional().openapi({ example: 'A' }),
   drawingNo: z.string().optional().openapi({ example: 'DW-2001' }),
   drawingRevision: z.string().optional().openapi({ example: 'C' }),
+  make: z.enum(['Make', 'Buy']).optional().openapi({ example: 'Make' }),
+  manufacturing: z.string().optional().openapi({ example: 'CNC Machining' }),
 }).openapi('CreatePartInput')
 
 const UpdatePartInput = CreatePartInput.partial().openapi('UpdatePartInput')
@@ -42,11 +48,22 @@ const CreateBOMInput = z.object({
   quantityRequired: z.number().positive().openapi({ example: 4 }),
   unit: z.string().optional().openapi({ example: 'pcs' }),
   revision: z.string().optional().openapi({ example: 'A' }),
+  componentRevision: z.string().optional().openapi({ example: 'B' }),
 }).openapi('CreateBOMInput')
 
 const UpdateBOMInput = CreateBOMInput.partial().openapi('UpdateBOMInput')
 
 /* ─────────── ENGINEERING CHANGE NOTE ─────────── */
+
+const EngineeringChangeActionInput = z.object({
+  action: z.string().min(1).openapi({ example: 'Revise drawing DW-1001 to Rev C' }),
+  employeeId: z.string().min(1).openapi({ example: 'USR-001' }),
+  employeeName: z.string().optional().openapi({ example: 'Alice Johnson' }),
+  employeeDepartment: z.string().optional().openapi({ example: 'Engineering' }),
+  employeeRole: z.string().optional().openapi({ example: 'Chief Engineer' }),
+  targetDate: z.string().optional().openapi({ example: '2026-09-01' }),
+  status: z.enum(['Pending', 'In Progress', 'Completed']).optional().default('Pending').openapi({ example: 'In Progress' }),
+}).openapi('EngineeringChangeActionInput')
 
 const CreateEngineeringChangeNoteInput = z.object({
   ecnNo: z.string().min(1).openapi({ example: 'ECN-2024-001' }),
@@ -56,10 +73,15 @@ const CreateEngineeringChangeNoteInput = z.object({
   name: z.string().optional().openapi({ example: 'Landing Gear Assembly' }),
   revision: z.string().optional().openapi({ example: 'A' }),
   ecnDetails: z.string().optional().openapi({ example: 'Changed material from steel to titanium' }),
-  partNumber: z.string().optional().openapi({ example: 'PART-001' }),
+  approvalStatus: z.enum(['Pending', 'Approved']).optional().openapi({ example: 'Pending' }),
+  actions: z.array(EngineeringChangeActionInput).optional().openapi({ example: [{ action: 'Revise drawing', employeeId: 'USR-001', employeeName: 'Alice Johnson', employeeRole: 'Chief Engineer' }] }),
 }).openapi('CreateEngineeringChangeNoteInput')
 
 const UpdateEngineeringChangeNoteInput = CreateEngineeringChangeNoteInput.partial().openapi('UpdateEngineeringChangeNoteInput')
+
+const UpdateActionStatusInput = z.object({
+  status: z.enum(['Pending', 'In Progress', 'Completed']).openapi({ example: 'Completed' }),
+}).openapi('UpdateActionStatusInput')
 
 /* ─────────── PROCESS DETAIL ─────────── */
 
@@ -67,7 +89,14 @@ const CreateProcessDetailInput = z.object({
   productId: z.string().min(1).openapi({ example: 'PROD-001' }),
   productNumber: z.string().optional().openapi({ example: 'PROD-001' }),
   operationDetail: z.string().min(1).openapi({ example: 'CNC Milling - Rough Cut' }),
+  description: z.string().optional().openapi({ example: 'Rough cut on billet' }),
   revision: z.string().optional().openapi({ example: 'A' }),
+  ncProgram: z.string().optional().openapi({ example: 'O1001' }),
+  fixtureUsed: z.string().optional().openapi({ example: 'VMC-3Jaw Chuck' }),
+  toolList: z.string().optional().openapi({ example: 'T1 - End Mill 10mm, T2 - Drill 6mm' }),
+  machine: z.string().optional().openapi({ example: 'VMC-02' }),
+  notes: z.string().optional().openapi({ example: 'Use coolant during finish pass' }),
+  operationImages: z.array(z.string()).optional().openapi({ example: ['/uploads/op1.jpg'] }),
   programNumber: z.string().optional().openapi({ example: 'CNC-1001' }),
   setupTime: z.string().optional().openapi({ example: '30 min' }),
   machineTime: z.string().optional().openapi({ example: '15 min' }),
@@ -94,6 +123,7 @@ module.exports = {
   CreatePartInput, UpdatePartInput,
   CreateBOMInput, UpdateBOMInput,
   CreateEngineeringChangeNoteInput, UpdateEngineeringChangeNoteInput,
+  UpdateActionStatusInput,
   CreateProcessDetailInput, UpdateProcessDetailInput,
   CreateProcessMachineMappingInput, UpdateProcessMachineMappingInput,
 }

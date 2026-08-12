@@ -11,6 +11,7 @@
     "test": "npm run test --workspaces --if-present",
     "dev:auth": "npm run dev --workspace=apps/auth-service",
     "seed:auth": "npm run seed --workspace=apps/auth-service",
+    "seed:permissions": "npm run seed:permissions --workspace=apps/auth-service",
     "test:auth": "npm run test --workspace=apps/auth-service",
     "dev:file": "npm run dev --workspace=apps/file-service",
     "test:file": "npm run test --workspace=apps/file-service",
@@ -27,6 +28,8 @@
     "dev:maintenance": "npm run dev --workspace=apps/maintenance-service",
     "test:maintenance": "npm run test --workspace=apps/maintenance-service",
     "dev:quality": "npm run dev --workspace=apps/quality-service",
-    "test:quality": "npm run test --workspace=apps/quality-service"
+    "test:quality": "npm run test --workspace=apps/quality-service",
+    "dev:settings": "npm run dev --workspace=apps/settings-service",
+    "test:settings": "npm run test --workspace=apps/settings-service"
   }
 }

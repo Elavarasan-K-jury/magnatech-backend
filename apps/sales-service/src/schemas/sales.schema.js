@@ -4,28 +4,40 @@ const { registry } = require('./registry')
 
 extendZodWithOpenApi(z)
 
+const requiredString = (example) =>
+  z.preprocess((v) => (v === '' || v === null ? undefined : v), z.string().min(1)).openapi({ example })
+
 /* ─────────── SALES CUSTOMER ─────────── */
 
 const CreateSalesCustomerInput = z.object({
-  customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
-  customerId: z.string().min(1).openapi({ example: 'CUST-001' }),
-  contactPerson1: z.string().min(1).openapi({ example: 'John Doe' }),
+  customerName: requiredString('Acme Corp'),
+  customerId: requiredString('CUST-001'),
+  contactPerson1: requiredString('John Doe'),
   contactPerson2: z.string().optional().openapi({ example: 'Jane Doe' }),
-  phone1: z.string().min(1).openapi({ example: '+91-9876543210' }),
+  phone1: requiredString('+91-9876543210'),
   phone2: z.string().optional().openapi({ example: '+91-9876543211' }),
   email1: z.string().email().optional().openapi({ example: 'john@acme.com' }),
   email2: z.string().email().optional().openapi({ example: 'jane@acme.com' }),
-  addressLine1: z.string().optional().openapi({ example: '123 Main St' }),
-  addressLine2: z.string().optional().openapi({ example: 'Andheri East' }),
+  addressLine1: requiredString('123 Main St'),
+  addressLine2: requiredString('Andheri East'),
   addressLine3: z.string().optional().openapi({ example: 'Mumbai' }),
   addressLine4: z.string().optional().openapi({ example: 'Maharashtra' }),
-  gstinNo: z.string().optional().openapi({ example: '27AABCU9603R1ZN' }),
+  gstinNo: requiredString('27AABCU9603R1ZN'),
   panNo: z.string().optional().openapi({ example: 'ABCDE1234F' }),
   isCustomerActive: z.boolean().default(true).openapi({ example: true }),
-  customerSegment: z.string().min(1).openapi({ example: 'OEM' }),
+  customerSegment: z.enum(['Aerospace', 'General Engineering', 'Automotive']).openapi({ example: 'Aerospace' }),
 }).openapi('CreateSalesCustomerInput')
 
-const UpdateSalesCustomerInput = CreateSalesCustomerInput.partial().openapi('UpdateSalesCustomerInput')
+const updateOptionalString = (example) =>
+  z.preprocess((v) => (v === '' || v === null ? undefined : v), z.string().trim().min(1).optional()).openapi({ example })
+
+const UpdateSalesCustomerInput = CreateSalesCustomerInput.partial()
+  .extend({
+    addressLine1: updateOptionalString('123 Main St'),
+    addressLine2: updateOptionalString('Andheri East'),
+    gstinNo: updateOptionalString('27AABCU9603R1ZN'),
+  })
+  .openapi('UpdateSalesCustomerInput')
 
 /* ─────────── QUOTATION ─────────── */
 
@@ -43,19 +55,50 @@ const CreateQuotationInput = z.object({
 
 const UpdateQuotationInput = CreateQuotationInput.partial().openapi('UpdateQuotationInput')
 
+/* ─────────── QUOTATION SAVE (header + lines) ─────────── */
+
+const CreateQuotationLineInput = z.object({
+  productNoName: requiredString('PRD-001 / iPhone'),
+  revision: z.string().optional().openapi({ example: 'A' }),
+  quantity: z.number().positive().optional().openapi({ example: 100 }),
+  price: z.number().positive().optional().openapi({ example: 2500.00 }),
+}).openapi('CreateQuotationLineInput')
+
+const UpdateQuotationLineInput = CreateQuotationLineInput.partial().openapi('UpdateQuotationLineInput')
+
+const SaveQuotationInput = z.object({
+  header: z.object({
+    quotationReference: z.string().min(1).openapi({ example: 'QTN-2024-001' }),
+    date: z.string().optional().openapi({ example: '2024-01-15' }),
+    customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
+    leadTime: z.string().optional().openapi({ example: '4 weeks' }),
+    orderReceived: z.boolean().default(false).openapi({ example: false }),
+  }),
+  lines: z.array(CreateQuotationLineInput).optional(),
+}).openapi('SaveQuotationInput')
+
+const UpdateSaveQuotationInput = z.object({
+  header: CreateQuotationInput.partial().optional(),
+  lines: z.array(UpdateQuotationLineInput).optional(),
+}).openapi('UpdateSaveQuotationInput')
+
 /* ─────────── CUSTOMER ORDER ─────────── */
 
 const CreateCustomerOrderInput = z.object({
   orderNumber: z.string().min(1).openapi({ example: 'CO-2024-001' }),
   date: z.string().optional().openapi({ example: '2024-02-01' }),
   customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
-  partNumberName: z.string().optional().openapi({ example: 'PN-1001 / Bearing' }),
+  quotationReference: z.string().optional().openapi({ example: 'QTN-001' }),
+  productId: z.string().optional().openapi({ example: 'PRD-001' }),
+  partNumberName: z.string().optional().openapi({ example: 'PRD-001 / iPhone' }),
   revision: z.string().optional().openapi({ example: 'A' }),
   quantity: z.number().positive().optional().openapi({ example: 50 }),
+  price: z.number().positive().optional().openapi({ example: 2500 }),
+  orderQuantity: z.number().positive().optional().openapi({ example: 50 }),
+  agreedQuantity: z.number().positive().optional().openapi({ example: 50 }),
+  agreedDate: z.string().optional().openapi({ example: '2024-02-10' }),
   deliveryDate: z.string().optional().openapi({ example: '2024-03-15' }),
-  invoiceNo: z.string().optional().openapi({ example: 'INV-001' }),
-  dispatchedQuantity: z.number().positive().optional().openapi({ example: 25 }),
-  dispatchDate: z.string().optional().openapi({ example: '2024-02-20' }),
+  requiredDate: z.string().optional().openapi({ example: '2024-03-20' }),
 }).openapi('CreateCustomerOrderInput')
 
 const UpdateCustomerOrderInput = CreateCustomerOrderInput.partial().openapi('UpdateCustomerOrderInput')
@@ -65,6 +108,7 @@ const UpdateCustomerOrderInput = CreateCustomerOrderInput.partial().openapi('Upd
 const CreateWorkOrderInput = z.object({
   customerOrderId: z.string().min(1).openapi({ example: 'CO-2024-001' }),
   customerOrderNumber: z.string().optional().openapi({ example: 'CO-2024-001' }),
+  productId: z.string().optional().openapi({ example: 'PRD-001' }),
   date: z.string().optional().openapi({ example: '2024-02-05' }),
   workOrderBatchNumber: z.string().min(1).openapi({ example: 'WO-2024-001' }),
   workOrderDate: z.string().optional().openapi({ example: '2024-02-05' }),

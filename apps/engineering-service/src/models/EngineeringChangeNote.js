@@ -14,6 +14,9 @@ EngineeringChangeNote.init(
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     ecnDetails: { type: DataTypes.TEXT, allowNull: true, field: 'ecn_details' },
     partNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'part_number' },
+    approvalStatus: { type: DataTypes.STRING(50), defaultValue: 'Pending', field: 'approval_status' },
+    approvedBy: { type: DataTypes.STRING(200), allowNull: true, field: 'approved_by' },
+    approvedAt: { type: DataTypes.DATE, allowNull: true, field: 'approved_at' },
   },
   { sequelize, tableName: 'engineering_change_notes', paranoid: true }
 )

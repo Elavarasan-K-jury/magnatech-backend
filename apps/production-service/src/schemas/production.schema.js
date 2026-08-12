@@ -4,11 +4,18 @@ const { registry } = require('./registry')
 
 extendZodWithOpenApi(z)
 
+const numericField = z.preprocess(
+  (v) => (typeof v === 'string' ? (v.trim() === '' ? undefined : Number(v)) : v),
+  z.number().nullable().optional()
+)
+
 /* ─────────── ROUTE CARD ─────────── */
 
 const CreateRouteCardInput = z.object({
-  routeCardNo: z.string().min(1).openapi({ example: 'RC-2024-001' }),
-  workOrderId: z.string().min(1).openapi({ example: 'WO-2024-001' }),
+  routeCardNo: z.string().min(1).openapi({ example: 'RC-001' }),
+  workOrderId: z.string().min(1).openapi({ example: 'WO-001' }),
+  batchId: z.string().optional().openapi({ example: '4c9f03b7-...' }),
+  productId: z.string().optional().openapi({ example: 'PRD-001' }),
   workOrderBatchNumber: z.string().optional().openapi({ example: 'BATCH-001' }),
   partNumberName: z.string().optional().openapi({ example: 'PN-1001 / Bearing' }),
   revision: z.string().optional().openapi({ example: 'A' }),
@@ -23,15 +30,38 @@ const UpdateRouteCardInput = CreateRouteCardInput.partial().openapi('UpdateRoute
 
 const CreateRouteCardLineInput = z.object({
   routeCardId: z.string().uuid(),
+  id: z.string().uuid().optional().openapi({ example: '4c9f03b7-...' }),
   sequenceNo: z.number().int().openapi({ example: 1 }),
   operationDetail: z.string().optional().openapi({ example: 'CNC Turning' }),
+  description: z.string().optional().openapi({ example: 'Rough cut on billet' }),
+  fixtureUsed: z.string().optional().openapi({ example: 'VMC-3Jaw Chuck' }),
+  toolList: z.string().optional().openapi({ example: 'T01 - Face Mill, T02 - Drill' }),
   machineAssigned: z.string().optional().openapi({ example: 'CNC-01' }),
   setupTime: z.string().optional().openapi({ example: '00:30:00' }),
   machineTime: z.string().optional().openapi({ example: '02:00:00' }),
+  ncProgram: z.string().optional().openapi({ example: 'O1001 (G54 G90 ...)' }),
+  operationImages: z.array(z.string()).optional().openapi({ example: ['/uploads/abc.jpg'] }),
+  acceptedQty: numericField.openapi({ example: 100 }),
+  rejectedQty: numericField.openapi({ example: 2 }),
+  rejectionRemarks: z.string().optional().openapi({ example: 'Surface defect' }),
+  nonConformingQty: numericField.openapi({ example: 5 }),
+  nonConformingRemarks: z.string().optional().openapi({ example: 'Dimensional variation' }),
   status: z.string().default('Pending').openapi({ example: 'Completed' }),
 }).openapi('CreateRouteCardLineInput')
 
 const UpdateRouteCardLineInput = CreateRouteCardLineInput.partial().openapi('UpdateRouteCardLineInput')
+
+/* ─────────── ROUTE CARD SAVE (header + lines) ─────────── */
+
+const SaveRouteCardInput = z.object({
+  header: CreateRouteCardInput.partial().openapi({ example: { routeCardNo: 'RC-001' } }),
+  lines: z.array(CreateRouteCardLineInput.omit({ routeCardId: true })).optional().openapi({ example: [{ sequenceNo: 1, operationDetail: 'CNC Turning' }] }),
+}).openapi('SaveRouteCardInput')
+
+const UpdateSaveRouteCardInput = z.object({
+  header: CreateRouteCardInput.partial().optional().openapi({ example: { status: 'In Progress' } }),
+  lines: z.array(CreateRouteCardLineInput.omit({ routeCardId: true })).optional().openapi({ example: [{ sequenceNo: 1, operationDetail: 'CNC Turning' }] }),
+}).openapi('UpdateSaveRouteCardInput')
 
 /* ─────────── MACHINE SCHEDULE ─────────── */
 
@@ -83,10 +113,32 @@ const CreateFixtureDetailInput = z.object({
 
 const UpdateFixtureDetailInput = CreateFixtureDetailInput.partial().openapi('UpdateFixtureDetailInput')
 
+/* ─────────── BATCH ─────────── */
+
+const CreateBatchInput = z.object({
+  workOrderId: z.string().optional().openapi({ example: '4c9f03b7-...' }),
+  productId: z.string().min(1).openapi({ example: 'PRD-001' }),
+  productNo: z.string().optional().openapi({ example: 'PRD-001' }),
+  productName: z.string().optional().openapi({ example: 'Landing Gear Bracket' }),
+  batchNumber: z.string().min(1).openapi({ example: 'BT-25-0001' }),
+  seriesPrefix: z.string().optional().openapi({ example: 'BT-25' }),
+  seriesStart: z.string().optional().openapi({ example: '0001' }),
+  seriesEnd: z.string().optional().openapi({ example: '0050' }),
+  challanNumber: z.string().optional().openapi({ example: 'CHN-2026-001' }),
+  challanQuantity: z.string().optional().openapi({ example: '250' }),
+  batchQuantity: z.string().optional().openapi({ example: '500' }),
+  heatCode: z.string().optional().openapi({ example: 'HT-8842-A' }),
+  committedDate: z.string().optional().openapi({ example: '2026-08-30' }),
+}).openapi('CreateBatchInput')
+
+const UpdateBatchInput = CreateBatchInput.partial().openapi('UpdateBatchInput')
+
 module.exports = {
   CreateRouteCardInput, UpdateRouteCardInput,
   CreateRouteCardLineInput, UpdateRouteCardLineInput,
+  SaveRouteCardInput, UpdateSaveRouteCardInput,
   CreateMachineScheduleInput, UpdateMachineScheduleInput,
   CreateLogEntryInput, UpdateLogEntryInput,
   CreateFixtureDetailInput, UpdateFixtureDetailInput,
+  CreateBatchInput, UpdateBatchInput,
 }

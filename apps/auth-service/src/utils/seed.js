@@ -41,6 +41,27 @@ const NEW_MATERIAL_PERMISSIONS = [
   { name: 'Material Challan View', slug: 'MATERIAL_CHALLAN_VIEW', module: 'Material Management' },
 ]
 
+const MODULE_ACTIONS = [
+  { name: 'Incoming Inspection', slugPrefix: 'QUALITY_INCOMING_INSPECTION', module: 'Quality' },
+  { name: 'Stock Register', slugPrefix: 'MATERIAL_STOCK_REGISTER', module: 'Material Management' },
+  { name: 'Purchase Inward', slugPrefix: 'PURCHASE_INWARD', module: 'Material Management' },
+  { name: 'Rejection Return', slugPrefix: 'REJECTION_RETURNS', module: 'Material Management' },
+]
+
+function generateModulePermissions() {
+  const perms = []
+  for (const mod of MODULE_ACTIONS) {
+    for (const action of ACTIONS) {
+      perms.push({
+        name: `${mod.name} ${action.charAt(0) + action.slice(1).toLowerCase()}`,
+        slug: `${mod.slugPrefix}_${action}`,
+        module: mod.module,
+      })
+    }
+  }
+  return perms
+}
+
 const ACTIONS = ['VIEW', 'CREATE', 'EDIT', 'DELETE']
 
 function generateAdminPermissions() {
@@ -92,7 +113,7 @@ const DOMAIN_PERMISSIONS = [
   { name: 'Audit Log View', slug: 'AUDIT_LOG_VIEW', module: 'Administration' },
 ]
 
-const PERMISSIONS = [...generateAdminPermissions(), ...generateMaterialPermissions(), ...DOMAIN_PERMISSIONS, ...NEW_MATERIAL_PERMISSIONS]
+const PERMISSIONS = [...generateAdminPermissions(), ...generateMaterialPermissions(), ...DOMAIN_PERMISSIONS, ...NEW_MATERIAL_PERMISSIONS, ...generateModulePermissions()]
 
 function getAdminPermissionSlugs() {
   const slugs = []
@@ -113,7 +134,11 @@ const ROLE_PERMISSIONS = {
   'qa-inspector': ['FAI_APPROVE', 'CMM_DATA_IMPORT', 'MATERIAL_QUARANTINE_OVERRIDE',
     'MATERIAL_INWARD_VIEW', 'QUARANTINE_REVIEW_VIEW', 'QUARANTINE_REVIEW_EDIT',
     'BATCH_TRACEABILITY_VIEW',
-    'MATERIAL_INWARD_MANAGE', 'MATERIAL_INVENTORY_VIEW', 'MATERIAL_CHALLAN_VIEW'],
+    'MATERIAL_INWARD_MANAGE', 'MATERIAL_INVENTORY_VIEW', 'MATERIAL_CHALLAN_VIEW',
+    'QUALITY_INCOMING_INSPECTION_VIEW', 'QUALITY_INCOMING_INSPECTION_CREATE',
+    'QUALITY_INCOMING_INSPECTION_EDIT', 'QUALITY_INCOMING_INSPECTION_DELETE',
+    'PURCHASE_INWARD_VIEW', 'MATERIAL_STOCK_REGISTER_VIEW',
+    'REJECTION_RETURNS_VIEW', 'REJECTION_RETURNS_CREATE', 'REJECTION_RETURNS_EDIT'],
   'procurement-officer': ['PO_WRITE', 'MATERIAL_INWARD_MANAGE', 'SUPPLIER_MANAGE',
     'ORDER_REGISTER_VIEW', 'ORDER_REGISTER_CREATE', 'PURCHASE_ORDERS_VIEW',
     'PURCHASE_ORDERS_CREATE', 'PURCHASE_ORDERS_EDIT', 'VENDORS_VIEW', 'VENDORS_CREATE',
@@ -121,13 +146,19 @@ const ROLE_PERMISSIONS = {
     'DELIVERY_CHALLANS_VIEW', 'DELIVERY_CHALLANS_CREATE', 'DELIVERY_CHALLANS_EDIT',
     'BATCH_TRACEABILITY_VIEW', 'QUARANTINE_REVIEW_VIEW',
     'MATERIAL_ORDER_REGISTER_MANAGE', 'MATERIAL_PO_MANAGE', 'MATERIAL_PO_APPROVE',
-    'MATERIAL_DC_MANAGE'],
+    'MATERIAL_DC_MANAGE',
+    'PURCHASE_INWARD_VIEW', 'PURCHASE_INWARD_CREATE', 'PURCHASE_INWARD_EDIT',
+    'MATERIAL_STOCK_REGISTER_VIEW', 'REJECTION_RETURNS_VIEW', 'REJECTION_RETURNS_CREATE'],
   'program-manager': ['PRICING_READ', 'BILLING_QUEUE_MANAGE', 'COMMERCIAL_VIEW',
     'ORDER_REGISTER_VIEW', 'PURCHASE_ORDERS_VIEW', 'BATCH_TRACEABILITY_VIEW',
-    'MATERIAL_INVENTORY_VIEW', 'MATERIAL_DISPATCH_VIEW', 'MATERIAL_CHALLAN_VIEW'],
+    'MATERIAL_INVENTORY_VIEW', 'MATERIAL_DISPATCH_VIEW', 'MATERIAL_CHALLAN_VIEW',
+    'MATERIAL_STOCK_REGISTER_VIEW'],
+  'shop-floor-supervisor': ['ROUTE_CARD_WRITE', 'MACHINE_SCHEDULE_MANAGE', 'NC_REPORT_CREATE',
+    'BATCH_MANAGEMENT_VIEW', 'BATCH_MANAGEMENT_CREATE', 'BATCH_TRACEABILITY_VIEW',
+    'INVENTORY_ALLOCATION_VIEW', 'MATERIAL_INWARD_VIEW',
+    'MATERIAL_BATCH_MANAGE', 'MATERIAL_STOCK_REGISTER_VIEW'],
   'system-admin': PERMISSIONS.map((p) => p.slug),
 }
-
 function getFutureDate(daysFromNow) {
   const d = new Date()
   d.setDate(d.getDate() + daysFromNow)

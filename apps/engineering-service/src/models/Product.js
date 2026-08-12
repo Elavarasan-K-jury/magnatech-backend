@@ -13,6 +13,10 @@ Product.init(
     drawingRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'drawing_revision' },
     processSheet: { type: DataTypes.STRING(200), allowNull: true, field: 'process_sheet' },
     processSheetRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'process_sheet_revision' },
+    approvalStatus: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'Pending', field: 'approval_status' },
+    status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'Active', field: 'status' },
+    sourceOrderNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'source_order_number' },
+    sourceCustomer: { type: DataTypes.STRING(200), allowNull: true, field: 'source_customer' },
   },
   { sequelize, tableName: 'products', paranoid: true }
 )

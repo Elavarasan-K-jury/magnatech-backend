@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail } = require('../models')
+const { sequelize, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, Batch } = require('../models')
 const { AppError, NotFoundError } = require('@aerospace/shared-utils')
 
 class ProductionService {
@@ -19,28 +19,68 @@ class ProductionService {
     if (status) where.status = status
     const offset = (page - 1) * limit
     const { rows, count } = await RouteCard.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
-    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+    const cardIds = rows.map((r) => r.id)
+    const lines = cardIds.length
+      ? await RouteCardLine.findAll({ where: { routeCardId: { [Op.in]: cardIds } }, order: [['sequenceNo', 'ASC']] })
+      : []
+    const byCard = lines.reduce((acc, l) => {
+      ;(acc[l.routeCardId] = acc[l.routeCardId] || []).push(l)
+      return acc
+    }, {})
+    const data = rows.map((r) => {
+      const item = r.toJSON()
+      item.lines = byCard[r.id] || []
+      return item
+    })
+    return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createRouteCard(data) {
-    return RouteCard.create(data)
+    const header = data.header || data
+    const lines = data.lines || []
+    const card = await RouteCard.create(header)
+    if (lines.length > 0) {
+      await RouteCardLine.bulkCreate(lines.map((l) => ({ ...l, routeCardId: card.id })))
+    }
+    return this.findRouteCardById(card.id)
   }
 
   async findRouteCardById(id) {
     const card = await RouteCard.findByPk(id)
     if (!card) throw new NotFoundError('Route Card')
-    return card
+    const item = card.toJSON()
+    item.lines = await RouteCardLine.findAll({ where: { routeCardId: id }, order: [['sequenceNo', 'ASC']] })
+    return item
   }
 
   async updateRouteCard(id, data) {
-    const card = await this.findRouteCardById(id)
-    await card.update(data)
-    return card
+    await this.findRouteCardById(id)
+    const header = data.header || data
+    const { lines, ...headerData } = header
+    await RouteCard.update(headerData, { where: { id } })
+    if (data.lines) {
+      const existing = await RouteCardLine.findAll({ where: { routeCardId: id } })
+      const existingIds = new Set(existing.map((l) => l.id))
+      const keepIds = []
+      for (const l of data.lines) {
+        const { id: lineId, ...rest } = l
+        if (lineId && existingIds.has(lineId)) {
+          keepIds.push(lineId)
+          await RouteCardLine.update(rest, { where: { id: lineId, routeCardId: id } })
+        } else {
+          const created = await RouteCardLine.create({ ...rest, routeCardId: id })
+          keepIds.push(created.id)
+        }
+      }
+      await RouteCardLine.destroy({ where: { routeCardId: id, id: { [Op.notIn]: keepIds } } })
+    }
+    return this.findRouteCardById(id)
   }
 
   async deleteRouteCard(id) {
-    const card = await this.findRouteCardById(id)
-    await card.destroy()
+    await this.findRouteCardById(id)
+    await RouteCardLine.destroy({ where: { routeCardId: id } })
+    await RouteCard.destroy({ where: { id } })
     return { id }
   }
 
@@ -203,6 +243,80 @@ class ProductionService {
     const detail = await this.findFixtureDetailById(id)
     await detail.destroy()
     return { id }
+  }
+
+  /* ─────────── BATCH ─────────── */
+
+  async findAllBatches(query) {
+    const { search, productId, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { batchNumber: { [Op.iLike]: `%${search}%` } },
+        { productNo: { [Op.iLike]: `%${search}%` } },
+        { challanNumber: { [Op.iLike]: `%${search}%` } },
+        { heatCode: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (productId) where.productId = productId
+    const offset = (page - 1) * limit
+    const { rows, count } = await Batch.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createBatch(data) {
+    return Batch.create(data)
+  }
+
+  async findBatchById(id) {
+    const batch = await Batch.findByPk(id)
+    if (!batch) throw new NotFoundError('Batch')
+    return batch
+  }
+
+  async updateBatch(id, data) {
+    const batch = await this.findBatchById(id)
+    await batch.update(data)
+    return batch
+  }
+
+  async deleteBatch(id) {
+    const batch = await this.findBatchById(id)
+    await batch.destroy()
+    return { id }
+  }
+
+  async getStats(query) {
+    const { from, to } = query
+    const dateWhere = {}
+    if (from || to) {
+      dateWhere.createdAt = {}
+      if (from) dateWhere.createdAt[Op.gte] = new Date(from)
+      if (to) dateWhere.createdAt[Op.lte] = new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000 - 1)
+    }
+
+    const monthGroup = (field) => [
+      [sequelize.fn('date_trunc', 'month', sequelize.col(field)), 'month'],
+      [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
+    ]
+
+    const [rcTotal, rcStatus, rcMonth, msTotal, msStatus, logTotal, logMonth] = await Promise.all([
+      RouteCard.count({ where: dateWhere }),
+      RouteCard.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }),
+      RouteCard.findAll({ attributes: monthGroup('date_created'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('date_created'))], raw: true }),
+      MachineSchedule.count({ where: dateWhere }),
+      MachineSchedule.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }),
+      LogEntry.count({ where: dateWhere }),
+      LogEntry.findAll({ attributes: monthGroup('date'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
+    ])
+
+    const byStatus = (rows) => rows.map((r) => ({ status: r.status, count: Number(r.count) }))
+
+    return {
+      routeCards: { total: rcTotal, byStatus: byStatus(rcStatus), byMonth: rcMonth },
+      machineSchedules: { total: msTotal, byStatus: byStatus(msStatus) },
+      logEntries: { total: logTotal, byMonth: logMonth },
+    }
   }
 }
 

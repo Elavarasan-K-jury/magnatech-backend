@@ -121,6 +121,11 @@ class SalesController {
     try { await salesService.deleteSaleInvoice(req.params.id, meta(req)); sendSuccess(res, null, 'Sale invoice deleted') }
     catch (e) { next(e) }
   }
+
+  async getStats(req, res, next) {
+    try { const result = await salesService.getStats(req.query); sendSuccess(res, result, 'Sales stats fetched') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { SalesController, salesController: new SalesController() }

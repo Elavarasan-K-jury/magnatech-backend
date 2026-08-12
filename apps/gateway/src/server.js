@@ -30,10 +30,12 @@ const ENGINEERING_PREFIX = '/api/v1/engineering'
 const PRODUCTION_PREFIX = '/api/v1/production'
 const MAINTENANCE_PREFIX = '/api/v1/maintenance'
 const QUALITY_PREFIX = '/api/v1/quality'
+const SETTINGS_PREFIX = '/api/v1/settings'
 const engineeringServiceTarget = `http://localhost:${config.engineeringServicePort}`
 const productionServiceTarget = `http://localhost:${config.productionServicePort}`
 const maintenanceServiceTarget = `http://localhost:${config.maintenanceServicePort}`
 const qualityServiceTarget = `http://localhost:${config.qualityServicePort}`
+const settingsServiceTarget = `http://localhost:${config.settingsServicePort}`
 
 const proxyRoutes = [
   {
@@ -119,6 +121,15 @@ const proxyRoutes = [
     target: qualityServiceTarget,
     pathRewrite(path) {
       const rest = path.slice(QUALITY_PREFIX.length)
+      if (rest === '/health') return '/api/health'
+      return '/api' + rest
+    },
+  },
+  {
+    prefix: SETTINGS_PREFIX,
+    target: settingsServiceTarget,
+    pathRewrite(path) {
+      const rest = path.slice(SETTINGS_PREFIX.length)
       if (rest === '/health') return '/api/health'
       return '/api' + rest
     },

@@ -6,7 +6,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "test": "jest --passWithNoTests",
-    "seed": "node src/utils/seed.js"
+    "seed": "node src/utils/seed.js",
+    "seed:permissions": "node src/utils/seed-permissions.js"
   },
   "dependencies": {
     "@aerospace/config": "*",

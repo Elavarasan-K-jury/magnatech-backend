@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { Product, Part, BOM, EngineeringChangeNote, ProcessDetail, ProcessMachineMapping } = require('../models')
+const { sequelize, Product, Part, BOM, EngineeringChangeNote, EngineeringChangeAction, ProcessDetail, ProcessMachineMapping } = require('../models')
 const { AppError, NotFoundError } = require('@aerospace/shared-utils')
 
 class EngineeringService {
@@ -34,6 +34,13 @@ class EngineeringService {
   async updateProduct(id, data) {
     const product = await this.findProductById(id)
     await product.update(data)
+    if (data.approvalStatus === 'Approved') {
+      await Product.update(
+        { status: 'Inactive' },
+        { where: { productNo: product.productNo, id: { [Op.ne]: id }, status: 'Active' } }
+      )
+      await product.update({ status: 'Active' })
+    }
     return product
   }
 
@@ -85,7 +92,7 @@ class EngineeringService {
   /* ─────────── BOM ─────────── */
 
   async findAllBOMs(query) {
-    const { search, productPartId, page = 1, limit = 50 } = query
+    const { search, productPartId, productPartNo, page = 1, limit = 50 } = query
     const where = {}
     if (search) {
       where[Op.or] = [
@@ -95,6 +102,7 @@ class EngineeringService {
       ]
     }
     if (productPartId) where.productPartId = { [Op.iLike]: `%${productPartId}%` }
+    if (productPartNo) where.productPartNo = productPartNo
     const offset = (page - 1) * limit
     const { rows, count } = await BOM.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['productPartNo', 'ASC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
@@ -132,35 +140,108 @@ class EngineeringService {
         { ecnNo: { [Op.iLike]: `%${search}%` } },
         { productNo: { [Op.iLike]: `%${search}%` } },
         { name: { [Op.iLike]: `%${search}%` } },
-        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { ecnDetails: { [Op.iLike]: `%${search}%` } },
       ]
     }
     if (productId) where.productId = { [Op.iLike]: `%${productId}%` }
     const offset = (page - 1) * limit
     const { rows, count } = await EngineeringChangeNote.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
-    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+    const ecnIds = rows.map((r) => r.id)
+    const actions = ecnIds.length
+      ? await EngineeringChangeAction.findAll({ where: { ecnId: { [Op.in]: ecnIds } }, order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']] })
+      : []
+    const byEcn = actions.reduce((acc, a) => {
+      ;(acc[a.ecnId] = acc[a.ecnId] || []).push(a)
+      return acc
+    }, {})
+    const data = rows.map((r) => {
+      const item = r.toJSON()
+      item.actions = byEcn[r.id] || []
+      return item
+    })
+    return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createEngineeringChangeNote(data) {
-    return EngineeringChangeNote.create(data)
+    const { actions, ...ecnData } = data
+    const ecn = await EngineeringChangeNote.create(ecnData)
+    if (actions && actions.length > 0) {
+      await EngineeringChangeAction.bulkCreate(actions.map((a, i) => ({ ...a, ecnId: ecn.id, sequenceNo: i })))
+    }
+    return this.findEngineeringChangeNoteById(ecn.id)
   }
 
   async findEngineeringChangeNoteById(id) {
     const ecn = await EngineeringChangeNote.findByPk(id)
     if (!ecn) throw new NotFoundError('Engineering Change Note')
-    return ecn
+    const item = ecn.toJSON()
+    item.actions = await EngineeringChangeAction.findAll({ where: { ecnId: id }, order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']] })
+    return item
   }
 
   async updateEngineeringChangeNote(id, data) {
-    const ecn = await this.findEngineeringChangeNoteById(id)
-    await ecn.update(data)
-    return ecn
+    const existing = await this.findEngineeringChangeNoteById(id)
+    if (existing.approvalStatus === 'Approved' && data.actions) {
+      throw new AppError(403, 'Approved ECN actions cannot be edited')
+    }
+    const { actions, ...ecnData } = data
+    await EngineeringChangeNote.update(ecnData, { where: { id } })
+    if (actions) {
+      await EngineeringChangeAction.destroy({ where: { ecnId: id } })
+      if (actions.length > 0) {
+        await EngineeringChangeAction.bulkCreate(actions.map((a, i) => ({ ...a, ecnId: id, sequenceNo: i })))
+      }
+    }
+    return this.findEngineeringChangeNoteById(id)
   }
 
   async deleteEngineeringChangeNote(id) {
-    const ecn = await this.findEngineeringChangeNoteById(id)
-    await ecn.destroy()
+    await this.findEngineeringChangeNoteById(id)
+    await EngineeringChangeAction.destroy({ where: { ecnId: id } })
+    await EngineeringChangeNote.destroy({ where: { id } })
     return { id }
+  }
+
+  async approveEngineeringChangeNote(id, userId, userName) {
+    const ecn = await EngineeringChangeNote.findByPk(id)
+    if (!ecn) throw new NotFoundError('Engineering Change Note')
+    if (ecn.approvalStatus === 'Approved') {
+      throw new AppError(400, 'ECN is already approved')
+    }
+    const actions = await EngineeringChangeAction.findAll({ where: { ecnId: id } })
+    const pending = actions.filter((a) => a.status !== 'Completed')
+    if (pending.length > 0) {
+      throw new AppError(409, `All ${actions.length} actions must be completed before the ECN can be approved (${pending.length} pending)`)
+    }
+    await ecn.update({
+      approvalStatus: 'Approved',
+      approvedBy: userName || userId,
+      approvedAt: new Date(),
+    })
+    return this.findEngineeringChangeNoteById(id)
+  }
+
+  async updateEngineeringChangeActionStatus(ecnId, actionId, status, userId) {
+    const ecn = await EngineeringChangeNote.findByPk(ecnId)
+    if (!ecn) throw new NotFoundError('Engineering Change Note')
+    const action = await EngineeringChangeAction.findOne({ where: { id: actionId, ecnId } })
+    if (!action) throw new NotFoundError('Engineering Change Action')
+    if (action.employeeId !== userId) {
+      throw new AppError(403, 'Only the assigned employee can take this action')
+    }
+    if (status === 'Completed') {
+      const allActions = await EngineeringChangeAction.findAll({ where: { ecnId }, order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']] })
+      const index = allActions.findIndex((a) => a.id === actionId)
+      const pendingBefore = allActions.slice(0, index).some((a) => a.status !== 'Completed')
+      if (pendingBefore) {
+        throw new AppError(409, 'Previous actions must be completed before this action can be completed')
+      }
+    }
+    await action.update({
+      status,
+      completedAt: status === 'Completed' ? new Date() : null,
+    })
+    return this.findEngineeringChangeNoteById(ecnId)
   }
 
   /* ─────────── PROCESS DETAIL ─────────── */
@@ -242,6 +323,41 @@ class EngineeringService {
     const mapping = await this.findProcessMachineMappingById(id)
     await mapping.destroy()
     return { id }
+  }
+
+  async getStats(query) {
+    const { from, to } = query
+    const dateWhere = {}
+    if (from || to) {
+      dateWhere.createdAt = {}
+      if (from) dateWhere.createdAt[Op.gte] = new Date(from)
+      if (to) dateWhere.createdAt[Op.lte] = new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000 - 1)
+    }
+
+    const monthGroup = (field) => [
+      [sequelize.fn('date_trunc', 'month', sequelize.col(field)), 'month'],
+      [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
+    ]
+
+    const [productCount, partCount, bomCount, bomQtyRows, ecnCount, ecnMonth, processCount, mappingCount] = await Promise.all([
+      Product.count({ where: dateWhere }),
+      Part.count({ where: dateWhere }),
+      BOM.count({ where: dateWhere }),
+      BOM.findAll({ where: dateWhere, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('quantity_required'), 0)), 'quantity']], raw: true }),
+      EngineeringChangeNote.count({ where: dateWhere }),
+      EngineeringChangeNote.findAll({ attributes: monthGroup('date'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
+      ProcessDetail.count({ where: dateWhere }),
+      ProcessMachineMapping.count({ where: dateWhere }),
+    ])
+
+    return {
+      products: { total: productCount },
+      parts: { total: partCount },
+      boms: { total: bomCount, totalComponentQuantity: Number(bomQtyRows[0]?.quantity) || 0 },
+      engineeringChangeNotes: { total: ecnCount, byMonth: ecnMonth },
+      processDetails: { total: processCount },
+      processMachineMappings: { total: mappingCount },
+    }
   }
 }
 

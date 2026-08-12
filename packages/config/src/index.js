@@ -112,6 +112,15 @@ const qualityServiceConfig = {
   internalApiKey,
 }
 
+const settingsServiceConfig = {
+  port: parseInt(process.env.SETTINGS_SERVICE_PORT || '4010', 10),
+  nodeEnv,
+  db: dbConfig,
+  jwt: jwtConfig,
+  kafka: kafkaConfig,
+  internalApiKey,
+}
+
 const gatewayConfig = {
   port: parseInt(process.env.GATEWAY_PORT || '4000', 10),
   nodeEnv,
@@ -124,6 +133,7 @@ const gatewayConfig = {
   productionServicePort: parseInt(process.env.PRODUCTION_SERVICE_PORT || '4007', 10),
   maintenanceServicePort: parseInt(process.env.MAINTENANCE_SERVICE_PORT || '4008', 10),
   qualityServicePort: parseInt(process.env.QUALITY_SERVICE_PORT || '4009', 10),
+  settingsServicePort: parseInt(process.env.SETTINGS_SERVICE_PORT || '4010', 10),
 }
 
-module.exports = { authServiceConfig, partServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
+module.exports = { authServiceConfig, partServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }

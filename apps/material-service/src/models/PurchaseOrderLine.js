@@ -7,8 +7,12 @@ PurchaseOrderLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     purchaseOrderId: { type: DataTypes.UUID, allowNull: false, field: 'purchase_order_id' },
+    partNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'part_number' },
     description: { type: DataTypes.TEXT, allowNull: true },
+    revision: { type: DataTypes.STRING(50), allowNull: true },
     quantity: { type: DataTypes.DECIMAL(15, 4), allowNull: false },
+    requiredDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'required_date' },
+    note: { type: DataTypes.TEXT, allowNull: true },
     unitPrice: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'unit_price' },
     discount: { type: DataTypes.DECIMAL(15, 4), allowNull: true, defaultValue: 0 },
   },

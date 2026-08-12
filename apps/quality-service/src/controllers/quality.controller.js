@@ -190,6 +190,10 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     try { await qualityService.deleteCalibrationPlan(req.params.id, meta(req)); sendSuccess(res, null, 'Calibration plan deleted') }
     catch (e) { next(e) }
   }
+  async getStats(req, res, next) {
+    try { const result = await qualityService.getStats(req.query); sendSuccess(res, result, 'Quality stats fetched') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { QualityController, qualityController: new QualityController() }

@@ -8,6 +8,7 @@ WorkOrder.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     customerOrderId: { type: DataTypes.STRING(100), allowNull: false, field: 'customer_order_id' },
     customerOrderNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'customer_order_number' },
+    productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'work_order_batch_number' },
     workOrderDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'work_order_date' },

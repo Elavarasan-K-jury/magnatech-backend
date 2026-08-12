@@ -1,9 +1,12 @@
 const { Router } = require('express')
+const { authenticate, requirePermission } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const routeCardRoutes = require('./route-card.routes')
 const machineScheduleRoutes = require('./machine-schedule.routes')
 const logEntryRoutes = require('./log-entry.routes')
 const fixtureDetailRoutes = require('./fixture-detail.routes')
+const batchRoutes = require('./batch.routes')
+const { productionController } = require('../controllers')
 
 const router = Router()
 router.use('/health', healthRoutes)
@@ -11,5 +14,7 @@ router.use('/route-cards', routeCardRoutes)
 router.use('/machine-schedules', machineScheduleRoutes)
 router.use('/log-entries', logEntryRoutes)
 router.use('/fixture-details', fixtureDetailRoutes)
+router.use('/batches', batchRoutes)
+router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), productionController.getStats)
 
 module.exports = router

@@ -14,7 +14,10 @@ const PurchaseOrderTerm = require('./PurchaseOrderTerm')
 const PurchaseOrderTermSelection = require('./PurchaseOrderTermSelection')
 const StockRegister = require('./StockRegister')
 const MaterialIssue = require('./MaterialIssue')
+const MaterialRequirement = require('./MaterialRequirement')
 const RejectionReturn = require('./RejectionReturn')
+const PurchaseInward = require('./PurchaseInward')
+const PurchaseInwardLine = require('./PurchaseInwardLine')
 
 Customer.hasMany(OrderRegister, { foreignKey: 'customerId', as: 'orders' })
 OrderRegister.belongsTo(Customer, { foreignKey: 'customerId', as: 'customer' })
@@ -58,10 +61,17 @@ PurchaseOrderTermSelection.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrder
 PurchaseOrderTerm.hasMany(PurchaseOrderTermSelection, { foreignKey: 'termId', as: 'selections' })
 PurchaseOrderTermSelection.belongsTo(PurchaseOrderTerm, { foreignKey: 'termId', as: 'term' })
 
+PurchaseInward.hasMany(PurchaseInwardLine, { foreignKey: 'purchaseInwardId', as: 'lines' })
+PurchaseInwardLine.belongsTo(PurchaseInward, { foreignKey: 'purchaseInwardId', as: 'purchaseInward' })
+
+PurchaseOrder.hasMany(PurchaseInward, { foreignKey: 'purchaseOrderId', as: 'purchaseInwards' })
+PurchaseInward.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId', as: 'purchaseOrder' })
+
 module.exports = {
   OrderRegister, Customer, Supplier, MaterialInward, MaterialInwardLine, Batch, BatchEvent,
   DeliveryChallan, DeliveryChallanLine, PurchaseOrder, PurchaseOrderLine,
   PurchaseOrderTerm, PurchaseOrderTermSelection,
-  StockRegister, MaterialIssue, RejectionReturn, sequelize,
+  StockRegister, MaterialIssue, MaterialRequirement, RejectionReturn,
+  PurchaseInward, PurchaseInwardLine, sequelize,
 }
 module.exports.default = sequelize

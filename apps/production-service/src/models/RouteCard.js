@@ -8,6 +8,8 @@ RouteCard.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     routeCardNo: { type: DataTypes.STRING(100), allowNull: false, field: 'route_card_no' },
     workOrderId: { type: DataTypes.STRING(100), allowNull: false, field: 'work_order_id' },
+    batchId: { type: DataTypes.UUID, allowNull: true, field: 'batch_id' },
+    productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },
     partNumberName: { type: DataTypes.STRING(200), allowNull: true, field: 'part_number_name' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },

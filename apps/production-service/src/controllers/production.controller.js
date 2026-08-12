@@ -121,6 +121,34 @@ class ProductionController {
     try { await productionService.deleteFixtureDetail(req.params.id, meta(req)); sendSuccess(res, null, 'Fixture detail deleted') }
     catch (e) { next(e) }
   }
+
+  async getStats(req, res, next) {
+    try { const result = await productionService.getStats(req.query); sendSuccess(res, result, 'Production stats fetched') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── BATCH ─────────── */
+
+  async findAllBatches(req, res, next) {
+    try { const result = await productionService.findAllBatches(req.query); sendSuccess(res, result.data, 'Batches fetched') }
+    catch (e) { next(e) }
+  }
+  async createBatch(req, res, next) {
+    try { const result = await productionService.createBatch(req.body, meta(req)); sendSuccess(res, result, 'Batch created', 201) }
+    catch (e) { next(e) }
+  }
+  async findBatchById(req, res, next) {
+    try { const result = await productionService.findBatchById(req.params.id); sendSuccess(res, result, 'Batch fetched') }
+    catch (e) { next(e) }
+  }
+  async updateBatch(req, res, next) {
+    try { const result = await productionService.updateBatch(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Batch updated') }
+    catch (e) { next(e) }
+  }
+  async deleteBatch(req, res, next) {
+    try { await productionService.deleteBatch(req.params.id, meta(req)); sendSuccess(res, null, 'Batch deleted') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { ProductionController, productionController: new ProductionController() }

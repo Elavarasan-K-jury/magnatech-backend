@@ -100,8 +100,12 @@ const UpdateDeliveryChallanInput = z.object({
 }).openapi('UpdateDeliveryChallanInput')
 
 const POItemInput = z.object({
+  partNumber: z.string().min(1).openapi({ example: 'PRT-001' }),
   description: z.string().optional(),
+  revision: z.string().optional(),
   quantity: z.number().positive(),
+  requiredDate: z.string().optional(),
+  note: z.string().optional(),
   unitPrice: z.number().positive().optional(),
   discount: z.number().min(0).optional().default(0),
 })
@@ -129,9 +133,14 @@ const CreateVendorInput = z.object({
   email: z.string().email().optional(),
   phone: z.string().optional(),
   address: z.string().optional(),
-  taxId: z.string().optional(),
+  addressLine1: z.string().min(1).openapi({ example: '123 Industrial Area' }),
+  addressLine2: z.string().min(1).openapi({ example: 'Phase 2' }),
+  addressLine3: z.string().optional(),
+  addressLine4: z.string().optional(),
+  taxId: z.string().min(1).openapi({ example: '27AABCU9603R1ZN' }),
   gstDocUrl: z.string().optional().openapi({ example: 'https://.../gst-certificate.pdf' }),
   panDocUrl: z.string().optional().openapi({ example: 'https://.../pan-card.pdf' }),
+  registrationFormUrl: z.string().optional().openapi({ example: 'https://.../vendor-registration-form.pdf' }),
   isActive: z.boolean().optional().default(true),
 }).openapi('CreateVendorInput')
 
@@ -186,10 +195,30 @@ const CreateMaterialIssueInput = z.object({
   description: z.string().optional(),
   quantityIssued: z.number().positive(),
   issuedTo: z.string().optional(),
+  mrNumber: z.string().optional(),
+  mrRequirementId: z.string().uuid().nullable().optional(),
   remarks: z.string().optional(),
 }).openapi('CreateMaterialIssueInput')
 
 const UpdateMaterialIssueInput = CreateMaterialIssueInput.partial().openapi('UpdateMaterialIssueInput')
+
+const CreateMaterialRequirementInput = z.object({
+  mrNumber: z.string().optional(),
+  workOrderId: z.string().optional(),
+  workOrderBatchNumber: z.string().optional(),
+  workOrderDate: z.string().optional(),
+  productPartNo: z.string().optional(),
+  productPartName: z.string().optional(),
+  componentPartNo: z.string().min(1).openapi({ example: 'COMP-001' }),
+  componentPartName: z.string().optional(),
+  unit: z.string().optional(),
+  quantityRequired: z.number().positive().openapi({ example: 2 }),
+  quantityTotal: z.number().positive().openapi({ example: 100 }),
+  issuedQuantity: z.number().nonnegative().optional().default(0),
+  status: z.string().optional().default('Open'),
+}).openapi('CreateMaterialRequirementInput')
+
+const UpdateMaterialRequirementInput = CreateMaterialRequirementInput.partial().openapi('UpdateMaterialRequirementInput')
 
 const CreateRejectionReturnInput = z.object({
   rejectionNo: z.string().min(1).openapi({ example: 'RR-2024-001' }),
@@ -203,6 +232,54 @@ const CreateRejectionReturnInput = z.object({
 
 const UpdateRejectionReturnInput = CreateRejectionReturnInput.partial().openapi('UpdateRejectionReturnInput')
 
+const ReturnLineInput = z.object({
+  purchaseInwardLineId: z.string().uuid(),
+  denote: z.string().min(1).openapi({ example: 'RD-001' }),
+  quantityReturned: z.number().positive(),
+  reason: z.string().max(500).nullable().optional(),
+})
+
+const ReturnPurchaseInwardInput = z.object({
+  returnedBy: z.string().min(1),
+  lines: z.array(ReturnLineInput).min(1),
+}).openapi('ReturnPurchaseInwardInput')
+
+const PurchaseInwardLineInput = z.object({
+  purchaseOrderLineId: z.string().uuid().nullable().optional(),
+  partNumber: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+  revision: z.string().nullable().optional(),
+  quantityOrdered: z.number().nonnegative().nullable().optional(),
+  quantityReceived: z.number().positive(),
+  requiredDate: z.string().nullable().optional(),
+})
+
+const CreatePurchaseInwardInput = z.object({
+  purchaseOrderId: z.string().uuid(),
+  supplierId: z.string().uuid().nullable().optional(),
+  supplierName: z.string().min(1),
+  orderNumber: z.string().min(1).openapi({ example: 'PO-2024-001' }),
+  dcReference: z.string().nullable().optional().openapi({ example: 'DC-001' }),
+  dcDate: z.string().nullable().optional(),
+  status: z.string().nullable().optional().default('open'),
+  notes: z.string().nullable().optional(),
+  lines: z.array(PurchaseInwardLineInput).min(1),
+}).openapi('CreatePurchaseInwardInput')
+
+const UpdatePurchaseInwardInput = CreatePurchaseInwardInput.partial().openapi('UpdatePurchaseInwardInput')
+
+const InspectionLineInput = z.object({
+  purchaseInwardLineId: z.string().uuid(),
+  quantityAccepted: z.number().nonnegative(),
+  quantityRejected: z.number().nonnegative(),
+  rejectionReason: z.string().max(500).nullable().optional(),
+})
+
+const InspectPurchaseInwardInput = z.object({
+  inspectedBy: z.string().min(1),
+  lines: z.array(InspectionLineInput).min(1),
+}).openapi('InspectPurchaseInwardInput')
+
 registry.register('CreateOrderRegisterInput', CreateOrderRegisterInput)
 registry.register('CreateMaterialInwardInput', CreateMaterialInwardInput)
 registry.register('CreateBatchInput', CreateBatchInput)
@@ -215,7 +292,9 @@ registry.register('CreatePOTermInput', CreatePOTermInput)
 registry.register('CreateCustomerInput', CreateCustomerInput)
 registry.register('CreateStockRegisterInput', CreateStockRegisterInput)
 registry.register('CreateMaterialIssueInput', CreateMaterialIssueInput)
+registry.register('CreateMaterialRequirementInput', CreateMaterialRequirementInput)
 registry.register('CreateRejectionReturnInput', CreateRejectionReturnInput)
+registry.register('CreatePurchaseInwardInput', CreatePurchaseInwardInput)
 
 module.exports = {
   CreateOrderRegisterInput, UpdateOrderRegisterInput,
@@ -229,5 +308,7 @@ module.exports = {
   CreateCustomerInput,
   CreateStockRegisterInput, UpdateStockRegisterInput,
   CreateMaterialIssueInput, UpdateMaterialIssueInput,
-  CreateRejectionReturnInput, UpdateRejectionReturnInput,
+  CreateMaterialRequirementInput, UpdateMaterialRequirementInput,
+  CreateRejectionReturnInput, UpdateRejectionReturnInput, ReturnPurchaseInwardInput,
+  CreatePurchaseInwardInput, UpdatePurchaseInwardInput, InspectPurchaseInwardInput,
 }

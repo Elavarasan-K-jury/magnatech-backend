@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { QualityPlan, IncomingInspection, InprocessInspection, FinalInspection, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan } = require('../models')
+const { sequelize, QualityPlan, IncomingInspection, InprocessInspection, FinalInspection, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan } = require('../models')
 const { AppError, NotFoundError } = require('@aerospace/shared-utils')
 
 class QualityService {
@@ -358,6 +358,46 @@ class QualityService {
     const plan = await this.findCalibrationPlanById(id)
     await plan.destroy()
     return { id }
+  }
+
+  async getStats(query) {
+    const { from, to } = query
+    const dateWhere = {}
+    if (from || to) {
+      dateWhere.createdAt = {}
+      if (from) dateWhere.createdAt[Op.gte] = new Date(from)
+      if (to) dateWhere.createdAt[Op.lte] = new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000 - 1)
+    }
+
+    const monthGroup = (field) => [
+      [sequelize.fn('date_trunc', 'month', sequelize.col(field)), 'month'],
+      [sequelize.fn('COUNT', sequelize.col('id')), 'count'],
+    ]
+
+    const byStatus = (rows) => rows.map((r) => ({ status: r.status, count: Number(r.count) }))
+
+    const [qpCount, faiTotal, faiStatus, faiMonth, incomingTotal, inprocessTotal, finalTotal, dimTotal, instTotal, calCount, calOverdue] = await Promise.all([
+      QualityPlan.count({ where: dateWhere }),
+      FAIReport.count({ where: dateWhere }),
+      FAIReport.findAll({ attributes: ['overallStatus', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['overallStatus'], raw: true }).then((rows) => rows.map((r) => ({ status: r.overallStatus, count: Number(r.count) }))),
+      FAIReport.findAll({ attributes: monthGroup('date'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
+      IncomingInspection.count({ where: dateWhere }),
+      InprocessInspection.count({ where: dateWhere }),
+      FinalInspection.count({ where: dateWhere }),
+      DimensionReport.count({ where: dateWhere }),
+      Instrument.count({ where: dateWhere }),
+      CalibrationPlan.count({ where: dateWhere }),
+      CalibrationPlan.count({ where: { ...dateWhere, status: { [Op.in]: ['Overdue', 'overdue'] } } }),
+    ])
+
+    return {
+      qualityPlans: { total: qpCount },
+      faiReports: { total: faiTotal, byStatus: faiStatus, byMonth: faiMonth },
+      inspections: { incoming: incomingTotal, inprocess: inprocessTotal, final: finalTotal },
+      dimensionReports: { total: dimTotal },
+      instruments: { total: instTotal },
+      calibrationPlans: { total: calCount, overdue: calOverdue },
+    }
   }
 }
 

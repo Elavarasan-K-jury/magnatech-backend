@@ -11,6 +11,8 @@ Part.init(
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     drawingNo: { type: DataTypes.STRING(100), allowNull: true, field: 'drawing_no' },
     drawingRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'drawing_revision' },
+    make: { type: DataTypes.STRING(20), allowNull: true, field: 'make' },
+    manufacturing: { type: DataTypes.TEXT, allowNull: true, field: 'manufacturing' },
   },
   { sequelize, tableName: 'parts', paranoid: true }
 )

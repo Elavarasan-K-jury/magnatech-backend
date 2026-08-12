@@ -1,10 +1,12 @@
 const { Router } = require('express')
+const { authenticate, requirePermission } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const customerRoutes = require('./customer.routes')
 const quotationRoutes = require('./quotation.routes')
 const customerOrderRoutes = require('./customer-order.routes')
 const workOrderRoutes = require('./work-order.routes')
 const saleInvoiceRoutes = require('./sale-invoice.routes')
+const { salesController } = require('../controllers')
 
 const router = Router()
 router.use('/health', healthRoutes)
@@ -13,5 +15,6 @@ router.use('/quotations', quotationRoutes)
 router.use('/customer-orders', customerOrderRoutes)
 router.use('/work-orders', workOrderRoutes)
 router.use('/sale-invoices', saleInvoiceRoutes)
+router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), salesController.getStats)
 
 module.exports = router

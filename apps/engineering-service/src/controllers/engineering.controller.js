@@ -98,6 +98,18 @@ class EngineeringController {
     try { await engineeringService.deleteEngineeringChangeNote(req.params.id, meta(req)); sendSuccess(res, null, 'ECN deleted') }
     catch (e) { next(e) }
   }
+  async approveEngineeringChangeNote(req, res, next) {
+    try {
+      const result = await engineeringService.approveEngineeringChangeNote(req.params.id, req.user?.id, req.user?.email)
+      sendSuccess(res, result, 'ECN approved')
+    } catch (e) { next(e) }
+  }
+  async updateEngineeringChangeActionStatus(req, res, next) {
+    try {
+      const result = await engineeringService.updateEngineeringChangeActionStatus(req.params.id, req.params.actionId, req.body.status, req.user?.id)
+      sendSuccess(res, result, 'Action status updated')
+    } catch (e) { next(e) }
+  }
 
   /* ─────────── PROCESS DETAIL ─────────── */
 
@@ -142,6 +154,10 @@ class EngineeringController {
   }
   async deleteProcessMachineMapping(req, res, next) {
     try { await engineeringService.deleteProcessMachineMapping(req.params.id, meta(req)); sendSuccess(res, null, 'Process machine mapping deleted') }
+    catch (e) { next(e) }
+  }
+  async getStats(req, res, next) {
+    try { const result = await engineeringService.getStats(req.query); sendSuccess(res, result, 'Engineering stats fetched') }
     catch (e) { next(e) }
   }
 }

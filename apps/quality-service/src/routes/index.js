@@ -1,4 +1,5 @@
 const { Router } = require('express')
+const { authenticate, requirePermission } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const qualityPlanRoutes = require('./quality-plan.routes')
 const incomingInspectionRoutes = require('./incoming-inspection.routes')
@@ -8,6 +9,7 @@ const faiReportRoutes = require('./fai-report.routes')
 const dimensionReportRoutes = require('./dimension-report.routes')
 const instrumentRoutes = require('./instrument.routes')
 const calibrationPlanRoutes = require('./calibration-plan.routes')
+const { qualityController } = require('../controllers')
 
 const router = Router()
 router.use('/health', healthRoutes)
@@ -19,5 +21,6 @@ router.use('/fai-reports', faiReportRoutes)
 router.use('/dimension-reports', dimensionReportRoutes)
 router.use('/instruments', instrumentRoutes)
 router.use('/calibration-plans', calibrationPlanRoutes)
+router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), qualityController.getStats)
 
 module.exports = router

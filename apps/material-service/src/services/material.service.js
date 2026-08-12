@@ -3,7 +3,8 @@ const {
   Customer, Supplier, MaterialInward, MaterialInwardLine,
   Batch, BatchEvent, DeliveryChallan, DeliveryChallanLine,
   PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection,
-  StockRegister, MaterialIssue, RejectionReturn,
+  StockRegister, MaterialIssue, MaterialRequirement, RejectionReturn,
+  PurchaseInward, PurchaseInwardLine,
   sequelize,
 } = require('../models')
 const { AppError, NotFoundError } = require('@aerospace/shared-utils')
@@ -414,6 +415,34 @@ class MaterialService {
 
   /* ─────────── PURCHASE ORDERS ─────────── */
 
+  /* ─────────── PURCHASE ORDER ─────────── */
+
+  async _attachDeliveryInfo(po) {
+    const json = po.toJSON ? po.toJSON() : po
+    const lines = json.lines || []
+    if (!lines.length) return { ...json, deliveryStatus: 'open' }
+    const lineIds = lines.map((l) => l.id)
+    const agg = await sequelize.query(
+      `SELECT pil.purchase_order_line_id AS "lineId", COALESCE(SUM(pil.quantity_received), 0) AS received
+       FROM purchase_inward_lines pil
+       JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
+       WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL
+       GROUP BY pil.purchase_order_line_id`,
+      { replacements: { lineIds }, type: sequelize.QueryTypes.SELECT }
+    )
+    const byLine = {}
+    agg.forEach((a) => { byLine[a.lineId] = parseFloat(a.received) })
+    const enriched = lines.map((l) => {
+      const received = byLine[l.id] || 0
+      const qty = parseFloat(l.quantity)
+      return { ...l, received, pending: Math.max(0, qty - received), fullyDelivered: received >= qty }
+    })
+    const deliveryStatus = enriched.every((l) => l.fullyDelivered)
+      ? 'complete'
+      : enriched.some((l) => l.received > 0) ? 'partial' : 'open'
+    return { ...json, lines: enriched, deliveryStatus }
+  }
+
   async findAllPurchaseOrders(query) {
     const { search, supplierId, status, startDate, endDate, page = 1, limit = 50 } = query
     const where = {}
@@ -430,7 +459,8 @@ class MaterialService {
       where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ association: 'supplier', attributes: ['id', 'name', 'code'] }, { association: 'lines' }],
     })
-    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+    const data = await Promise.all(rows.map((r) => this._attachDeliveryInfo(r)))
+    return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createPurchaseOrder(data) {
@@ -455,6 +485,11 @@ class MaterialService {
   }
 
   async findPurchaseOrderById(id) {
+    const po = await this._findPOInstance(id)
+    return this._attachDeliveryInfo(po)
+  }
+
+  async _findPOInstance(id) {
     const po = await PurchaseOrder.findByPk(id, {
       include: [
         { association: 'supplier', attributes: ['id', 'name', 'code'] },
@@ -468,7 +503,7 @@ class MaterialService {
 
   async updatePurchaseOrder(id, data) {
     const { items, termIds, ...header } = data
-    const po = await this.findPurchaseOrderById(id)
+    const po = await this._findPOInstance(id)
     if (po.status !== 'draft') throw new AppError(400, 'Only draft POs can be edited')
     await sequelize.transaction(async (tx) => {
       await po.update(header, { transaction: tx })
@@ -487,14 +522,14 @@ class MaterialService {
   }
 
   async approvePurchaseOrder(id) {
-    const po = await this.findPurchaseOrderById(id)
+    const po = await this._findPOInstance(id)
     if (po.status !== 'draft') throw new AppError(400, 'Only draft POs can be approved')
     await po.update({ status: 'approved' })
-    return po
+    return this.findPurchaseOrderById(id)
   }
 
   async amendPurchaseOrder(id, data) {
-    const po = await this.findPurchaseOrderById(id)
+    const po = await this._findPOInstance(id)
     if (po.status !== 'approved') throw new AppError(400, 'Only approved POs can be amended')
     const revision = (po.revision || 1) + 1
     await po.update({ ...data, status: 'approved', revision })
@@ -506,10 +541,169 @@ class MaterialService {
   }
 
   async deletePurchaseOrder(id) {
-    const po = await this.findPurchaseOrderById(id)
+    const po = await this._findPOInstance(id)
     if (po.status !== 'draft') throw new AppError(400, 'Only draft POs can be deleted')
     await po.destroy()
     return { id }
+  }
+
+  /* ─────────── PURCHASE INWARD (goods received against PO) ─────────── */
+
+  async findAllPurchaseInwards(query) {
+    const { search, supplierId, status, startDate, endDate, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { orderNumber: { [Op.iLike]: `%${search}%` } },
+        { supplierName: { [Op.iLike]: `%${search}%` } },
+        { dcReference: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (supplierId) where.supplierId = supplierId
+    if (status) where.status = status
+    if (startDate || endDate) {
+      where.dcDate = {}
+      if (startDate) where.dcDate[Op.gte] = startDate
+      if (endDate) where.dcDate[Op.lte] = endDate
+    }
+    const offset = (page - 1) * limit
+    const { rows, count } = await PurchaseInward.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
+      include: [{ association: 'lines' }],
+    })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async findPurchaseInwardById(id) {
+    const inward = await PurchaseInward.findByPk(id, {
+      include: [{ association: 'lines' }, { association: 'purchaseOrder' }],
+    })
+    if (!inward) throw new NotFoundError('Purchase Inward')
+    return inward
+  }
+
+  async createPurchaseInward(data) {
+    const { lines, ...header } = data
+    const result = await sequelize.transaction(async (tx) => {
+      const inward = await PurchaseInward.create(header, { transaction: tx })
+      if (lines && lines.length) {
+        const lineData = await Promise.all(lines.map((l) => this.linkInwardLine(l, header.purchaseOrderId, inward.id)))
+        await PurchaseInwardLine.bulkCreate(lineData, { transaction: tx })
+      }
+      return PurchaseInward.findByPk(inward.id, { transaction: tx, include: [{ association: 'lines' }] })
+    })
+    return result
+  }
+
+  async linkInwardLine(l, purchaseOrderId, purchaseInwardId) {
+    const line = { ...l, purchaseInwardId }
+    if (!line.purchaseOrderLineId && line.partNumber && purchaseOrderId) {
+      const poLine = await PurchaseOrderLine.findOne({ where: { purchaseOrderId, partNumber: line.partNumber } })
+      if (poLine) {
+        line.purchaseOrderLineId = poLine.id
+        if (line.quantityOrdered == null) line.quantityOrdered = poLine.quantity
+        if (!line.description) line.description = poLine.description
+        if (!line.revision) line.revision = poLine.revision
+      }
+    }
+    return line
+  }
+
+  async updatePurchaseInward(id, data) {
+    const { lines, ...header } = data
+    const inward = await this.findPurchaseInwardById(id)
+    if (inward.status === 'closed') throw new AppError(400, 'Cannot update a closed inward')
+    const poId = header.purchaseOrderId || inward.purchaseOrderId
+    await sequelize.transaction(async (tx) => {
+      await inward.update(header, { transaction: tx })
+      if (lines && lines.length) {
+        await PurchaseInwardLine.destroy({ where: { purchaseInwardId: id }, transaction: tx })
+        const lineData = await Promise.all(lines.map((l) => this.linkInwardLine(l, poId, id)))
+        await PurchaseInwardLine.bulkCreate(lineData, { transaction: tx })
+      }
+    })
+    return this.findPurchaseInwardById(id)
+  }
+
+  async deletePurchaseInward(id) {
+    const inward = await this.findPurchaseInwardById(id)
+    await inward.destroy()
+    return { id }
+  }
+
+  async inspectPurchaseInward(id, data) {
+    const inward = await this.findPurchaseInwardById(id)
+    if (!inward.lines || !inward.lines.length) throw new AppError(400, 'No lines on this inward')
+    await sequelize.transaction(async (tx) => {
+      for (const item of data.lines) {
+        const line = inward.lines.find((l) => l.id === item.purchaseInwardLineId)
+        if (!line) throw new NotFoundError('Purchase Inward Line')
+        const received = Number(line.quantityReceived) || 0
+        const accepted = Number(item.quantityAccepted) || 0
+        const rejected = Number(item.quantityRejected) || 0
+        if (accepted + rejected > received) {
+          throw new AppError(400, `Accepted + rejected (${accepted + rejected}) cannot exceed received (${received})`)
+        }
+        const status = rejected === 0 ? 'passed' : accepted === 0 ? 'rejected' : 'partial'
+        await line.update({
+          inspectionStatus: status,
+          quantityAccepted: accepted,
+          quantityRejected: rejected,
+          rejectionReason: item.rejectionReason || null,
+          inspectedBy: data.inspectedBy,
+          inspectedAt: new Date(),
+        }, { transaction: tx })
+        if (accepted > 0) {
+          const [entry] = await StockRegister.findOrCreate({
+            where: { partNumber: line.partNumber || '' },
+            defaults: { partNumber: line.partNumber || '', description: line.description, currentStock: 0 },
+            transaction: tx,
+          })
+          const newStock = (Number(entry.currentStock) || 0) + accepted
+          await entry.update({ currentStock: newStock, lastUpdated: new Date() }, { transaction: tx })
+        }
+      }
+    })
+    return this.findPurchaseInwardById(id)
+  }
+
+  async returnPurchaseInward(id, data) {
+    const inward = await this.findPurchaseInwardById(id)
+    if (!inward.lines || !inward.lines.length) throw new AppError(400, 'No lines on this inward')
+    const today = new Date().toISOString().slice(0, 10)
+    await sequelize.transaction(async (tx) => {
+      for (const item of data.lines) {
+        const line = inward.lines.find((l) => l.id === item.purchaseInwardLineId)
+        if (!line) throw new NotFoundError('Purchase Inward Line')
+        const rejected = Number(line.quantityRejected) || 0
+        if (rejected <= 0) throw new AppError(400, 'Line has no rejected quantity to return')
+        const alreadyReturned = Number(line.quantityReturned) || 0
+        const qty = Number(item.quantityReturned) || 0
+        if (alreadyReturned + qty > rejected) {
+          throw new AppError(400, `Returned quantity (${alreadyReturned + qty}) cannot exceed rejected (${rejected})`)
+        }
+        const reason = item.reason || line.rejectionReason || null
+        await RejectionReturn.create({
+          rejectionNo: item.denote,
+          date: today,
+          supplierName: inward.supplierName,
+          orderNumber: inward.orderNumber,
+          dcReference: inward.dcReference,
+          partNumber: line.partNumber || '',
+          description: line.description,
+          quantityRejected: qty,
+          reason,
+          purchaseInwardLineId: line.id,
+          returnStatus: 'Returned',
+        }, { transaction: tx })
+        await line.update({
+          quantityReturned: alreadyReturned + qty,
+          returnDenote: item.denote,
+          returnedAt: new Date(),
+        }, { transaction: tx })
+      }
+    })
+    return this.findPurchaseInwardById(id)
   }
 
   /* ─────────── PO TERMS (Admin) ─────────── */
@@ -704,6 +898,17 @@ class MaterialService {
 
   async createMaterialIssue(data) {
     const issue = await MaterialIssue.create(data)
+    if (data.mrRequirementId) {
+      const requirement = await MaterialRequirement.findByPk(data.mrRequirementId)
+      if (requirement) {
+        const issued = (Number(requirement.issuedQuantity) || 0) + (Number(issue.quantityIssued) || 0)
+        const required = Number(requirement.quantityRequired) || 0
+        await requirement.update({
+          issuedQuantity: issued,
+          status: issued >= required ? 'Issued' : issued > 0 ? 'Partial' : 'Open',
+        })
+      }
+    }
     return issue
   }
 
@@ -722,6 +927,53 @@ class MaterialService {
   async deleteMaterialIssue(id) {
     const issue = await this.findMaterialIssueById(id)
     await issue.destroy()
+    return { id }
+  }
+
+  /* ─────────── MATERIAL REQUIREMENTS ─────────── */
+
+  async findAllMaterialRequirements(query) {
+    const { search, componentPartNo, workOrderId, status, page = 1, limit = 100 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [{ workOrderBatchNumber: { [Op.iLike]: `%${search}%` } }, { componentPartNo: { [Op.iLike]: `%${search}%` } }, { componentPartName: { [Op.iLike]: `%${search}%` } }]
+    }
+    if (componentPartNo) where.componentPartNo = { [Op.iLike]: componentPartNo }
+    if (workOrderId) where.workOrderId = workOrderId
+    if (status) where.status = status
+    const offset = (page - 1) * limit
+    const { rows, count } = await MaterialRequirement.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createMaterialRequirement(data) {
+    return MaterialRequirement.create(data)
+  }
+
+  async createMaterialRequirements(data) {
+    const rows = Array.isArray(data) ? data : [data]
+    const created = []
+    for (const row of rows) {
+      created.push(await MaterialRequirement.create(row))
+    }
+    return created
+  }
+
+  async findMaterialRequirementById(id) {
+    const requirement = await MaterialRequirement.findByPk(id)
+    if (!requirement) throw new NotFoundError('Material Requirement')
+    return requirement
+  }
+
+  async updateMaterialRequirement(id, data) {
+    const requirement = await this.findMaterialRequirementById(id)
+    await requirement.update(data)
+    return requirement
+  }
+
+  async deleteMaterialRequirement(id) {
+    const requirement = await this.findMaterialRequirementById(id)
+    await requirement.destroy()
     return { id }
   }
 
@@ -788,6 +1040,82 @@ class MaterialService {
       drawingName: b.description,
     }))
     return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  /* ─────────── DASHBOARD STATS ─────────── */
+
+  async getStats(query) {
+    const { from, to, status, supplierId } = query
+    const dateWhere = {}
+    if (from || to) {
+      dateWhere.createdAt = {}
+      if (from) dateWhere.createdAt[Op.gte] = new Date(from)
+      if (to) dateWhere.createdAt[Op.lte] = new Date(new Date(to).getTime() + 24 * 60 * 60 * 1000 - 1)
+    }
+
+    const poWhere = { ...dateWhere }
+    if (status) poWhere.status = status
+    if (supplierId) poWhere.supplierId = supplierId
+    const inwardWhere = { ...dateWhere }
+    if (supplierId) inwardWhere.supplierId = supplierId
+
+    const [poRows, poStatusRows, poMonthRows, inwardRows, inwardMonthRows, lineRows, stockRows,
+      mrOpen, mrStatusRows, mrMonthRows, issueCount, rrRows, vendorCount, quarantineRows, quarantineTotal, quarantineQty] = await Promise.all([
+      PurchaseOrder.count({ where: poWhere }),
+      PurchaseOrder.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: poWhere, group: ['status'], raw: true }),
+      PurchaseOrder.findAll({ attributes: [[sequelize.fn('date_trunc', 'month', sequelize.col('created_at')), 'month'], [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: poWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('created_at'))], raw: true }),
+      PurchaseInward.count({ where: inwardWhere }),
+      PurchaseInward.findAll({ attributes: [[sequelize.fn('date_trunc', 'month', sequelize.col('created_at')), 'month'], [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: inwardWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('created_at'))], raw: true }),
+      PurchaseInwardLine.findAll({ where: { inspectionStatus: { [Op.in]: ['passed', 'rejected', 'partial'] } }, attributes: ['inspectionStatus', 'partNumber', 'quantityRejected', 'quantityAccepted'], raw: true }),
+      StockRegister.findAll({ attributes: ['partNumber', 'currentStock'], raw: true }),
+      MaterialRequirement.count({ where: { ...dateWhere, status: { [Op.in]: ['Open', 'Partial'] } } }),
+      MaterialRequirement.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }),
+      MaterialRequirement.findAll({ attributes: [[sequelize.fn('date_trunc', 'month', sequelize.col('created_at')), 'month'], [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('created_at'))], raw: true }),
+      MaterialIssue.count({ where: dateWhere }),
+      RejectionReturn.findAll({ where: dateWhere, attributes: ['quantityRejected', 'returnStatus'], raw: true }),
+      Supplier.count({ where: { isActive: true } }),
+      Batch.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], group: ['status'], raw: true }),
+      Batch.count({ where: { status: 'open' } }),
+      Batch.sum('quantity', { where: { status: 'open' } }),
+    ])
+
+    const byStatus = (rows) => rows.map((r) => ({ status: r.status, count: Number(r.count) }))
+
+    const rejectedQtyByPart = []
+    const partQty = new Map()
+    lineRows.forEach((l) => {
+      const rejected = Number(l.quantityRejected) || 0
+      if (rejected <= 0) return
+      partQty.set(l.partNumber, (partQty.get(l.partNumber) || 0) + rejected)
+    })
+    Array.from(partQty.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .forEach(([partNumber, quantity]) => rejectedQtyByPart.push({ partNumber, quantity }))
+
+    const inspectionStatus = { passed: 0, rejected: 0, partial: 0, pending: 0 }
+    lineRows.forEach((l) => { inspectionStatus[l.inspectionStatus] = (inspectionStatus[l.inspectionStatus] || 0) + 1 })
+    const pendingLines = await PurchaseInwardLine.count({ where: { inspectionStatus: 'pending' } })
+    inspectionStatus.pending = pendingLines
+
+    return {
+      purchaseOrders: {
+        total: poRows,
+        byStatus: byStatus(poStatusRows),
+        byMonth: poMonthRows.map((r) => ({ month: r.month, count: Number(r.count) })),
+      },
+      purchaseInwards: {
+        total: inwardRows,
+        byMonth: inwardMonthRows.map((r) => ({ month: r.month, count: Number(r.count) })),
+      },
+      inspection: { byStatus: inspectionStatus, rejectedQtyByPart },
+      stock: { totalParts: stockRows.length, totalQuantity: stockRows.reduce((s, r) => s + (Number(r.currentStock) || 0), 0) },
+      materialRequirements: { total: mrOpen + (mrStatusRows.find((r) => r.status === 'Issued')?.count || 0) + (mrStatusRows.find((r) => r.status === 'Closed')?.count || 0), open: mrOpen, byStatus: byStatus(mrStatusRows), byMonth: mrMonthRows.map((r) => ({ month: r.month, count: Number(r.count) })) },
+      materialIssues: { total: issueCount },
+      rejectionReturns: { total: rrRows.length, totalQuantityReturned: rrRows.reduce((s, r) => s + (Number(r.quantityRejected) || 0), 0) },
+      vendors: { total: vendorCount },
+      quarantine: { total: quarantineTotal, totalQuantity: Number(quarantineQty) || 0, byStatus: byStatus(quarantineRows) },
+    }
   }
 }
 

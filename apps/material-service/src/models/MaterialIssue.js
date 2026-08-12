@@ -9,6 +9,8 @@ MaterialIssue.init({
   description: { type: DataTypes.STRING(500), allowNull: true, field: 'description' },
   quantityIssued: { type: DataTypes.DECIMAL(15, 4), allowNull: false, field: 'quantity_issued' },
   issuedTo: { type: DataTypes.STRING(200), allowNull: true, field: 'issued_to' },
+  mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },
+  mrRequirementId: { type: DataTypes.UUID, allowNull: true, field: 'mr_requirement_id' },
   remarks: { type: DataTypes.STRING(500), allowNull: true, field: 'remarks' },
 }, { sequelize, tableName: 'material_issues', paranoid: true })
 module.exports = MaterialIssue

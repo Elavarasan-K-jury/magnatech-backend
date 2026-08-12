@@ -6,6 +6,10 @@ function meta(req) {
 }
 
 class MaterialController {
+  async getStats(req, res, next) {
+    try { const result = await materialService.getStats(req.query); sendSuccess(res, result, 'Stats fetched') }
+    catch (e) { next(e) }
+  }
   async findAllOrders(req, res, next) {
     try { const result = await materialService.findAllOrders(req.query); sendSuccess(res, result.data, 'Orders fetched') }
     catch (e) { next(e) }
@@ -74,6 +78,35 @@ class MaterialController {
   }
   async deletePurchaseOrder(req, res, next) {
     try { await materialService.deletePurchaseOrder(req.params.id, meta(req)); sendSuccess(res, null, 'Purchase order deleted') }
+    catch (e) { next(e) }
+  }
+
+  async findAllPurchaseInwards(req, res, next) {
+    try { const result = await materialService.findAllPurchaseInwards(req.query); sendSuccess(res, result.data, 'Purchase inwards fetched') }
+    catch (e) { next(e) }
+  }
+  async createPurchaseInward(req, res, next) {
+    try { const result = await materialService.createPurchaseInward(req.body, meta(req)); sendSuccess(res, result, 'Purchase inward created', 201) }
+    catch (e) { next(e) }
+  }
+  async findPurchaseInwardById(req, res, next) {
+    try { const result = await materialService.findPurchaseInwardById(req.params.id); sendSuccess(res, result, 'Purchase inward fetched') }
+    catch (e) { next(e) }
+  }
+  async updatePurchaseInward(req, res, next) {
+    try { const result = await materialService.updatePurchaseInward(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Purchase inward updated') }
+    catch (e) { next(e) }
+  }
+  async inspectPurchaseInward(req, res, next) {
+    try { const result = await materialService.inspectPurchaseInward(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Inspection recorded') }
+    catch (e) { next(e) }
+  }
+  async returnPurchaseInward(req, res, next) {
+    try { const result = await materialService.returnPurchaseInward(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Rejection return recorded') }
+    catch (e) { next(e) }
+  }
+  async deletePurchaseInward(req, res, next) {
+    try { await materialService.deletePurchaseInward(req.params.id, meta(req)); sendSuccess(res, null, 'Purchase inward deleted') }
     catch (e) { next(e) }
   }
 
@@ -284,6 +317,33 @@ class MaterialController {
   }
   async deleteMaterialIssue(req, res, next) {
     try { await materialService.deleteMaterialIssue(req.params.id, meta(req)); sendSuccess(res, null, 'Material issue deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── MATERIAL REQUIREMENTS ─────────── */
+
+  async findAllMaterialRequirements(req, res, next) {
+    try { const result = await materialService.findAllMaterialRequirements(req.query); sendSuccess(res, result.data, 'Material requirements fetched') }
+    catch (e) { next(e) }
+  }
+  async createMaterialRequirement(req, res, next) {
+    try { const result = await materialService.createMaterialRequirement(req.body, meta(req)); sendSuccess(res, result, 'Material requirement created', 201) }
+    catch (e) { next(e) }
+  }
+  async createMaterialRequirements(req, res, next) {
+    try { const result = await materialService.createMaterialRequirements(req.body); sendSuccess(res, result, 'Material requirements created', 201) }
+    catch (e) { next(e) }
+  }
+  async findMaterialRequirementById(req, res, next) {
+    try { const result = await materialService.findMaterialRequirementById(req.params.id); sendSuccess(res, result, 'Material requirement fetched') }
+    catch (e) { next(e) }
+  }
+  async updateMaterialRequirement(req, res, next) {
+    try { const result = await materialService.updateMaterialRequirement(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Material requirement updated') }
+    catch (e) { next(e) }
+  }
+  async deleteMaterialRequirement(req, res, next) {
+    try { await materialService.deleteMaterialRequirement(req.params.id, meta(req)); sendSuccess(res, null, 'Material requirement deleted') }
     catch (e) { next(e) }
   }
 

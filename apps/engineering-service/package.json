@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
+    "seed:demo": "node src/seeders/seed-demo.js",
     "test": "jest --passWithNoTests"
   },
   "dependencies": {

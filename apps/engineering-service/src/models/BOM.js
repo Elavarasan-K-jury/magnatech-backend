@@ -15,6 +15,7 @@ BOM.init(
     quantityRequired: { type: DataTypes.DECIMAL(15, 4), allowNull: false, field: 'quantity_required' },
     unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
+    componentRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'component_revision' },
   },
   { sequelize, tableName: 'boms', paranoid: true }
 )
