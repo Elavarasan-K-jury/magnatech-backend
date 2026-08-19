@@ -37,6 +37,9 @@ const CreateRouteCardLineInput = z.object({
   fixtureUsed: z.string().optional().openapi({ example: 'VMC-3Jaw Chuck' }),
   toolList: z.string().optional().openapi({ example: 'T01 - Face Mill, T02 - Drill' }),
   machineAssigned: z.string().optional().openapi({ example: 'CNC-01' }),
+  alternateMachines: z.array(z.string()).optional().openapi({ example: ['CNC-02', 'CNC-03'] }),
+  toolIds: z.array(z.string()).optional().openapi({ example: ['4c9f03b7-...'] }),
+  fixtureIds: z.array(z.string()).optional().openapi({ example: ['4c9f03b7-...'] }),
   setupTime: z.string().optional().openapi({ example: '00:30:00' }),
   machineTime: z.string().optional().openapi({ example: '02:00:00' }),
   ncProgram: z.string().optional().openapi({ example: 'O1001 (G54 G90 ...)' }),
@@ -82,7 +85,7 @@ const UpdateMachineScheduleInput = CreateMachineScheduleInput.partial().openapi(
 /* ─────────── LOG ENTRY ─────────── */
 
 const CreateLogEntryInput = z.object({
-  logNo: z.string().min(1).openapi({ example: 'LOG-2024-001' }),
+  logNo: z.string().optional().openapi({ example: 'LOG-20260315-001' }),
   date: z.string().optional().openapi({ example: '2024-03-15' }),
   routeCardNo: z.string().min(1).openapi({ example: 'RC-2024-001' }),
   operationDetail: z.string().optional().openapi({ example: 'CNC Turning' }),
@@ -90,10 +93,13 @@ const CreateLogEntryInput = z.object({
   operatorName: z.string().min(1).openapi({ example: 'John Smith' }),
   startTime: z.string().optional().openapi({ example: '08:00' }),
   endTime: z.string().optional().openapi({ example: '16:00' }),
-  quantityProduced: z.number().int().default(0).openapi({ example: 50 }),
-  quantityRejected: z.number().int().optional().openapi({ example: 2 }),
+  quantityProduced: z.number().int().positive().openapi({ example: 50 }),
+  quantityRejected: z.number().int().nonnegative().optional().openapi({ example: 2 }),
   rejectionReason: z.string().optional().openapi({ example: 'Surface defect' }),
   remarks: z.string().optional().openapi({ example: 'Completed ahead of schedule' }),
+  acceptedQty: z.number().int().nonnegative().optional().openapi({ example: 48 }),
+  qaBy: z.string().optional().openapi({ example: 'QA Inspector' }),
+  qaAt: z.string().optional().openapi({ example: '2024-03-16T10:00:00.000Z' }),
 }).openapi('CreateLogEntryInput')
 
 const UpdateLogEntryInput = CreateLogEntryInput.partial().openapi('UpdateLogEntryInput')
@@ -129,9 +135,26 @@ const CreateBatchInput = z.object({
   batchQuantity: z.string().optional().openapi({ example: '500' }),
   heatCode: z.string().optional().openapi({ example: 'HT-8842-A' }),
   committedDate: z.string().optional().openapi({ example: '2026-08-30' }),
+  processId: z.string().optional().openapi({ example: '8eec828d-aca8-4e4b-9fd6-b1ac6a0b71c3' }),
+  processName: z.string().optional().openapi({ example: 'Rough Milling' }),
 }).openapi('CreateBatchInput')
 
 const UpdateBatchInput = CreateBatchInput.partial().openapi('UpdateBatchInput')
+
+/* ─────────── TOOL ─────────── */
+
+const CreateToolInput = z.object({
+  partNumber: z.string().min(1).openapi({ example: 'T01-EM-10MM' }),
+  description: z.string().optional().openapi({ example: 'End Mill 10mm 4-flute' }),
+  preferredHolder: z.string().optional().openapi({ example: 'BT40 ER32' }),
+  operation: z.string().optional().openapi({ example: 'CNC Milling' }),
+  overhang: z.string().optional().openapi({ example: '35mm' }),
+  cuttingMinutes: z.string().optional().openapi({ example: '120' }),
+  toolLife: z.string().optional().openapi({ example: '500 mins' }),
+  images: z.array(z.string()).optional().openapi({ example: ['/uploads/abc.jpg'] }),
+}).openapi('CreateToolInput')
+
+const UpdateToolInput = CreateToolInput.partial().openapi('UpdateToolInput')
 
 module.exports = {
   CreateRouteCardInput, UpdateRouteCardInput,
@@ -141,4 +164,5 @@ module.exports = {
   CreateLogEntryInput, UpdateLogEntryInput,
   CreateFixtureDetailInput, UpdateFixtureDetailInput,
   CreateBatchInput, UpdateBatchInput,
+  CreateToolInput, UpdateToolInput,
 }

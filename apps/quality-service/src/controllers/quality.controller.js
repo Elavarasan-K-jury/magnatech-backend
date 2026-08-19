@@ -2,13 +2,17 @@ const { qualityService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
 
 function meta(req) {
-  return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
+  return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id, email: req.user?.email }
 }
 
 class QualityController {
 
   /* ─────────── QUALITY PLAN ─────────── */
 
+  async getNextPlanId(req, res, next) {
+    try { const planId = await qualityService.nextPlanId(); sendSuccess(res, { planId }, 'Next plan ID generated') }
+    catch (e) { next(e) }
+  }
   async findAllQualityPlans(req, res, next) {
 try { const result = await qualityService.findAllQualityPlans(req.query); sendSuccess(res, result.data, 'Quality plans fetched') }
     catch (e) { next(e) }
@@ -165,6 +169,14 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
   }
   async deleteInstrument(req, res, next) {
     try { await qualityService.deleteInstrument(req.params.id, meta(req)); sendSuccess(res, null, 'Instrument deleted') }
+    catch (e) { next(e) }
+  }
+  async findCalibrationHistoryByInstrument(req, res, next) {
+    try { const result = await qualityService.findCalibrationHistoryByInstrument(req.params.id); sendSuccess(res, result, 'Calibration history fetched') }
+    catch (e) { next(e) }
+  }
+  async createCalibrationHistory(req, res, next) {
+    try { const result = await qualityService.createCalibrationHistory(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Calibration recorded', 201) }
     catch (e) { next(e) }
   }
 

@@ -320,6 +320,52 @@ class MaterialController {
     catch (e) { next(e) }
   }
 
+  /* ─────────── MATERIAL RETURNS ─────────── */
+
+  async findAllMaterialReturns(req, res, next) {
+    try { const result = await materialService.findAllMaterialReturns(req.query); sendSuccess(res, result.data, 'Material returns fetched') }
+    catch (e) { next(e) }
+  }
+  async createMaterialReturn(req, res, next) {
+    try { const result = await materialService.createMaterialReturn(req.body, meta(req)); sendSuccess(res, result, 'Material return created', 201) }
+    catch (e) { next(e) }
+  }
+  async findMaterialReturnById(req, res, next) {
+    try { const result = await materialService.findMaterialReturnById(req.params.id); sendSuccess(res, result, 'Material return fetched') }
+    catch (e) { next(e) }
+  }
+  async updateMaterialReturn(req, res, next) {
+    try { const result = await materialService.updateMaterialReturn(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Material return updated') }
+    catch (e) { next(e) }
+  }
+  async deleteMaterialReturn(req, res, next) {
+    try { await materialService.deleteMaterialReturn(req.params.id, meta(req)); sendSuccess(res, null, 'Material return deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── MATERIAL RETURNED NOTES ─────────── */
+
+  async findAllMaterialReturnedNotes(req, res, next) {
+    try { const result = await materialService.findAllMaterialReturnedNotes(req.query); sendSuccess(res, result.data, 'Material returned notes fetched') }
+    catch (e) { next(e) }
+  }
+  async createMaterialReturnedNote(req, res, next) {
+    try { const result = await materialService.createMaterialReturnedNote(req.body, meta(req)); sendSuccess(res, result, 'Material returned note created', 201) }
+    catch (e) { next(e) }
+  }
+  async findMaterialReturnedNoteById(req, res, next) {
+    try { const result = await materialService.findMaterialReturnedNoteById(req.params.id); sendSuccess(res, result, 'Material returned note fetched') }
+    catch (e) { next(e) }
+  }
+  async updateMaterialReturnedNote(req, res, next) {
+    try { const result = await materialService.updateMaterialReturnedNote(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Material returned note updated') }
+    catch (e) { next(e) }
+  }
+  async deleteMaterialReturnedNote(req, res, next) {
+    try { await materialService.deleteMaterialReturnedNote(req.params.id, meta(req)); sendSuccess(res, null, 'Material returned note deleted') }
+    catch (e) { next(e) }
+  }
+
   /* ─────────── MATERIAL REQUIREMENTS ─────────── */
 
   async findAllMaterialRequirements(req, res, next) {

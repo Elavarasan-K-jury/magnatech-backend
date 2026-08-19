@@ -1,8 +1,62 @@
 const { Op } = require('sequelize')
 const { MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement } = require('../models')
-const { NotFoundError } = require('@aerospace/shared-utils')
+const { NotFoundError, AppError } = require('@aerospace/shared-utils')
+
+const FREQ_DAYS = { Daily: 1, Weekly: 7, Monthly: 30, Quarterly: 90, 'Half Year': 180, Yearly: 365 }
+
+const todayStr = () => new Date().toISOString().slice(0, 10)
+
+const addDays = (dateStr, days) => {
+  if (!dateStr) return null
+  const [y, m, d] = String(dateStr).split('-').map(Number)
+  if (!y || !m || !d || isNaN(y) || isNaN(m) || isNaN(d)) return null
+  const date = new Date(Date.UTC(y, m - 1, d))
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
 
 class MaintenanceService {
+
+  async nextPmId(date = todayStr()) {
+    const prefix = `PM-${date.replace(/-/g, '')}-`
+    const latest = await PlannedMaintenance.findOne({ where: { pmId: { [Op.like]: `${prefix}%` } }, order: [['pmId', 'DESC']], paranoid: false })
+    const num = latest ? (parseInt(String(latest.pmId).split('-').pop() || '0', 10) + 1) : 1
+    return `${prefix}${String(num).padStart(3, '0')}`
+  }
+
+  async nextMaintenanceNo(date = todayStr()) {
+    const prefix = `MT-${date.replace(/-/g, '')}-`
+    const latest = await MaintenanceDetail.findOne({ where: { maintenanceNo: { [Op.like]: `${prefix}%` } }, order: [['maintenanceNo', 'DESC']], paranoid: false })
+    const num = latest ? (parseInt(String(latest.maintenanceNo).split('-').pop() || '0', 10) + 1) : 1
+    return `${prefix}${String(num).padStart(3, '0')}`
+  }
+
+  async applyCompletion(md) {
+    const effects = { plannedUpdated: false, machineUpdated: false }
+    if (md.plannedMaintenanceId) {
+      const pm = await PlannedMaintenance.findByPk(md.plannedMaintenanceId)
+      if (pm) {
+        const days = FREQ_DAYS[pm.frequency] != null ? FREQ_DAYS[pm.frequency] * (pm.frequencyValue || 1) : null
+        await pm.update({
+          lastDoneDate: todayStr(),
+          nextDueDate: days ? addDays(todayStr(), days) : null,
+          status: 'Completed',
+        })
+        effects.plannedUpdated = true
+      }
+    }
+    const machine = await MachineDetail.findByPk(md.machineId)
+    if (machine) {
+      await machine.update({ lastMaintenanceDate: todayStr(), status: 'Running' })
+      effects.machineUpdated = true
+    }
+    return effects
+  }
+
+  checklistDone(checklist) {
+    if (!Array.isArray(checklist) || checklist.length === 0) return true
+    return checklist.every((c) => c.isChecked)
+  }
 
   /* ─────────── MACHINE ─────────── */
 
@@ -23,8 +77,44 @@ class MaintenanceService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
+  async syncMachinePlans(machine) {
+    const types = Array.isArray(machine.maintenanceTypes) ? machine.maintenanceTypes : []
+    if (types.length === 0) return 0
+    const existing = await PlannedMaintenance.findAll({ where: { machineId: machine.id } })
+    const byFreq = new Map(existing.map((p) => [p.frequency, p]))
+    let created = 0
+    for (const type of types) {
+      let plan = byFreq.get(type)
+      if (!plan) {
+        const base = machine.installationDate || todayStr()
+        const days = FREQ_DAYS[type] != null ? FREQ_DAYS[type] : 30
+        plan = await PlannedMaintenance.create({
+          pmId: await this.nextPmId(),
+          machineId: machine.id,
+          machineName: machine.machineName,
+          maintenanceType: 'Preventive',
+          frequency: type,
+          frequencyValue: 1,
+          checkpoints: [],
+          lastDoneDate: machine.installationDate || null,
+          nextDueDate: addDays(base, days),
+          responsiblePerson: null,
+          status: 'Active',
+        })
+        created += 1
+      } else if (!plan.nextDueDate) {
+        const base = machine.installationDate || todayStr()
+        const days = FREQ_DAYS[type] != null ? FREQ_DAYS[type] * (plan.frequencyValue || 1) : 30
+        await plan.update({ nextDueDate: addDays(base, days) })
+      }
+    }
+    return created
+  }
+
   async createMachine(data) {
-    return MachineDetail.create(data)
+    const machine = await MachineDetail.create(data)
+    await this.syncMachinePlans(machine)
+    return machine
   }
 
   async findMachineById(id) {
@@ -36,6 +126,7 @@ class MaintenanceService {
   async updateMachine(id, data) {
     const machine = await this.findMachineById(id)
     await machine.update(data)
+    await this.syncMachinePlans(machine)
     return machine
   }
 
@@ -65,7 +156,15 @@ class MaintenanceService {
   }
 
   async createPlannedMaintenance(data) {
-    return PlannedMaintenance.create(data)
+    const pmId = data.pmId || await this.nextPmId()
+    const checkpoints = (Array.isArray(data.checkpoints) ? data.checkpoints : [])
+      .map((c, i) => ({ id: c.id || `cp-${Date.now()}-${i}`, text: c.text }))
+    return PlannedMaintenance.create({
+      ...data,
+      pmId,
+      checkpoints,
+      status: data.status || 'Active',
+    })
   }
 
   async findPlannedMaintenanceById(id) {
@@ -106,7 +205,24 @@ class MaintenanceService {
   }
 
   async createMaintenanceDetail(data) {
-    return MaintenanceDetail.create(data)
+    const maintenanceNo = data.maintenanceNo || await this.nextMaintenanceNo()
+    let { checklist, status, plannedMaintenanceId, ...rest } = data
+    if (plannedMaintenanceId) {
+      const pm = await PlannedMaintenance.findByPk(plannedMaintenanceId)
+      if (!pm) throw new AppError(404, 'Selected planned maintenance not found')
+      if (!Array.isArray(checklist) || checklist.length === 0) {
+        checklist = (pm.checkpoints || []).map((c) => ({ id: c.id, text: c.text, isChecked: false }))
+      }
+      rest.relatedPmId = rest.relatedPmId || pm.pmId
+    }
+    if (!status) status = this.checklistDone(checklist) ? 'Completed' : 'In Progress'
+    const md = await MaintenanceDetail.create({ ...rest, maintenanceNo, plannedMaintenanceId, checklist, status })
+    if (status === 'Completed') {
+      md.completedAt = new Date()
+      await md.update({ completedAt: md.completedAt })
+      await this.applyCompletion(md)
+    }
+    return md
   }
 
   async findMaintenanceDetailById(id) {
@@ -118,6 +234,11 @@ class MaintenanceService {
   async updateMaintenanceDetail(id, data) {
     const md = await this.findMaintenanceDetailById(id)
     await md.update(data)
+    const status = data.status || md.status
+    if (status === 'Completed' && !md.completedAt) {
+      await md.update({ completedAt: new Date() })
+      await this.applyCompletion(md)
+    }
     return md
   }
 

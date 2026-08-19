@@ -141,6 +141,7 @@ const CreateVendorInput = z.object({
   gstDocUrl: z.string().optional().openapi({ example: 'https://.../gst-certificate.pdf' }),
   panDocUrl: z.string().optional().openapi({ example: 'https://.../pan-card.pdf' }),
   registrationFormUrl: z.string().optional().openapi({ example: 'https://.../vendor-registration-form.pdf' }),
+  supplierScope: z.string().optional().openapi({ example: 'Raw Material' }),
   isActive: z.boolean().optional().default(true),
 }).openapi('CreateVendorInput')
 
@@ -201,6 +202,42 @@ const CreateMaterialIssueInput = z.object({
 }).openapi('CreateMaterialIssueInput')
 
 const UpdateMaterialIssueInput = CreateMaterialIssueInput.partial().openapi('UpdateMaterialIssueInput')
+
+const CreateMaterialReturnInput = z.object({
+  returnNo: z.string().min(1).openapi({ example: 'MRN-2024-001' }),
+  returnNoteNo: z.string().optional(),
+  date: z.string().optional(),
+  issueNo: z.string().optional(),
+  msIssueId: z.string().uuid().nullable().optional(),
+  mrNumber: z.string().optional(),
+  partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
+  description: z.string().optional(),
+  quantityIssued: z.number().optional(),
+  quantityReturned: z.number().positive(),
+  reason: z.string().optional(),
+  remarks: z.string().optional(),
+}).openapi('CreateMaterialReturnInput')
+
+const UpdateMaterialReturnInput = CreateMaterialReturnInput.partial().openapi('UpdateMaterialReturnInput')
+
+const CreateMaterialReturnedNoteInput = z.object({
+  returnNoteNo: z.string().min(1).openapi({ example: 'MRN-2024-001' }),
+  date: z.string().optional(),
+  mrNumber: z.string().optional(),
+  mrRequirementId: z.string().uuid().nullable().optional(),
+  workOrderBatchNumber: z.string().optional(),
+  productPartNo: z.string().optional(),
+  componentPartNo: z.string().min(1).openapi({ example: 'COMP-001' }),
+  componentPartName: z.string().optional(),
+  unit: z.string().optional(),
+  quantityRequired: z.number().optional(),
+  quantityIssued: z.number().optional(),
+  quantityReturned: z.number().positive(),
+  reason: z.string().optional(),
+  remarks: z.string().optional(),
+}).openapi('CreateMaterialReturnedNoteInput')
+
+const UpdateMaterialReturnedNoteInput = CreateMaterialReturnedNoteInput.partial().openapi('UpdateMaterialReturnedNoteInput')
 
 const CreateMaterialRequirementInput = z.object({
   mrNumber: z.string().optional(),
@@ -292,6 +329,8 @@ registry.register('CreatePOTermInput', CreatePOTermInput)
 registry.register('CreateCustomerInput', CreateCustomerInput)
 registry.register('CreateStockRegisterInput', CreateStockRegisterInput)
 registry.register('CreateMaterialIssueInput', CreateMaterialIssueInput)
+registry.register('CreateMaterialReturnInput', CreateMaterialReturnInput)
+registry.register('CreateMaterialReturnedNoteInput', CreateMaterialReturnedNoteInput)
 registry.register('CreateMaterialRequirementInput', CreateMaterialRequirementInput)
 registry.register('CreateRejectionReturnInput', CreateRejectionReturnInput)
 registry.register('CreatePurchaseInwardInput', CreatePurchaseInwardInput)
@@ -308,6 +347,8 @@ module.exports = {
   CreateCustomerInput,
   CreateStockRegisterInput, UpdateStockRegisterInput,
   CreateMaterialIssueInput, UpdateMaterialIssueInput,
+  CreateMaterialReturnInput, UpdateMaterialReturnInput,
+  CreateMaterialReturnedNoteInput, UpdateMaterialReturnedNoteInput,
   CreateMaterialRequirementInput, UpdateMaterialRequirementInput,
   CreateRejectionReturnInput, UpdateRejectionReturnInput, ReturnPurchaseInwardInput,
   CreatePurchaseInwardInput, UpdatePurchaseInwardInput, InspectPurchaseInwardInput,

@@ -14,6 +14,8 @@ const PurchaseOrderTerm = require('./PurchaseOrderTerm')
 const PurchaseOrderTermSelection = require('./PurchaseOrderTermSelection')
 const StockRegister = require('./StockRegister')
 const MaterialIssue = require('./MaterialIssue')
+const MaterialReturn = require('./MaterialReturn')
+const MaterialReturnedNote = require('./MaterialReturnedNote')
 const MaterialRequirement = require('./MaterialRequirement')
 const RejectionReturn = require('./RejectionReturn')
 const PurchaseInward = require('./PurchaseInward')
@@ -72,6 +74,7 @@ module.exports = {
   DeliveryChallan, DeliveryChallanLine, PurchaseOrder, PurchaseOrderLine,
   PurchaseOrderTerm, PurchaseOrderTermSelection,
   StockRegister, MaterialIssue, MaterialRequirement, RejectionReturn,
+  MaterialReturn, MaterialReturnedNote,
   PurchaseInward, PurchaseInwardLine, sequelize,
 }
 module.exports.default = sequelize

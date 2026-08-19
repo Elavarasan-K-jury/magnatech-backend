@@ -3,7 +3,8 @@ const {
   Customer, Supplier, MaterialInward, MaterialInwardLine,
   Batch, BatchEvent, DeliveryChallan, DeliveryChallanLine,
   PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection,
-  StockRegister, MaterialIssue, MaterialRequirement, RejectionReturn,
+  StockRegister, MaterialIssue, MaterialReturn, MaterialRequirement, RejectionReturn,
+  MaterialReturnedNote,
   PurchaseInward, PurchaseInwardLine,
   sequelize,
 } = require('../models')
@@ -896,19 +897,46 @@ class MaterialService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
-  async createMaterialIssue(data) {
-    const issue = await MaterialIssue.create(data)
-    if (data.mrRequirementId) {
-      const requirement = await MaterialRequirement.findByPk(data.mrRequirementId)
-      if (requirement) {
-        const issued = (Number(requirement.issuedQuantity) || 0) + (Number(issue.quantityIssued) || 0)
-        const required = Number(requirement.quantityRequired) || 0
-        await requirement.update({
-          issuedQuantity: issued,
-          status: issued >= required ? 'Issued' : issued > 0 ? 'Partial' : 'Open',
-        })
-      }
+  async syncRequirementStatus(requirement, tx) {
+    const issued = Number(requirement.issuedQuantity) || 0
+    const required = Number(requirement.quantityRequired) || 0
+    await requirement.update({
+      status: issued >= required ? 'Issued' : issued > 0 ? 'Partial' : 'Open',
+    }, tx ? { transaction: tx } : undefined)
+    return requirement
+  }
+
+  async applyStockDelta(partNumber, description, delta, tx) {
+    if (!partNumber) return null
+    const [entry] = await StockRegister.findOrCreate({
+      where: { partNumber },
+      defaults: { partNumber, description: description || '', currentStock: 0 },
+      transaction: tx,
+    })
+    const current = Number(entry.currentStock) || 0
+    const next = current + delta
+    if (next < 0) {
+      throw new AppError(400, `Insufficient stock for ${partNumber}: available ${current}, required ${-delta}`)
     }
+    await entry.update({ currentStock: next, lastUpdated: new Date() }, { transaction: tx })
+    return entry
+  }
+
+  async createMaterialIssue(data) {
+    const issue = await sequelize.transaction(async (tx) => {
+      const created = await MaterialIssue.create(data, { transaction: tx })
+      const qty = Number(created.quantityIssued) || 0
+      if (qty > 0) await this.applyStockDelta(created.partNumber, created.description, -qty, tx)
+      if (data.mrRequirementId) {
+        const requirement = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
+        if (requirement) {
+          const issued = (Number(requirement.issuedQuantity) || 0) + qty
+          await requirement.update({ issuedQuantity: issued }, { transaction: tx })
+          await this.syncRequirementStatus(requirement, tx)
+        }
+      }
+      return created
+    })
     return issue
   }
 
@@ -920,14 +948,163 @@ class MaterialService {
 
   async updateMaterialIssue(id, data) {
     const issue = await this.findMaterialIssueById(id)
-    await issue.update(data)
+    const oldQty = Number(issue.quantityIssued) || 0
+    await sequelize.transaction(async (tx) => {
+      await issue.update(data, { transaction: tx })
+      const newQty = data.quantityIssued != null ? Number(data.quantityIssued) : oldQty
+      if (newQty !== oldQty) await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx)
+      if (data.mrRequirementId) {
+        const requirement = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
+        if (requirement) {
+          const issued = Math.max(0, (Number(requirement.issuedQuantity) || 0) + newQty - oldQty)
+          await requirement.update({ issuedQuantity: issued }, { transaction: tx })
+          await this.syncRequirementStatus(requirement, tx)
+        }
+      }
+    })
     return issue
   }
 
   async deleteMaterialIssue(id) {
     const issue = await this.findMaterialIssueById(id)
-    await issue.destroy()
+    const qty = Number(issue.quantityIssued) || 0
+    await sequelize.transaction(async (tx) => {
+      await issue.destroy({ transaction: tx })
+      if (qty > 0) await this.applyStockDelta(issue.partNumber, issue.description, qty, tx)
+      if (issue.mrRequirementId) {
+        const requirement = await MaterialRequirement.findByPk(issue.mrRequirementId, { transaction: tx })
+        if (requirement) {
+          const issued = Math.max(0, (Number(requirement.issuedQuantity) || 0) - qty)
+          await requirement.update({ issuedQuantity: issued }, { transaction: tx })
+          await this.syncRequirementStatus(requirement, tx)
+        }
+      }
+    })
     return { id }
+  }
+
+  /* ─────────── MATERIAL RETURNS ─────────── */
+
+  async findAllMaterialReturns(query) {
+    const { search, startDate, endDate, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) { where[Op.or] = [{ returnNo: { [Op.iLike]: `%${search}%` } }, { partNumber: { [Op.iLike]: `%${search}%` } }, { issueNo: { [Op.iLike]: `%${search}%` } }] }
+    if (startDate || endDate) {
+      where.date = {}
+      if (startDate) where.date[Op.gte] = startDate
+      if (endDate) where.date[Op.lte] = endDate
+    }
+    const offset = (page - 1) * limit
+    const { rows, count } = await MaterialReturn.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createMaterialReturn(data) {
+    return sequelize.transaction(async (tx) => {
+      const ret = await MaterialReturn.create(data, { transaction: tx })
+      const qty = Number(ret.quantityReturned) || 0
+      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, qty, tx)
+      if (data.msIssueId) {
+        const issue = await MaterialIssue.findByPk(data.msIssueId, { transaction: tx })
+        if (issue) {
+          const returned = (Number(issue.quantityReturned) || 0) + qty
+          await issue.update({ quantityReturned: returned }, { transaction: tx })
+        }
+      }
+      return ret
+    })
+  }
+
+  async findMaterialReturnById(id) {
+    const ret = await MaterialReturn.findByPk(id)
+    if (!ret) throw new NotFoundError('Material Return')
+    return ret
+  }
+
+  async updateMaterialReturn(id, data) {
+    const ret = await this.findMaterialReturnById(id)
+    const oldQty = Number(ret.quantityReturned) || 0
+    return sequelize.transaction(async (tx) => {
+      await ret.update(data, { transaction: tx })
+      const newQty = data.quantityReturned != null ? Number(data.quantityReturned) : oldQty
+      if (newQty !== oldQty) await this.applyStockDelta(ret.partNumber, ret.description, newQty - oldQty, tx)
+      if (data.msIssueId) {
+        const issue = await MaterialIssue.findByPk(data.msIssueId, { transaction: tx })
+        if (issue) {
+          const returned = Math.max(0, (Number(issue.quantityReturned) || 0) + newQty - oldQty)
+          await issue.update({ quantityReturned: returned }, { transaction: tx })
+        }
+      }
+      return ret
+    })
+  }
+
+  async deleteMaterialReturn(id) {
+    const ret = await this.findMaterialReturnById(id)
+    const qty = Number(ret.quantityReturned) || 0
+    return sequelize.transaction(async (tx) => {
+      await ret.destroy({ transaction: tx })
+      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, -qty, tx)
+      if (ret.msIssueId) {
+        const issue = await MaterialIssue.findByPk(ret.msIssueId, { transaction: tx })
+        if (issue) {
+          const returned = Math.max(0, (Number(issue.quantityReturned) || 0) - qty)
+          await issue.update({ quantityReturned: returned }, { transaction: tx })
+        }
+      }
+    })
+    return { id }
+  }
+
+  /* ─────────── MATERIAL RETURNED NOTES ─────────── */
+
+  async findAllMaterialReturnedNotes(query) {
+    const { search, startDate, endDate, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { returnNoteNo: { [Op.iLike]: `%${search}%` } },
+        { componentPartNo: { [Op.iLike]: `%${search}%` } },
+        { mrNumber: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (startDate || endDate) {
+      where.date = {}
+      if (startDate) where.date[Op.gte] = startDate
+      if (endDate) where.date[Op.lte] = endDate
+    }
+    const offset = (page - 1) * limit
+    const { rows, count } = await MaterialReturnedNote.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createMaterialReturnedNote(data) {
+    return sequelize.transaction(async (tx) => {
+      const note = await MaterialReturnedNote.create(data, { transaction: tx })
+      return note
+    })
+  }
+
+  async findMaterialReturnedNoteById(id) {
+    const note = await MaterialReturnedNote.findByPk(id)
+    if (!note) throw new NotFoundError('Material Returned Note')
+    return note
+  }
+
+  async updateMaterialReturnedNote(id, data) {
+    const note = await this.findMaterialReturnedNoteById(id)
+    return sequelize.transaction(async (tx) => {
+      await note.update(data, { transaction: tx })
+      return note
+    })
+  }
+
+  async deleteMaterialReturnedNote(id) {
+    const note = await this.findMaterialReturnedNoteById(id)
+    return sequelize.transaction(async (tx) => {
+      await note.destroy({ transaction: tx })
+    })
+    .then(() => ({ id }))
   }
 
   /* ─────────── MATERIAL REQUIREMENTS ─────────── */

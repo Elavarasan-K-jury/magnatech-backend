@@ -19,6 +19,8 @@ Batch.init(
     batchQuantity: { type: DataTypes.STRING(50), allowNull: true, field: 'batch_quantity' },
     heatCode: { type: DataTypes.STRING(100), allowNull: true, field: 'heat_code' },
     committedDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'committed_date' },
+    processId: { type: DataTypes.STRING(100), allowNull: true, field: 'process_id' },
+    processName: { type: DataTypes.STRING(200), allowNull: true, field: 'process_name' },
   },
   { sequelize, tableName: 'production_batches', paranoid: true }
 )

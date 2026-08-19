@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, Batch } = require('../models')
+const { sequelize, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, Batch, Tool } = require('../models')
 const { AppError, NotFoundError } = require('@aerospace/shared-utils')
 
 class ProductionService {
@@ -183,8 +183,66 @@ class ProductionService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
+  async batchTargetFor(routeCardNo) {
+    const rc = await RouteCard.findOne({ where: { routeCardNo } })
+    if (!rc) return null
+    const batch = rc.batchId
+      ? await Batch.findByPk(rc.batchId)
+      : rc.workOrderBatchNumber
+        ? await Batch.findOne({ where: { batchNumber: rc.workOrderBatchNumber } })
+        : null
+    if (!batch || !batch.batchQuantity) return null
+    const target = Number(batch.batchQuantity)
+    return Number.isFinite(target) && target > 0 ? target : null
+  }
+
   async createLogEntry(data) {
-    return LogEntry.create(data)
+    if (!data.quantityProduced || data.quantityProduced <= 0) {
+      throw new AppError(400, 'Quantity produced must be more than 0')
+    }
+    const target = await this.batchTargetFor(data.routeCardNo)
+    if (target != null) {
+      const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo: data.routeCardNo, operationDetail: data.operationDetail } })) || 0
+      const remaining = target - produced
+      if (data.quantityProduced > remaining) {
+        throw new AppError(400, `Quantity produced (${data.quantityProduced}) exceeds the remaining batch target (${remaining}) for ${data.operationDetail}. Max ${remaining} allowed.`)
+      }
+    }
+    const logNo = data.logNo || await this.nextLogNo(data.date)
+    const entry = await LogEntry.create({ ...data, logNo })
+    await this.syncProcessStatus(entry)
+    return entry
+  }
+
+  async nextLogNo(date) {
+    const d = (date || new Date().toISOString().slice(0, 10)).replace(/-/g, '')
+    const prefix = `LOG-${d}-`
+    const latest = await LogEntry.findOne({ where: { logNo: { [Op.like]: `${prefix}%` } }, order: [['logNo', 'DESC']], paranoid: false })
+    const num = latest ? (parseInt(String(latest.logNo).split('-').pop() || '0', 10) + 1) : 1
+    return `${prefix}${String(num).padStart(3, '0')}`
+  }
+
+  async syncProcessStatus(entry) {
+    const { routeCardNo, operationDetail } = entry
+    const rc = await RouteCard.findOne({ where: { routeCardNo } })
+    if (!rc) return
+    const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo, operationDetail } })) || 0
+    const target = await this.batchTargetFor(routeCardNo)
+    const status = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
+    await RouteCardLine.update({ status }, { where: { routeCardId: rc.id, operationDetail } })
+    const lines = await RouteCardLine.findAll({ where: { routeCardId: rc.id } })
+    const headerStatus = lines.length > 0 && lines.every((l) => l.status === 'Completed')
+      ? 'Completed'
+      : lines.some((l) => l.status === 'In Progress')
+        ? 'In Progress'
+        : lines.some((l) => l.status === 'On Hold')
+          ? 'On Hold'
+          : 'Pending'
+    await RouteCard.update({ status: headerStatus }, { where: { id: rc.id } })
+    await MachineSchedule.update(
+      { status },
+      { where: { workOrderBatchNumber: rc.workOrderBatchNumber || null, operationDetail: operationDetail || '' } }
+    )
   }
 
   async findLogEntryById(id) {
@@ -195,6 +253,22 @@ class ProductionService {
 
   async updateLogEntry(id, data) {
     const entry = await this.findLogEntryById(id)
+    const qaFields = ['acceptedQty', 'quantityRejected', 'rejectionReason', 'remarks', 'qaBy', 'qaAt']
+    const forbidden = Object.keys(data).filter((k) => !qaFields.includes(k))
+    if (forbidden.length > 0) {
+      throw new AppError(400, `Log entry details (${forbidden.join(', ')}) cannot be changed after the entry is saved. Add a new entry or enter QA details instead.`)
+    }
+    const accepted = data.acceptedQty ?? entry.acceptedQty ?? 0
+    const rejected = data.quantityRejected ?? entry.quantityRejected ?? 0
+    if (accepted < 0 || rejected < 0) {
+      throw new AppError(400, 'Accepted and rejected quantities cannot be negative')
+    }
+    if (accepted + rejected > entry.quantityProduced) {
+      throw new AppError(400, `Accepted + Rejected (${accepted + rejected}) exceeds Quantity Produced (${entry.quantityProduced}) for this log entry`)
+    }
+    if (rejected > 0 && !(data.rejectionReason ?? entry.rejectionReason)) {
+      throw new AppError(400, 'Rejection reason is required when quantity is rejected')
+    }
     await entry.update(data)
     return entry
   }
@@ -283,6 +357,47 @@ class ProductionService {
   async deleteBatch(id) {
     const batch = await this.findBatchById(id)
     await batch.destroy()
+    return { id }
+  }
+
+  /* ─────────── TOOL ─────────── */
+
+  async findAllTools(query) {
+    const { search, operation, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
+        { preferredHolder: { [Op.iLike]: `%${search}%` } },
+        { operation: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (operation) where.operation = { [Op.iLike]: `%${operation}%` }
+    const offset = (page - 1) * limit
+    const { rows, count } = await Tool.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createTool(data) {
+    return Tool.create(data)
+  }
+
+  async findToolById(id) {
+    const tool = await Tool.findByPk(id)
+    if (!tool) throw new NotFoundError('Tool')
+    return tool
+  }
+
+  async updateTool(id, data) {
+    const tool = await this.findToolById(id)
+    await tool.update(data)
+    return tool
+  }
+
+  async deleteTool(id) {
+    const tool = await this.findToolById(id)
+    await tool.destroy()
     return { id }
   }
 

@@ -18,6 +18,9 @@ LogEntry.init(
     quantityRejected: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity_rejected' },
     rejectionReason: { type: DataTypes.TEXT, allowNull: true, field: 'rejection_reason' },
     remarks: { type: DataTypes.TEXT, allowNull: true, field: 'remarks' },
+    acceptedQty: { type: DataTypes.INTEGER, allowNull: true, field: 'accepted_qty' },
+    qaBy: { type: DataTypes.STRING(200), allowNull: true, field: 'qa_by' },
+    qaAt: { type: DataTypes.DATE, allowNull: true, field: 'qa_at' },
   },
   { sequelize, tableName: 'log_entries', paranoid: true }
 )

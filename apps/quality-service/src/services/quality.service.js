@@ -1,46 +1,145 @@
 const { Op } = require('sequelize')
-const { sequelize, QualityPlan, IncomingInspection, InprocessInspection, FinalInspection, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan } = require('../models')
-const { AppError, NotFoundError } = require('@aerospace/shared-utils')
+const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory } = require('../models')
+const { AppError, NotFoundError, ValidationError } = require('@aerospace/shared-utils')
+
+function readingResult(line, actual) {
+  const basic = parseFloat(line.basicDimn)
+  const lower = parseFloat(line.tolLower)
+  const upper = parseFloat(line.tolUpper)
+  const val = parseFloat(actual)
+  if ([basic, lower, upper, val].some((n) => Number.isNaN(n))) return 'Pass'
+  return val < basic + lower || val > basic + upper ? 'Fail' : 'Pass'
+}
+
+async function saveReadings(inspectionNo, inspectionType, lines, extra) {
+  const readings = lines
+    .filter((l) => {
+      const v = l.actualValue === undefined || l.actualValue === null ? '' : String(l.actualValue).trim()
+      const rm = l.remarks === undefined || l.remarks === null ? '' : String(l.remarks).trim()
+      return v !== '' || rm !== ''
+    })
+    .map((l) => {
+      const line = extra.planLines.find((p) => p.id === l.qualityPlanLineId)
+      const result = line ? readingResult(line, l.actualValue) : 'Pass'
+      return {
+        inspectionNo,
+        inspectionType,
+        qualityPlanId: extra.planId,
+        qualityPlanLineId: l.qualityPlanLineId,
+        serialNumber: l.serialNumber,
+        actualValue: l.actualValue,
+        remarks: l.remarks || null,
+        result,
+      }
+    })
+  await InspectionReading.destroy({ where: { inspectionNo, inspectionType }, force: true })
+  await InspectionReading.bulkCreate(readings)
+  return readings
+}
+
+function derivedHeader(readings, type = 'In-process') {
+  const total = readings.length
+  const rejected = readings.filter((r) => r.result === 'Fail').length
+  return {
+    quantityChecked: total,
+    quantityInspected: total,
+    quantityAccepted: total - rejected,
+    quantityRejected: rejected,
+    result: rejected > 0 ? 'Rejected' : 'Accepted',
+    ...(type === 'Final' ? {} : {}),
+  }
+}
+
+function assertReadingsComplete(lines, planLines) {
+  if (!lines || !lines.length) throw new ValidationError('Cannot complete: no readings entered. Enter all readings or save as Draft.')
+  const planIds = (planLines || []).map((l) => l.id)
+  const serials = [...new Set(lines.map((l) => l.serialNumber).filter(Boolean))]
+  if (!serials.length) throw new ValidationError('Cannot complete: no serial numbers entered. Add serials or save as Draft.')
+  if (!planIds.length) throw new ValidationError('Quality plan has no inspection lines to complete')
+  for (const s of serials) {
+    const filled = new Set(lines.filter((l) => l.serialNumber === s && l.actualValue !== undefined && l.actualValue !== null && String(l.actualValue).trim() !== '').map((l) => l.qualityPlanLineId))
+    const missing = planIds.filter((id) => !filled.has(id))
+    if (missing.length) {
+      throw new ValidationError(`Cannot complete: serial ${s} has ${missing.length} of ${planIds.length} readings missing. Enter all readings or save as Draft.`)
+    }
+  }
+}
+
+async function assertStoredReadingsComplete(inspectionNo, inspectionType, qpRef) {
+  const plan = qpRef ? await QualityPlan.findOne({ where: { planId: qpRef } }) : null
+  if (!plan) throw new ValidationError('Quality plan not found for this inspection')
+  const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
+  const stored = await InspectionReading.findAll({ where: { inspectionNo, inspectionType } })
+  assertReadingsComplete(stored.map((r) => r.toJSON()), planLines)
+}
 
 class QualityService {
 
   /* ─────────── QUALITY PLAN ─────────── */
 
+  async nextPlanId() {
+    const prefix = `QP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-`
+    const latest = await QualityPlan.findOne({ where: { planId: { [Op.like]: `${prefix}%` } }, order: [['planId', 'DESC']], paranoid: false })
+    const num = latest ? (parseInt(String(latest.planId).split('-').pop() || '0', 10) + 1) : 1
+    return `${prefix}${String(num).padStart(3, '0')}`
+  }
+
   async findAllQualityPlans(query) {
-    const { search, inspectionStage, productPartNo, page = 1, limit = 50 } = query
+    const { search, productPartNo, page = 1, limit = 50 } = query
     const where = {}
     if (search) {
       where[Op.or] = [
         { planId: { [Op.iLike]: `%${search}%` } },
         { productPartNo: { [Op.iLike]: `%${search}%` } },
-        { characteristic: { [Op.iLike]: `%${search}%` } },
+        { processName: { [Op.iLike]: `%${search}%` } },
       ]
     }
-    if (inspectionStage) where.inspectionStage = inspectionStage
     if (productPartNo) where.productPartNo = { [Op.iLike]: `%${productPartNo}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await QualityPlan.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['planId', 'ASC']] })
-    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+    const { rows, count } = await QualityPlan.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['planId', 'DESC']],
+      include: [{ model: QualityPlanLine, as: 'lines' }],
+    })
+    const data = rows.map((r) => {
+      const json = r.toJSON()
+      return { ...json, lineCount: (json.lines || []).length }
+    })
+    return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createQualityPlan(data) {
-    return QualityPlan.create(data)
+    const { lines = [], ...headerData } = data
+    if (!headerData.planId) headerData.planId = await this.nextPlanId()
+    const plan = await QualityPlan.create(headerData)
+    if (lines.length) {
+      await QualityPlanLine.bulkCreate(lines.map((l) => ({ ...l, qualityPlanId: plan.id })))
+    }
+    return this.findQualityPlanById(plan.id)
   }
 
   async findQualityPlanById(id) {
     const plan = await QualityPlan.findByPk(id)
     if (!plan) throw new NotFoundError('Quality Plan')
-    return plan
+    const lines = await QualityPlanLine.findAll({ where: { qualityPlanId: id } })
+    return { ...plan.toJSON(), lines }
   }
 
   async updateQualityPlan(id, data) {
-    const plan = await this.findQualityPlanById(id)
-    await plan.update(data)
-    return plan
+    const { lines, ...headerData } = data
+    const plan = await QualityPlan.findByPk(id)
+    if (!plan) throw new NotFoundError('Quality Plan')
+    await plan.update(headerData)
+    if (lines) {
+      await QualityPlanLine.destroy({ where: { qualityPlanId: id } })
+      await QualityPlanLine.bulkCreate(lines.map((l) => ({ ...l, qualityPlanId: id })))
+    }
+    return this.findQualityPlanById(id)
   }
 
   async deleteQualityPlan(id) {
-    const plan = await this.findQualityPlanById(id)
+    const plan = await QualityPlan.findByPk(id)
+    if (!plan) throw new NotFoundError('Quality Plan')
+    await QualityPlanLine.destroy({ where: { qualityPlanId: id } })
     await plan.destroy()
     return { id }
   }
@@ -101,33 +200,78 @@ class QualityService {
     if (routeCardNo) where.routeCardNo = { [Op.iLike]: `%${routeCardNo}%` }
     if (result) where.result = result
     const offset = (page - 1) * limit
-    const { rows, count } = await InprocessInspection.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await InprocessInspection.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['date', 'DESC']],
+      include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'In-process' }, required: false }],
+    })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createInprocessInspection(data) {
-    return InprocessInspection.create(data)
+    const { lines, ...headerData } = data
+    if (lines && lines.length) {
+      const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
+      const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
+      if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
+      if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
+      const readings = await saveReadings(headerData.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
+      Object.assign(headerData, derivedHeader(readings, "Final"))
+    }
+    const insp = await InprocessInspection.create(headerData)
+    return this.findInprocessInspectionById(insp.id)
   }
 
   async findInprocessInspectionById(id) {
-    const insp = await InprocessInspection.findByPk(id)
+    const insp = await InprocessInspection.findByPk(id, {
+      include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'In-process' }, required: false }],
+    })
     if (!insp) throw new NotFoundError('Inprocess Inspection')
     return insp
   }
 
   async updateInprocessInspection(id, data) {
+    const { lines, ...headerData } = data
     const insp = await this.findInprocessInspectionById(id)
-    await insp.update(data)
-    return insp
+    if (lines && lines.length) {
+      const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
+      const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
+      if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
+      if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
+      const readings = await saveReadings(insp.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
+      Object.assign(headerData, derivedHeader(readings, "Final"))
+    } else if ((headerData.status ?? insp.status) === 'Completed') {
+      await assertStoredReadingsComplete(insp.inspectionNo, 'In-process', insp.qpRef)
+    }
+    await insp.update(headerData)
+    return this.findInprocessInspectionById(id)
   }
 
   async deleteInprocessInspection(id) {
     const insp = await this.findInprocessInspectionById(id)
+    await InspectionReading.destroy({ where: { inspectionNo: insp.inspectionNo, inspectionType: 'In-process' }, force: true })
     await insp.destroy()
     return { id }
   }
 
   /* ─────────── FINAL INSPECTION ─────────── */
+
+  async assertSerialsNotTestedInInprocess(qpRef, batchNumber, lines) {
+    if (!qpRef || !lines || !lines.length) return
+    const serials = [...new Set(lines.map((l) => l.serialNumber).filter(Boolean))]
+    if (!serials.length) return
+    const dups = await InspectionReading.findAll({
+      where: { serialNumber: { [Op.in]: serials }, inspectionType: 'In-process' },
+      include: [{
+        model: InprocessInspection, as: 'inprocess',
+        where: { qpRef, status: 'Completed', ...(batchNumber ? { batchNumber } : {}) },
+        required: true,
+      }],
+    })
+    if (dups.length) {
+      const found = [...new Set(dups.map((r) => r.serialNumber))]
+      throw new ValidationError(`Serial number(s) ${found.join(', ')} already tested in in-process inspection`)
+    }
+  }
 
   async findAllFinalInspections(query) {
     const { search, workOrderBatchNumber, result, page = 1, limit = 50 } = query
@@ -142,28 +286,57 @@ class QualityService {
     if (workOrderBatchNumber) where.workOrderBatchNumber = { [Op.iLike]: `%${workOrderBatchNumber}%` }
     if (result) where.result = result
     const offset = (page - 1) * limit
-    const { rows, count } = await FinalInspection.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await FinalInspection.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['date', 'DESC']],
+      include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'Final' }, required: false }],
+    })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createFinalInspection(data) {
-    return FinalInspection.create(data)
+    const { lines, ...headerData } = data
+    await this.assertSerialsNotTestedInInprocess(headerData.qpRef, headerData.workOrderBatchNumber || null, lines)
+    if (lines && lines.length) {
+      const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
+      const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
+      if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
+      if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
+      const readings = await saveReadings(headerData.inspectionNo, "Final", lines, { planId: plan.id, planLines })
+      Object.assign(headerData, derivedHeader(readings, "Final"))
+    }
+    const insp = await FinalInspection.create(headerData)
+    return this.findFinalInspectionById(insp.id)
   }
 
   async findFinalInspectionById(id) {
-    const insp = await FinalInspection.findByPk(id)
+    const insp = await FinalInspection.findByPk(id, {
+      include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'Final' }, required: false }],
+    })
     if (!insp) throw new NotFoundError('Final Inspection')
     return insp
   }
 
   async updateFinalInspection(id, data) {
+    const { lines, ...headerData } = data
     const insp = await this.findFinalInspectionById(id)
-    await insp.update(data)
-    return insp
+    await this.assertSerialsNotTestedInInprocess(headerData.qpRef || insp.qpRef, headerData.workOrderBatchNumber || insp.workOrderBatchNumber || null, lines)
+    if (lines && lines.length) {
+      const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
+      const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
+      if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
+      if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
+      const readings = await saveReadings(insp.inspectionNo, "Final", lines, { planId: plan.id, planLines })
+      Object.assign(headerData, derivedHeader(readings, "Final"))
+    } else if ((headerData.status ?? insp.status) === 'Completed') {
+      await assertStoredReadingsComplete(insp.inspectionNo, 'Final', insp.qpRef)
+    }
+    await insp.update(headerData)
+    return this.findFinalInspectionById(id)
   }
 
   async deleteFinalInspection(id) {
     const insp = await this.findFinalInspectionById(id)
+    await InspectionReading.destroy({ where: { inspectionNo: insp.inspectionNo, inspectionType: 'Final' }, force: true })
     await insp.destroy()
     return { id }
   }
@@ -281,7 +454,7 @@ class QualityService {
   /* ─────────── INSTRUMENT ─────────── */
 
   async findAllInstruments(query) {
-    const { search, type, calibrationStatus, page = 1, limit = 50 } = query
+    const { search, page = 1, limit = 50 } = query
     const where = {}
     if (search) {
       where[Op.or] = [
@@ -290,15 +463,26 @@ class QualityService {
         { makeModel: { [Op.iLike]: `%${search}%` } },
       ]
     }
-    if (type) where.type = type
-    if (calibrationStatus) where.calibrationStatus = calibrationStatus
     const offset = (page - 1) * limit
     const { rows, count } = await Instrument.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['instrumentName', 'ASC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createInstrument(data) {
-    return Instrument.create(data)
+    const inst = await Instrument.create(data)
+    await CalibrationPlan.create({
+      calibrationId: `CAL-${data.instrumentId}`,
+      instrumentId: inst.id,
+      instrumentName: `${data.instrumentId} - ${data.instrumentName}`,
+      agency: null,
+      frequency: data.calibrationFrequency || 'Yearly',
+      lastCalibrationDate: null,
+      nextDueDate: null,
+      certNo: null,
+      status: 'Calibrated',
+      remarks: data.remarks || null,
+    })
+    return inst
   }
 
   async findInstrumentById(id) {
@@ -310,13 +494,107 @@ class QualityService {
   async updateInstrument(id, data) {
     const inst = await this.findInstrumentById(id)
     await inst.update(data)
+    await CalibrationPlan.update(
+      {
+        instrumentName: `${data.instrumentId || inst.instrumentId} - ${data.instrumentName || inst.instrumentName}`,
+        frequency: data.calibrationFrequency || inst.calibrationFrequency || 'Yearly',
+      },
+      { where: { instrumentId: inst.id } }
+    )
     return inst
   }
 
   async deleteInstrument(id) {
     const inst = await this.findInstrumentById(id)
+    await CalibrationHistory.destroy({ where: { instrumentId: inst.id } })
+    await CalibrationPlan.destroy({ where: { instrumentId: inst.id } })
     await inst.destroy()
     return { id }
+  }
+
+  /* ─────────── CALIBRATION HISTORY ─────────── */
+
+  monthsFromFrequency(frequency) {
+    const t = (frequency || '').trim().toLowerCase()
+    const m = t.match(/(\d+)\s*(month|year|week|day)s?/)
+    if (!m) {
+      if (t === 'monthly') return 1
+      if (t === 'quarterly') return 3
+      if (t === 'half-yearly') return 6
+      if (t === 'yearly') return 12
+      return 0
+    }
+    const n = parseInt(m[1])
+    if (m[2] === 'year') return n * 12
+    if (m[2] === 'month') return n
+    if (m[2] === 'week') return Math.max(1, Math.round((n * 7) / 30))
+    return Math.max(1, Math.round(n / 30))
+  }
+
+  addMonths(dateStr, months) {
+    const d = new Date(`${dateStr}T00:00:00`)
+    if (isNaN(d.getTime()) || !months) return null
+    d.setMonth(d.getMonth() + months)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  addDays(dateStr, days) {
+    const d = new Date(`${dateStr}T00:00:00`)
+    if (isNaN(d.getTime())) return null
+    d.setDate(d.getDate() + days)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  }
+
+  async findCalibrationHistoryByInstrument(instrumentId) {
+    return CalibrationHistory.findAll({
+      where: { instrumentId },
+      order: [['calibrationDate', 'DESC']],
+    })
+  }
+
+  async createCalibrationHistory(instrumentId, data, meta = {}) {
+    const plan = await CalibrationPlan.findOne({ where: { instrumentId } })
+    if (!plan) throw new NotFoundError('Calibration Plan for instrument')
+    if (plan.nextDueDate) {
+      const earliest = this.addDays(plan.nextDueDate, -7)
+      if (data.calibrationDate < earliest) {
+        throw new ValidationError(
+          `Previous calibration is still valid — next due on ${plan.nextDueDate}. New calibration can only be recorded from ${earliest} (7 days before due).`
+        )
+      }
+    }
+    const months = this.monthsFromFrequency(plan.frequency)
+    const nextDueDate = this.addMonths(data.calibrationDate, months)
+    const enteredBy = await this.resolveEnteredBy(meta)
+    const record = await CalibrationHistory.create({
+      instrumentId, calibrationDate: data.calibrationDate,
+      certNo: data.certNo || null, remarks: data.remarks || null, enteredBy, nextDueDate,
+    })
+    await plan.update({
+      lastCalibrationDate: data.calibrationDate,
+      certNo: data.certNo || null,
+      remarks: data.remarks || null,
+      lastCalibratedBy: enteredBy,
+      nextDueDate,
+    })
+    return record
+  }
+
+  async resolveEnteredBy(meta = {}) {
+    try {
+      if (meta.userId) {
+        const { callInternalApi } = require('@aerospace/shared-utils')
+        const res = await callInternalApi(`${process.env.AUTH_SERVICE_URL || 'http://localhost:4001'}/internal/users/${meta.userId}`)
+        const u = res?.data
+        if (u?.name) {
+          const parts = [u.name, [u.department, u.role].filter(Boolean).join(' / ')].filter(Boolean)
+          return parts.join(' — ')
+        }
+      }
+    } catch (e) {
+      // fall through to email
+    }
+    return meta.email || meta.userId || null
   }
 
   /* ─────────── CALIBRATION PLAN ─────────── */
@@ -387,7 +665,7 @@ class QualityService {
       DimensionReport.count({ where: dateWhere }),
       Instrument.count({ where: dateWhere }),
       CalibrationPlan.count({ where: dateWhere }),
-      CalibrationPlan.count({ where: { ...dateWhere, status: { [Op.in]: ['Overdue', 'overdue'] } } }),
+      CalibrationPlan.count({ where: { ...dateWhere, nextDueDate: { [Op.lt]: new Date().toISOString().slice(0, 10) } } }),
     ])
 
     return {

@@ -21,6 +21,7 @@ Supplier.init(
     panDocUrl: { type: DataTypes.STRING(500), allowNull: true, field: 'pan_doc_url' },
     registrationFormUrl: { type: DataTypes.STRING(500), allowNull: true, field: 'registration_form_url' },
     isActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_active' },
+    supplierScope: { type: DataTypes.STRING(100), allowNull: true, field: 'supplier_scope' },
   },
   { sequelize, tableName: 'suppliers', paranoid: true }
 )

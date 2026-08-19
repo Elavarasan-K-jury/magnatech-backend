@@ -22,7 +22,12 @@ class EngineeringService {
   }
 
   async createProduct(data) {
-    return Product.create(data)
+    const product = await Product.create(data)
+    await Product.update(
+      { approvalStatus: 'Closed', status: 'Inactive' },
+      { where: { productNo: product.productNo, id: { [Op.ne]: product.id }, status: { [Op.ne]: 'Inactive' } } }
+    )
+    return product
   }
 
   async findProductById(id) {
@@ -33,8 +38,12 @@ class EngineeringService {
 
   async updateProduct(id, data) {
     const product = await this.findProductById(id)
+    if (product.approvalStatus === 'Closed' && (data.status === 'Active' || data.approvalStatus === 'Approved')) {
+      throw new AppError(400, 'A Closed revision cannot be re-activated. Create a new revision instead.')
+    }
     await product.update(data)
-    if (data.approvalStatus === 'Approved') {
+    const nowActive = product.status === 'Active'
+    if (data.approvalStatus === 'Approved' || nowActive) {
       await Product.update(
         { status: 'Inactive' },
         { where: { productNo: product.productNo, id: { [Op.ne]: id }, status: 'Active' } }

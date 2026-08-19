@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { SupplierScope, CustomerSegment } = require('../models')
-const { NotFoundError } = require('@aerospace/shared-utils')
+const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
 
 class SettingsService {
   /* ─────────── SUPPLIER SCOPE ─────────── */
@@ -32,12 +32,14 @@ class SettingsService {
 
   async updateSupplierScope(id, data) {
     const scope = await this.findSupplierScopeById(id)
+    if (scope.locked) throw new ValidationError('This scope is a system scope (only for Spares Supplier) and cannot be edited')
     await scope.update(data)
     return scope
   }
 
   async deleteSupplierScope(id) {
     const scope = await this.findSupplierScopeById(id)
+    if (scope.locked) throw new ValidationError('This scope is a system scope (only for Spares Supplier) and cannot be deleted')
     await scope.destroy()
     return { id }
   }

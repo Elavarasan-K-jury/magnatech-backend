@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, SalesCustomer, Quotation, CustomerOrder, WorkOrder, SaleInvoice } = require('../models')
+const { sequelize, SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice } = require('../models')
 const { AppError, NotFoundError, signToken } = require('@aerospace/shared-utils')
 const { salesServiceConfig } = require('@aerospace/config')
 
@@ -94,24 +94,51 @@ class SalesService {
     if (customerName) where.customerName = { [Op.iLike]: `%${customerName}%` }
     if (orderReceived !== undefined) where.orderReceived = orderReceived === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await Quotation.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await Quotation.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']], include: ['lines'] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createQuotation(data) {
-    return Quotation.create(data)
+    const header = data.header || data
+    const lines = data.lines || []
+    const quotation = await Quotation.create({
+      ...header,
+      partNumberName: header.partNumberName || (lines[0] ? lines[0].productNoName : undefined),
+      revision: header.revision || (lines[0] ? lines[0].revision : undefined),
+      quantity: header.quantity || (lines[0] ? lines[0].quantity : undefined),
+      price: header.price || (lines[0] ? lines[0].price : undefined),
+    })
+    if (lines.length) {
+      await QuotationLine.bulkCreate(lines.map((line) => ({ ...line, quotationId: quotation.id })))
+    }
+    return this.findQuotationById(quotation.id)
   }
 
   async findQuotationById(id) {
-    const quotation = await Quotation.findByPk(id)
+    const quotation = await Quotation.findByPk(id, { include: ['lines'] })
     if (!quotation) throw new NotFoundError('Quotation')
     return quotation
   }
 
   async updateQuotation(id, data) {
     const quotation = await this.findQuotationById(id)
-    await quotation.update(data)
-    return quotation
+    const header = data.header || data
+    const lines = data.lines
+    await quotation.update({ ...header })
+    if (Array.isArray(lines)) {
+      await QuotationLine.destroy({ where: { quotationId: id } })
+      await QuotationLine.bulkCreate(lines.map((line) => ({ ...line, quotationId: id })))
+    }
+    const firstLine = Array.isArray(lines) && lines.length ? lines[0] : quotation.lines?.[0]
+    if (firstLine) {
+      await quotation.update({
+        partNumberName: header.partNumberName || firstLine.productNoName,
+        revision: header.revision || firstLine.revision,
+        quantity: header.quantity || firstLine.quantity,
+        price: header.price || firstLine.price,
+      })
+    }
+    return this.findQuotationById(id)
   }
 
   async deleteQuotation(id) {
@@ -134,26 +161,62 @@ class SalesService {
     }
     if (customerName) where.customerName = { [Op.iLike]: `%${customerName}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await CustomerOrder.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await CustomerOrder.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']], include: ['lines'] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createCustomerOrder(data) {
-    const order = await CustomerOrder.create(data)
-    await this.triggerProductApproval(data)
-    return order
+    const header = data.header || data
+    const lines = data.lines || []
+    const firstLine = lines[0]
+    const order = await CustomerOrder.create({
+      ...header,
+      partNumberName: header.partNumberName || (firstLine ? firstLine.productNoName : undefined),
+      revision: header.revision || (firstLine ? firstLine.revision : undefined),
+      quantity: header.quantity || (firstLine ? firstLine.quantity : undefined),
+      orderQuantity: header.orderQuantity || (firstLine ? firstLine.quantity : undefined),
+      agreedQuantity: header.agreedQuantity || (firstLine ? firstLine.quantity : undefined),
+    })
+    if (lines.length) {
+      await CustomerOrderLine.bulkCreate(lines.map((line) => ({ ...line, customerOrderId: order.id })))
+    }
+    for (const line of lines) {
+      await this.triggerProductApproval({
+        partNumberName: line.productNoName,
+        revision: line.revision,
+        customerName: header.customerName,
+        orderNumber: header.orderNumber,
+      })
+    }
+    return this.findCustomerOrderById(order.id)
   }
 
   async findCustomerOrderById(id) {
-    const order = await CustomerOrder.findByPk(id)
+    const order = await CustomerOrder.findByPk(id, { include: ['lines'] })
     if (!order) throw new NotFoundError('Customer Order')
     return order
   }
 
   async updateCustomerOrder(id, data) {
     const order = await this.findCustomerOrderById(id)
-    await order.update(data)
-    return order
+    const header = data.header || data
+    const lines = data.lines
+    await order.update({ ...header })
+    if (Array.isArray(lines)) {
+      await CustomerOrderLine.destroy({ where: { customerOrderId: id } })
+      await CustomerOrderLine.bulkCreate(lines.map((line) => ({ ...line, customerOrderId: id })))
+    }
+    const firstLine = Array.isArray(lines) && lines.length ? lines[0] : order.lines?.[0]
+    if (firstLine) {
+      await order.update({
+        partNumberName: header.partNumberName || firstLine.productNoName,
+        revision: header.revision || firstLine.revision,
+        quantity: header.quantity || firstLine.quantity,
+        orderQuantity: header.orderQuantity || firstLine.quantity,
+        agreedQuantity: header.agreedQuantity || firstLine.quantity,
+      })
+    }
+    return this.findCustomerOrderById(id)
   }
 
   async deleteCustomerOrder(id) {
@@ -180,20 +243,25 @@ class SalesService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
-  async getCustomerOrderPendingQuantity(customerOrderRef, excludeWorkOrderId) {
+  async getCustomerOrderPendingQuantity(customerOrderRef, excludeWorkOrderId, productNoName) {
     const custOrder = await CustomerOrder.findOne({
       where: { [Op.or]: [{ id: customerOrderRef }, { orderNumber: customerOrderRef }] },
+      include: ['lines'],
     })
     if (!custOrder) throw new NotFoundError('Customer Order')
-    const orderQty = parseFloat(custOrder.orderQuantity ?? custOrder.quantity ?? 0)
+    const lineQty = productNoName && custOrder.lines?.length
+      ? custOrder.lines.find((line) => line.productNoName === productNoName)?.quantity
+      : undefined
+    const orderQty = parseFloat(lineQty ?? custOrder.orderQuantity ?? custOrder.quantity ?? 0)
     const where = { [Op.or]: [{ customerOrderId: custOrder.id }, { customerOrderId: custOrder.orderNumber }, { customerOrderNumber: custOrder.orderNumber }] }
+    if (productNoName) where.partNumberName = productNoName
     if (excludeWorkOrderId) where.id = { [Op.ne]: excludeWorkOrderId }
     const allocated = await WorkOrder.sum('quantity', { where })
     return { custOrder, orderQty, allocated: parseFloat(allocated || 0), pending: orderQty - parseFloat(allocated || 0) }
   }
 
-  async assertWorkOrderQuantity(customerOrderRef, quantity, excludeWorkOrderId) {
-    const { pending } = await this.getCustomerOrderPendingQuantity(customerOrderRef, excludeWorkOrderId)
+  async assertWorkOrderQuantity(customerOrderRef, quantity, excludeWorkOrderId, productNoName) {
+    const { pending } = await this.getCustomerOrderPendingQuantity(customerOrderRef, excludeWorkOrderId, productNoName)
     if (!excludeWorkOrderId && pending <= 0) {
       throw new AppError(400, 'Order is fully allocated. Cannot create another work order.')
     }
@@ -203,7 +271,7 @@ class SalesService {
   }
 
   async createWorkOrder(data) {
-    await this.assertWorkOrderQuantity(data.customerOrderId, data.quantity)
+    await this.assertWorkOrderQuantity(data.customerOrderId, data.quantity, undefined, data.partNumberName)
     const order = await WorkOrder.create(data)
     if (data.customerOrderNumber) {
       const custOrder = await CustomerOrder.findOne({ where: { orderNumber: data.customerOrderNumber } })
@@ -267,7 +335,7 @@ class SalesService {
   async updateWorkOrder(id, data) {
     const workOrder = await this.findWorkOrderById(id)
     if (data.quantity != null) {
-      await this.assertWorkOrderQuantity(data.customerOrderId || workOrder.customerOrderId, data.quantity, workOrder.id)
+      await this.assertWorkOrderQuantity(data.customerOrderId || workOrder.customerOrderId, data.quantity, workOrder.id, data.partNumberName || workOrder.partNumberName)
     }
     await workOrder.update(data)
     return workOrder
@@ -340,16 +408,22 @@ class SalesService {
       CustomerOrder.findAll({ where: dateWhere, attributes: monthGroup('date'), group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
       WorkOrder.findAll({ where: dateWhere, attributes: monthGroup('work_order_date'), group: [sequelize.fn('date_trunc', 'month', sequelize.col('work_order_date'))], raw: true }),
       SaleInvoice.findAll({ where: dateWhere, attributes: monthGroup('date'), group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
-      Quotation.findAll({ where: dateWhere, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('quantity'), 0)), 'quantity'], [sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('price'), 0)), 'amount']], raw: true }),
-      CustomerOrder.findAll({ where: dateWhere, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('quantity'), 0)), 'quantity'], [sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('price'), 0)), 'amount']], raw: true }),
+      Quotation.findAll({ where: dateWhere, include: ['lines'] }).then((rows) => ({
+        quantity: rows.reduce((s, r) => s + (r.lines?.length ? r.lines.reduce((x, l) => x + (Number(l.quantity) || 0), 0) : Number(r.quantity) || 0), 0),
+        amount: rows.reduce((s, r) => s + (r.lines?.length ? r.lines.reduce((x, l) => x + (Number(l.price) || 0), 0) : Number(r.price) || 0), 0),
+      })),
+      CustomerOrder.findAll({ where: dateWhere, include: ['lines'] }).then((rows) => ({
+        quantity: rows.reduce((s, r) => s + (r.lines?.length ? r.lines.reduce((x, l) => x + (Number(l.quantity) || 0), 0) : Number(r.quantity) || 0), 0),
+        amount: rows.reduce((s, r) => s + (Number(r.price) || 0) * (r.lines?.length ? r.lines.reduce((x, l) => x + (Number(l.quantity) || 0), 0) : Number(r.quantity) || 0), 0),
+      })),
       WorkOrder.findAll({ where: dateWhere, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('quantity'), 0)), 'quantity']], raw: true }),
       SaleInvoice.findAll({ where: dateWhere, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('amount'), 0)), 'amount']], raw: true }),
     ])
 
     return {
       customers: { total: customerCount },
-      quotations: { total: quotationRows.reduce((s, r) => s + Number(r.count), 0), byMonth: quotationRows, totalQuantity: Number(quoteTotals[0]?.quantity) || 0, totalAmount: Number(quoteTotals[0]?.amount) || 0 },
-      customerOrders: { total: orderRows.reduce((s, r) => s + Number(r.count), 0), byMonth: orderRows, totalQuantity: Number(orderTotals[0]?.quantity) || 0, totalAmount: Number(orderTotals[0]?.amount) || 0, invoicedAmount: Number(invoiceTotals[0]?.amount) || 0 },
+      quotations: { total: quotationRows.reduce((s, r) => s + Number(r.count), 0), byMonth: quotationRows, totalQuantity: Number(quoteTotals?.quantity) || 0, totalAmount: Number(quoteTotals?.amount) || 0 },
+      customerOrders: { total: orderRows.reduce((s, r) => s + Number(r.count), 0), byMonth: orderRows, totalQuantity: Number(orderTotals?.quantity) || 0, totalAmount: Number(orderTotals?.amount) || 0, invoicedAmount: Number(invoiceTotals[0]?.amount) || 0 },
       workOrders: { total: workOrderRows.reduce((s, r) => s + Number(r.count), 0), byMonth: workOrderRows, totalQuantity: Number(workTotals[0]?.quantity) || 0 },
       saleInvoices: { total: invoiceRows.reduce((s, r) => s + Number(r.count), 0), byMonth: invoiceRows, totalAmount: Number(invoiceTotals[0]?.amount) || 0 },
     }

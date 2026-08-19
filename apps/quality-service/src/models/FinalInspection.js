@@ -17,6 +17,7 @@ FinalInspection.init(
     rejectionReason: { type: DataTypes.STRING, allowNull: true, field: 'rejection_reason' },
     inspectedBy: { type: DataTypes.STRING, allowNull: true, field: 'inspected_by' },
     result: { type: DataTypes.STRING, allowNull: false, field: 'result' },
+    status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'Draft', field: 'status' },
   },
   { sequelize, tableName: 'final_inspections', paranoid: true }
 )

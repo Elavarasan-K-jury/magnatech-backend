@@ -19,6 +19,26 @@ class InternalController {
     } catch (error) { next(error) }
   }
 
+  async findUserById(req, res, next) {
+    try {
+      const user = await User.findByPk(req.params.id, {
+        attributes: ['id', 'email', 'firstName', 'lastName', 'employeeCode'],
+        include: [
+          { association: 'department', attributes: ['name'] },
+          { association: 'role', attributes: ['name'] },
+        ],
+      })
+      if (!user) return sendError(res, 'User not found', 404)
+      sendSuccess(res, {
+        id: user.id,
+        email: user.email,
+        name: `${user.firstName} ${user.lastName}`.trim(),
+        department: user.department?.name || null,
+        role: user.role?.name || null,
+      })
+    } catch (error) { next(error) }
+  }
+
   async checkPermission(req, res, next) {
     try {
       const { userId, permission, action } = req.query

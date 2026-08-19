@@ -66,6 +66,14 @@ const CreateQuotationLineInput = z.object({
 
 const UpdateQuotationLineInput = CreateQuotationLineInput.partial().openapi('UpdateQuotationLineInput')
 
+const CreateCustomerOrderLineInput = z.object({
+  productId: z.string().optional().openapi({ example: 'PRD-001' }),
+  productNoName: requiredString('PRD-001 / iPhone'),
+  quantity: z.number().positive().optional().openapi({ example: 50 }),
+}).openapi('CreateCustomerOrderLineInput')
+
+const UpdateCustomerOrderLineInput = CreateCustomerOrderLineInput.partial().openapi('UpdateCustomerOrderLineInput')
+
 const SaveQuotationInput = z.object({
   header: z.object({
     quotationReference: z.string().min(1).openapi({ example: 'QTN-2024-001' }),
@@ -103,6 +111,31 @@ const CreateCustomerOrderInput = z.object({
 
 const UpdateCustomerOrderInput = CreateCustomerOrderInput.partial().openapi('UpdateCustomerOrderInput')
 
+const SaveCustomerOrderInput = z.object({
+  header: z.object({
+    orderNumber: z.string().min(1).openapi({ example: 'CO-2024-001' }),
+    date: z.string().optional().openapi({ example: '2024-02-01' }),
+    customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
+    quotationReference: z.string().optional().openapi({ example: 'QTN-001' }),
+    productId: z.string().optional().openapi({ example: 'PRD-001' }),
+    partNumberName: z.string().optional().openapi({ example: 'PRD-001 / iPhone' }),
+    revision: z.string().optional().openapi({ example: 'A' }),
+    quantity: z.number().positive().optional().openapi({ example: 50 }),
+    price: z.number().positive().optional().openapi({ example: 2500 }),
+    orderQuantity: z.number().positive().optional().openapi({ example: 50 }),
+    agreedQuantity: z.number().positive().optional().openapi({ example: 50 }),
+    agreedDate: z.string().optional().openapi({ example: '2024-02-10' }),
+    deliveryDate: z.string().optional().openapi({ example: '2024-03-15' }),
+    requiredDate: z.string().optional().openapi({ example: '2024-03-20' }),
+  }),
+  lines: z.array(CreateCustomerOrderLineInput).optional(),
+}).openapi('SaveCustomerOrderInput')
+
+const UpdateSaveCustomerOrderInput = z.object({
+  header: CreateCustomerOrderInput.partial().optional(),
+  lines: z.array(UpdateCustomerOrderLineInput).optional(),
+}).openapi('UpdateSaveCustomerOrderInput')
+
 /* ─────────── WORK ORDER / SALE ORDER ─────────── */
 
 const CreateWorkOrderInput = z.object({
@@ -137,7 +170,11 @@ const UpdateSaleInvoiceInput = CreateSaleInvoiceInput.partial().openapi('UpdateS
 module.exports = {
   CreateSalesCustomerInput, UpdateSalesCustomerInput,
   CreateQuotationInput, UpdateQuotationInput,
+  CreateQuotationLineInput, UpdateQuotationLineInput,
+  SaveQuotationInput, UpdateSaveQuotationInput,
   CreateCustomerOrderInput, UpdateCustomerOrderInput,
+  CreateCustomerOrderLineInput, UpdateCustomerOrderLineInput,
+  SaveCustomerOrderInput, UpdateSaveCustomerOrderInput,
   CreateWorkOrderInput, UpdateWorkOrderInput,
   CreateSaleInvoiceInput, UpdateSaleInvoiceInput,
 }

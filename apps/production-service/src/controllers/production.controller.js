@@ -149,6 +149,29 @@ class ProductionController {
     try { await productionService.deleteBatch(req.params.id, meta(req)); sendSuccess(res, null, 'Batch deleted') }
     catch (e) { next(e) }
   }
+
+  /* ─────────── TOOL ─────────── */
+
+  async findAllTools(req, res, next) {
+    try { const result = await productionService.findAllTools(req.query); sendSuccess(res, result.data, 'Tools fetched') }
+    catch (e) { next(e) }
+  }
+  async createTool(req, res, next) {
+    try { const result = await productionService.createTool(req.body, meta(req)); sendSuccess(res, result, 'Tool created', 201) }
+    catch (e) { next(e) }
+  }
+  async findToolById(req, res, next) {
+    try { const result = await productionService.findToolById(req.params.id); sendSuccess(res, result, 'Tool fetched') }
+    catch (e) { next(e) }
+  }
+  async updateTool(req, res, next) {
+    try { const result = await productionService.updateTool(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Tool updated') }
+    catch (e) { next(e) }
+  }
+  async deleteTool(req, res, next) {
+    try { await productionService.deleteTool(req.params.id, meta(req)); sendSuccess(res, null, 'Tool deleted') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { ProductionController, productionController: new ProductionController() }

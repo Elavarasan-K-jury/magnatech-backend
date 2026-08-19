@@ -14,6 +14,7 @@ const CreateMachineInput = z.object({
   location: z.string().optional().openapi({ example: 'Building A, Floor 1' }),
   status: z.string().min(1).openapi({ example: 'Active' }),
   installationDate: z.string().optional().openapi({ example: '2024-01-15' }),
+  maintenanceTypes: z.array(z.string()).optional().openapi({ example: ['Monthly', 'Quarterly'] }),
   remarks: z.string().optional().openapi({ example: 'New machine' }),
 }).openapi('CreateMachineInput')
 
@@ -21,38 +22,52 @@ const UpdateMachineInput = CreateMachineInput.partial().openapi('UpdateMachineIn
 
 /* ─────────── PLANNED MAINTENANCE ─────────── */
 
+const checkpointSchema = z.object({
+  id: z.string().optional().openapi({ example: 'cp-1' }),
+  text: z.string().min(1).openapi({ example: 'Check coolant level' }),
+}).openapi('Checkpoint')
+
 const CreatePlannedMaintenanceInput = z.object({
-  pmId: z.string().min(1).openapi({ example: 'PM-001' }),
+  pmId: z.string().optional().openapi({ example: 'PM-20260813-001' }),
   machineId: z.string().min(1).openapi({ example: 'MCH-001' }),
   machineName: z.string().min(1).openapi({ example: 'CNC Lathe' }),
-  maintenanceType: z.string().min(1).openapi({ example: 'Preventive' }),
+  maintenanceType: z.string().optional().openapi({ example: 'Preventive' }),
   frequency: z.string().min(1).openapi({ example: 'Monthly' }),
   frequencyValue: z.number().int().optional().openapi({ example: 30 }),
+  checkpoints: z.array(checkpointSchema).max(10).optional().openapi({ example: [{ text: 'Check coolant level' }] }),
   lastDoneDate: z.string().optional().openapi({ example: '2024-06-15' }),
   nextDueDate: z.string().optional().openapi({ example: '2024-07-15' }),
-  responsiblePerson: z.string().optional().openapi({ example: 'John Doe' }),
-  status: z.string().min(1).openapi({ example: 'Pending' }),
+  responsiblePerson: z.string().optional().openapi({ example: 'John Doe (Production - Technician)' }),
+  status: z.string().optional().openapi({ example: 'Active' }),
 }).openapi('CreatePlannedMaintenanceInput')
 
 const UpdatePlannedMaintenanceInput = CreatePlannedMaintenanceInput.partial().openapi('UpdatePlannedMaintenanceInput')
 
 /* ─────────── MAINTENANCE DETAIL ─────────── */
 
+const checklistItemSchema = z.object({
+  id: z.string().optional().openapi({ example: 'cp-1' }),
+  text: z.string().min(1).openapi({ example: 'Check coolant level' }),
+  isChecked: z.boolean().optional().openapi({ example: true }),
+}).openapi('ChecklistItem')
+
 const CreateMaintenanceDetailInput = z.object({
-  maintenanceNo: z.string().min(1).openapi({ example: 'MTN-2024-001' }),
+  maintenanceNo: z.string().optional().openapi({ example: 'MT-20260813-001' }),
   date: z.string().optional().openapi({ example: '2024-06-20' }),
   machineId: z.string().min(1).openapi({ example: 'MCH-001' }),
   machineName: z.string().min(1).openapi({ example: 'CNC Lathe' }),
   relatedPmId: z.string().optional().openapi({ example: 'PM-001' }),
-  maintenanceType: z.string().min(1).openapi({ example: 'Corrective' }),
-  problemDescription: z.string().min(1).openapi({ example: 'Spindle overheating' }),
+  plannedMaintenanceId: z.string().uuid().optional().openapi({ example: '4c9f03b7-...' }),
+  maintenanceType: z.enum(['Planned', 'Breakdown']).openapi({ example: 'Planned' }),
+  checklist: z.array(checklistItemSchema).optional().openapi({ example: [{ text: 'Check coolant level', isChecked: true }] }),
+  problemDescription: z.string().optional().openapi({ example: 'Spindle overheating' }),
   actionTaken: z.string().optional().openapi({ example: 'Replaced bearing' }),
   sparesUsed: z.string().optional().openapi({ example: 'Bearing SKF-6205' }),
   downtimeStart: z.string().optional().openapi({ example: '2024-06-20T09:00:00Z' }),
   downtimeEnd: z.string().optional().openapi({ example: '2024-06-20T11:30:00Z' }),
   downtimeDuration: z.string().optional().openapi({ example: '2.5 hours' }),
   technicianName: z.string().min(1).openapi({ example: 'Jane Smith' }),
-  status: z.string().min(1).openapi({ example: 'Completed' }),
+  status: z.string().optional().openapi({ example: 'Completed' }),
 }).openapi('CreateMaintenanceDetailInput')
 
 const UpdateMaintenanceDetailInput = CreateMaintenanceDetailInput.partial().openapi('UpdateMaintenanceDetailInput')

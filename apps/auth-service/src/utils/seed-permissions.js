@@ -17,6 +17,14 @@ const EXTRA_PERMISSIONS = [
   { name: 'Rejection Return Create', slug: 'REJECTION_RETURNS_CREATE', module: 'Material Management' },
   { name: 'Rejection Return Edit', slug: 'REJECTION_RETURNS_EDIT', module: 'Material Management' },
   { name: 'Rejection Return Delete', slug: 'REJECTION_RETURNS_DELETE', module: 'Material Management' },
+  { name: 'Material Return View', slug: 'MATERIAL_RETURNS_VIEW', module: 'Material Management' },
+  { name: 'Material Return Create', slug: 'MATERIAL_RETURNS_CREATE', module: 'Material Management' },
+  { name: 'Material Return Edit', slug: 'MATERIAL_RETURNS_EDIT', module: 'Material Management' },
+  { name: 'Material Return Delete', slug: 'MATERIAL_RETURNS_DELETE', module: 'Material Management' },
+  { name: 'Material Returned Note View', slug: 'MATERIAL_RETURNED_NOTES_VIEW', module: 'Production' },
+  { name: 'Material Returned Note Create', slug: 'MATERIAL_RETURNED_NOTES_CREATE', module: 'Production' },
+  { name: 'Material Returned Note Edit', slug: 'MATERIAL_RETURNED_NOTES_EDIT', module: 'Production' },
+  { name: 'Material Returned Note Delete', slug: 'MATERIAL_RETURNED_NOTES_DELETE', module: 'Production' },
 ]
 
 const EXTRA_ROLE_PERMISSIONS = {
@@ -25,6 +33,7 @@ const EXTRA_ROLE_PERMISSIONS = {
     'QUALITY_INCOMING_INSPECTION_EDIT', 'QUALITY_INCOMING_INSPECTION_DELETE',
     'PURCHASE_INWARD_VIEW', 'MATERIAL_STOCK_REGISTER_VIEW',
     'REJECTION_RETURNS_VIEW', 'REJECTION_RETURNS_CREATE', 'REJECTION_RETURNS_EDIT',
+    'MATERIAL_RETURNS_VIEW',
   ],
   'procurement-officer': [
     'PURCHASE_INWARD_VIEW', 'PURCHASE_INWARD_CREATE', 'PURCHASE_INWARD_EDIT',

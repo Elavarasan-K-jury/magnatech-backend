@@ -6,17 +6,25 @@ extendZodWithOpenApi(z)
 
 /* ─────────── QUALITY PLAN ─────────── */
 
-const CreateQualityPlanInput = z.object({
-  planId: z.string().min(1).openapi({ example: 'QP-001' }),
-  productPartNo: z.string().min(1).openapi({ example: 'PN-1001' }),
-  revision: z.string().optional().openapi({ example: 'A' }),
+const CreateQualityPlanLineInput = z.object({
+  balloonNo: z.string().optional().openapi({ example: '1' }),
+  zone: z.string().optional().openapi({ example: 'A' }),
+  dimnDesc: z.string().optional().openapi({ example: 'Outer Diameter' }),
   characteristic: z.string().min(1).openapi({ example: 'Diameter' }),
-  specification: z.string().optional().openapi({ example: '25.4 +/- 0.1' }),
-  tolerance: z.string().optional().openapi({ example: '+/-0.1' }),
-  inspectionStage: z.string().min(1).openapi({ example: 'Incoming' }),
+  basicDimn: z.string().optional().openapi({ example: '25.40' }),
+  tolLower: z.string().optional().openapi({ example: '-0.05' }),
+  tolUpper: z.string().optional().openapi({ example: '+0.05' }),
   instrumentRequired: z.string().optional().openapi({ example: 'Vernier Caliper' }),
-  samplingPlan: z.string().optional().openapi({ example: 'AQL 1.0' }),
-  remarks: z.string().optional().openapi({ example: 'Critical dimension' }),
+}).openapi('CreateQualityPlanLineInput')
+
+const CreateQualityPlanInput = z.object({
+  planId: z.string().optional().openapi({ example: 'QP-20260818-001' }),
+  productPartNo: z.string().min(1).openapi({ example: 'PN-1001' }),
+  productName: z.string().optional().openapi({ example: 'Bracket' }),
+  revision: z.string().optional().openapi({ example: 'A' }),
+  processId: z.string().optional().openapi({ example: 'PD-001' }),
+  processName: z.string().optional().openapi({ example: 'CNC Turning' }),
+  lines: z.array(CreateQualityPlanLineInput).optional(),
 }).openapi('CreateQualityPlanInput')
 
 const UpdateQualityPlanInput = CreateQualityPlanInput.partial().openapi('UpdateQualityPlanInput')
@@ -27,34 +35,46 @@ const CreateIncomingInspectionInput = z.object({
   inspectionNo: z.string().min(1).openapi({ example: 'II-2024-001' }),
   date: z.string().optional().openapi({ example: '2024-01-15' }),
   supplierName: z.string().min(1).openapi({ example: 'ABC Suppliers' }),
-  orderNumber: z.string().optional().openapi({ example: 'PO-001' }),
+  orderNumber: z.string().optional().nullable().openapi({ example: 'PO-001' }),
   partNumber: z.string().min(1).openapi({ example: 'PN-1001' }),
-  qpRef: z.string().optional().openapi({ example: 'QP-001' }),
-  quantityInspected: z.number().positive().openapi({ example: 100 }),
-  quantityAccepted: z.number().positive().optional().openapi({ example: 95 }),
-  quantityRejected: z.number().positive().optional().openapi({ example: 5 }),
-  rejectionReason: z.string().optional().openapi({ example: 'Out of tolerance' }),
-  inspectedBy: z.string().optional().openapi({ example: 'John Doe' }),
+  qpRef: z.string().optional().nullable().openapi({ example: 'QP-001' }),
+  quantityInspected: z.number().nonnegative().openapi({ example: 100 }),
+  quantityAccepted: z.number().nonnegative().optional().openapi({ example: 95 }),
+  quantityRejected: z.number().nonnegative().optional().openapi({ example: 5 }),
+  rejectionReason: z.string().optional().nullable().openapi({ example: 'Out of tolerance' }),
+  inspectedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
   result: z.string().min(1).openapi({ example: 'Accepted' }),
 }).openapi('CreateIncomingInspectionInput')
 
 const UpdateIncomingInspectionInput = CreateIncomingInspectionInput.partial().openapi('UpdateIncomingInspectionInput')
+
+const CreateInspectionReadingInput = z.object({
+  qualityPlanId: z.string().min(1).openapi({ example: 'plan-uuid' }),
+  qualityPlanLineId: z.string().min(1).openapi({ example: 'line-uuid' }),
+  serialNumber: z.string().min(1).openapi({ example: 'S/N-001' }),
+  actualValue: z.string().optional().openapi({ example: '25.42' }),
+  remarks: z.string().optional().openapi({ example: 'Scratched surface' }),
+}).openapi('CreateInspectionReadingInput')
 
 /* ─────────── INPROCESS INSPECTION ─────────── */
 
 const CreateInprocessInspectionInput = z.object({
   inspectionNo: z.string().min(1).openapi({ example: 'IP-2024-001' }),
   date: z.string().optional().openapi({ example: '2024-02-10' }),
-  routeCardNo: z.string().min(1).openapi({ example: 'RC-001' }),
+  routeCardNo: z.string().optional().openapi({ example: 'RC-001' }),
   operationDetail: z.string().optional().openapi({ example: 'Turning Operation' }),
   partNumber: z.string().optional().openapi({ example: 'PN-1001' }),
   qpRef: z.string().optional().openapi({ example: 'QP-001' }),
-  quantityChecked: z.number().positive().openapi({ example: 50 }),
+  batchId: z.string().optional().openapi({ example: 'batch-uuid' }),
+  batchNumber: z.string().optional().openapi({ example: 'BT-25-0001' }),
+  quantityChecked: z.number().positive().optional().openapi({ example: 50 }),
   quantityAccepted: z.number().positive().optional().openapi({ example: 48 }),
   quantityRejected: z.number().positive().optional().openapi({ example: 2 }),
   rejectionReason: z.string().optional().openapi({ example: 'Surface finish' }),
   inspectedBy: z.string().optional().openapi({ example: 'Jane Doe' }),
-  result: z.string().min(1).openapi({ example: 'Accepted' }),
+  result: z.string().optional().openapi({ example: 'Accepted' }),
+  status: z.enum(['Draft', 'Completed']).optional().openapi({ example: 'Draft' }),
+  lines: z.array(CreateInspectionReadingInput).optional(),
 }).openapi('CreateInprocessInspectionInput')
 
 const UpdateInprocessInspectionInput = CreateInprocessInspectionInput.partial().openapi('UpdateInprocessInspectionInput')
@@ -67,12 +87,14 @@ const CreateFinalInspectionInput = z.object({
   workOrderBatchNumber: z.string().min(1).openapi({ example: 'WO-2024-001' }),
   partNumber: z.string().optional().openapi({ example: 'PN-1001' }),
   qpRef: z.string().optional().openapi({ example: 'QP-001' }),
-  quantityInspected: z.number().positive().openapi({ example: 50 }),
+  quantityInspected: z.number().positive().optional().openapi({ example: 50 }),
   quantityAccepted: z.number().positive().optional().openapi({ example: 50 }),
   quantityRejected: z.number().positive().optional().openapi({ example: 0 }),
   rejectionReason: z.string().optional().openapi({ example: 'N/A' }),
   inspectedBy: z.string().optional().openapi({ example: 'Quality Team' }),
-  result: z.string().min(1).openapi({ example: 'Pass' }),
+  result: z.string().optional().openapi({ example: 'Pass' }),
+  status: z.enum(['Draft', 'Completed']).optional().openapi({ example: 'Draft' }),
+  lines: z.array(CreateInspectionReadingInput).optional(),
 }).openapi('CreateFinalInspectionInput')
 
 const UpdateFinalInspectionInput = CreateFinalInspectionInput.partial().openapi('UpdateFinalInspectionInput')
@@ -132,14 +154,15 @@ const UpdateDimensionReportInput = CreateDimensionReportInput.partial().openapi(
 
 const CreateInstrumentInput = z.object({
   instrumentId: z.string().min(1).openapi({ example: 'INS-001' }),
-  instrumentName: z.string().min(1).openapi({ example: 'Vernier Caliper' }),
-  type: z.string().min(1).openapi({ example: 'Measuring' }),
-  range: z.string().optional().openapi({ example: '0-150mm' }),
-  leastCount: z.string().optional().openapi({ example: '0.01mm' }),
-  makeModel: z.string().optional().openapi({ example: 'Mitutoyo 500-196' }),
-  location: z.string().optional().openapi({ example: 'Lab A' }),
-  calibrationStatus: z.string().min(1).openapi({ example: 'Calibrated' }),
-  remarks: z.string().optional().openapi({ example: 'New instrument' }),
+  instrumentName: z.string().min(1).openapi({ example: 'Digital Vernier Caliper' }),
+  makeModel: z.string().optional().nullable().openapi({ example: 'Mitutoyo 500-196' }),
+  range: z.string().optional().nullable().openapi({ example: '0-150mm' }),
+  leastCount: z.string().optional().nullable().openapi({ example: '0.01mm' }),
+  calibrationFrequency: z.string().optional().nullable().openapi({ example: '6 Months' }),
+  acceptableError: z.string().optional().nullable().openapi({ example: '±0.02mm' }),
+  dateOfPurchase: z.string().optional().nullable().openapi({ example: '2024-03-15' }),
+  location: z.string().optional().nullable().openapi({ example: 'Quality Lab - Shelf A' }),
+  remarks: z.string().optional().nullable().openapi({ example: 'New instrument' }),
 }).openapi('CreateInstrumentInput')
 
 const UpdateInstrumentInput = CreateInstrumentInput.partial().openapi('UpdateInstrumentInput')
@@ -150,24 +173,32 @@ const CreateCalibrationPlanInput = z.object({
   calibrationId: z.string().min(1).openapi({ example: 'CAL-2024-001' }),
   instrumentId: z.string().min(1).openapi({ example: 'INS-001' }),
   instrumentName: z.string().min(1).openapi({ example: 'Vernier Caliper' }),
-  agency: z.string().optional().openapi({ example: 'NABL Lab' }),
+  agency: z.string().optional().nullable().openapi({ example: 'NABL Lab' }),
   frequency: z.string().min(1).openapi({ example: '6 Months' }),
-  lastCalibrationDate: z.string().optional().openapi({ example: '2024-01-01' }),
-  nextDueDate: z.string().optional().openapi({ example: '2024-07-01' }),
-  certNo: z.string().optional().openapi({ example: 'CERT-001' }),
+  lastCalibrationDate: z.string().optional().nullable().openapi({ example: '2024-01-01' }),
+  nextDueDate: z.string().optional().nullable().openapi({ example: '2024-07-01' }),
+  certNo: z.string().optional().nullable().openapi({ example: 'CERT-001' }),
   status: z.string().min(1).openapi({ example: 'Active' }),
-  remarks: z.string().optional().openapi({ example: 'On schedule' }),
+  remarks: z.string().optional().nullable().openapi({ example: 'On schedule' }),
 }).openapi('CreateCalibrationPlanInput')
 
 const UpdateCalibrationPlanInput = CreateCalibrationPlanInput.partial().openapi('UpdateCalibrationPlanInput')
+
+const CreateCalibrationHistoryInput = z.object({
+  calibrationDate: z.string().min(1).openapi({ example: '2026-08-19' }),
+  certNo: z.string().optional().nullable().openapi({ example: 'CERT-101' }),
+  remarks: z.string().optional().nullable().openapi({ example: 'Calibrated at NABL lab' }),
+}).openapi('CreateCalibrationHistoryInput')
 
 module.exports = {
   CreateQualityPlanInput, UpdateQualityPlanInput,
   CreateIncomingInspectionInput, UpdateIncomingInspectionInput,
   CreateInprocessInspectionInput, UpdateInprocessInspectionInput,
   CreateFinalInspectionInput, UpdateFinalInspectionInput,
+  CreateInspectionReadingInput,
   CreateFAIReportInput, UpdateFAIReportInput,
   CreateDimensionReportInput, UpdateDimensionReportInput,
   CreateInstrumentInput, UpdateInstrumentInput,
   CreateCalibrationPlanInput, UpdateCalibrationPlanInput,
+  CreateCalibrationHistoryInput,
 }

@@ -8,14 +8,10 @@ QualityPlan.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     planId: { type: DataTypes.STRING, allowNull: false, field: 'plan_id' },
     productPartNo: { type: DataTypes.STRING, allowNull: false, field: 'product_part_no' },
-    revision: { type: DataTypes.STRING, allowNull: true, field: 'revision' },
-    characteristic: { type: DataTypes.STRING, allowNull: false, field: 'characteristic' },
-    specification: { type: DataTypes.STRING, allowNull: true, field: 'specification' },
-    tolerance: { type: DataTypes.STRING, allowNull: true, field: 'tolerance' },
-    inspectionStage: { type: DataTypes.STRING, allowNull: false, field: 'inspection_stage' },
-    instrumentRequired: { type: DataTypes.STRING, allowNull: true, field: 'instrument_required' },
-    samplingPlan: { type: DataTypes.STRING, allowNull: true, field: 'sampling_plan' },
-    remarks: { type: DataTypes.STRING, allowNull: true, field: 'remarks' },
+    productName: { type: DataTypes.STRING(200), allowNull: true, field: 'product_name' },
+    revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
+    processId: { type: DataTypes.STRING(100), allowNull: true, field: 'process_id' },
+    processName: { type: DataTypes.STRING(200), allowNull: true, field: 'process_name' },
   },
   { sequelize, tableName: 'quality_plans', paranoid: true }
 )
