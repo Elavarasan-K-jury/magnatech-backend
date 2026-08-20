@@ -13,15 +13,19 @@ const { getRedisClient } = require('@aerospace/shared-utils')
 
 const app = express()
 
+app.set('trust proxy', 1)
+
 app.use(cors())
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 app.use(morgan('dev'))
 
 const redisClient = getRedisClient(config.redis?.url)
 
+const rateLimitEnabled = (process.env.RATE_LIMIT_ENABLED || 'true').toLowerCase() === 'true'
+
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 600,
+  limit: parseInt(process.env.RATE_LIMIT_GENERAL || '600', 10),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests — please try again later.' },
@@ -30,15 +34,15 @@ const generalLimiter = rateLimit({
 
 const authLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 5,
+  limit: parseInt(process.env.RATE_LIMIT_AUTH || '5', 10),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { success: false, message: 'Too many login attempts — please try again in 10 minutes.' },
   store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
 })
 
-app.use('/api', generalLimiter)
-app.use('/api/v1/auth', authLimiter)
+app.use('/api', rateLimitEnabled ? generalLimiter : (req, res, next) => next())
+app.use('/api/v1/auth', rateLimitEnabled ? authLimiter : (req, res, next) => next())
 
 function pathStartsWith(prefix) {
   return path => path === prefix || path.startsWith(prefix + '/')
