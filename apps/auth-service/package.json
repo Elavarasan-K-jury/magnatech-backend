@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "test": "jest --passWithNoTests",
     "seed": "node src/utils/seed.js",
-    "seed:permissions": "node src/utils/seed-permissions.js"
+    "seed:permissions": "node src/utils/seed-permissions.js",
+    "seed:initial": "node src/utils/seed-initial.js"
   },
   "dependencies": {
     "@aerospace/config": "*",

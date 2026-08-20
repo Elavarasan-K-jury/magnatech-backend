@@ -1,7 +1,7 @@
 {
   "name": "@aerospace/backend",
   "private": true,
-  "//scripts-naming-convention": "For each service under apps/<name>, add 4 scripts: dev:<name>, seed:<name>, test:<name>, build:<name> — only for commands that exist in that service's package.json. Example: apps/auth-service has dev, seed, test so we add dev:auth, seed:auth, test:auth. When adding a new service (e.g. apps/user-service), repeat this pattern.",
+  "//scripts-naming-convention": "For each service under apps/<name>, add 4 scripts: dev:<name>, seed:<name>, test:<name>, build:<name> \u2014 only for commands that exist in that service's package.json. Example: apps/auth-service has dev, seed, test so we add dev:auth, seed:auth, test:auth. When adding a new service (e.g. apps/user-service), repeat this pattern.",
   "workspaces": [
     "packages/*",
     "apps/*"
@@ -30,6 +30,8 @@
     "dev:quality": "npm run dev --workspace=apps/quality-service",
     "test:quality": "npm run test --workspace=apps/quality-service",
     "dev:settings": "npm run dev --workspace=apps/settings-service",
-    "test:settings": "npm run test --workspace=apps/settings-service"
+    "test:settings": "npm run test --workspace=apps/settings-service",
+    "seed:initial": "npm run seed:initial --workspace=apps/auth-service",
+    "seed:demo": "npm run seed:demo --workspace=apps/quality-service"
   }
 }
