@@ -12,7 +12,7 @@ const { sequelize } = require('./models')
 const { setInternalApiKey, configurePermissionMiddleware } = require('@aerospace/shared-utils')
 
 setInternalApiKey(config.internalApiKey)
-configurePermissionMiddleware(config.jwt.secret, `http://localhost:4001`)
+configurePermissionMiddleware(config.jwt.secret, `${process.env.AUTH_SERVICE_URL || 'http://localhost:4001'}`)
 
 const app = express()
 

@@ -1,7 +1,7 @@
 const { config } = require('../../config')
 const { createCachedResource, callInternalApi } = require('@aerospace/shared-utils')
 
-const authBaseUrl = `http://localhost:4001`
+const authBaseUrl = `${process.env.AUTH_SERVICE_URL || 'http://localhost:4001'}`
 
 const activeConfigResource = createCachedResource({
   redisKey: 'storage:config:active',
