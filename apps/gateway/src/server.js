@@ -28,6 +28,7 @@ const generalLimiter = rateLimit({
   limit: parseInt(process.env.RATE_LIMIT_GENERAL || '600', 10),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  validate: false,
   message: { success: false, message: 'Too many requests — please try again later.' },
   store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
 })
@@ -37,6 +38,7 @@ const authLimiter = rateLimit({
   limit: parseInt(process.env.RATE_LIMIT_AUTH || '5', 10),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  validate: false,
   message: { success: false, message: 'Too many login attempts — please try again in 10 minutes.' },
   store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
 })
