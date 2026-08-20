@@ -41,7 +41,8 @@ JWT_REFRESH_EXPIRES_IN=7d
 KAFKA_BROKER=localhost:9092
 KAFKA_CLIENT_ID=aerospace-erp
 
-# Redis
+# Redis (REQUIRED — OTP storage, refresh-token allowlist, permission cache,
+# quality master-data cache, gateway rate limiting, file-service BullMQ queues)
 REDIS_URL=redis://localhost:6379
 
 # Node

@@ -4,15 +4,41 @@ const helmet = require('helmet')
 const morgan = require('morgan')
 const swaggerUi = require('swagger-ui-express')
 const { createProxyMiddleware } = require('http-proxy-middleware')
+const rateLimit = require('express-rate-limit')
+const { RedisStore } = require('rate-limit-redis')
 const { config } = require('./config')
 const { errorHandler } = require('./middleware')
 const { buildMergedSpec } = require('./utils/swagger')
+const { getRedisClient } = require('@aerospace/shared-utils')
 
 const app = express()
 
 app.use(cors())
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
 app.use(morgan('dev'))
+
+const redisClient = getRedisClient(config.redis?.url)
+
+const generalLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 600,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests — please try again later.' },
+  store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
+})
+
+const authLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many login attempts — please try again in 10 minutes.' },
+  store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
+})
+
+app.use('/api', generalLimiter)
+app.use('/api/v1/auth', authLimiter)
 
 function pathStartsWith(prefix) {
   return path => path === prefix || path.startsWith(prefix + '/')

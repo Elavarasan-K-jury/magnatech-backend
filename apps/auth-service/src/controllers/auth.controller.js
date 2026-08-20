@@ -1,5 +1,5 @@
 const { authService } = require('../services')
-const { sendSuccess, sendError } = require('@aerospace/shared-utils')
+const { sendSuccess } = require('@aerospace/shared-utils')
 
 function meta(req) {
   return {
@@ -26,6 +26,7 @@ class AuthController {
 
   async otpSend(req, res, next) {
     try {
+      await authService.sendOtp(req.body.email)
       sendSuccess(res, null, 'OTP sent successfully')
     } catch (error) { next(error) }
   }
@@ -33,10 +34,7 @@ class AuthController {
   async otpLogin(req, res, next) {
     try {
       const { email, otp } = req.body
-      if (otp !== '282828') {
-        return sendError(res, 'Invalid OTP', 401)
-      }
-      const result = await authService.otpLogin(email, meta(req))
+      const result = await authService.otpLogin(email, otp, meta(req))
       sendSuccess(res, result, 'OTP login successful')
     } catch (error) { next(error) }
   }
@@ -66,7 +64,7 @@ class AuthController {
 
   async logout(req, res, next) {
     try {
-      const result = await authService.logout(req.user.id, meta(req))
+      const result = await authService.logout(req.user.id, req.body?.refreshToken, meta(req))
       sendSuccess(res, result, 'Logged out successfully')
     } catch (error) { next(error) }
   }

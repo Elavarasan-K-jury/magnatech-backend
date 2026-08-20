@@ -1,7 +1,22 @@
-const { hashPassword, verifyPassword, signToken, verifyToken, AppError, NotFoundError } = require('@aerospace/shared-utils')
+const { hashPassword, verifyPassword, signToken, verifyToken, AppError, NotFoundError, redisSet, redisGet, redisDel } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const { User, RolePermission, Permission, LoginLog, UserPermission } = require('../models')
 const { Op } = require('sequelize')
+
+const OTP_TTL_SECONDS = 300
+const PERMS_CACHE_TTL_SECONDS = 300
+
+function refreshTokenTtlSeconds() {
+  const raw = config.jwt.refreshExpiresIn || '7d'
+  const match = String(raw).match(/^(\d+)([smhd])?$/)
+  if (!match) return 7 * 24 * 3600
+  const n = parseInt(match[1], 10)
+  const unit = match[2] || 'd'
+  if (unit === 's') return n
+  if (unit === 'm') return n * 60
+  if (unit === 'h') return n * 3600
+  return n * 24 * 3600
+}
 
 class AuthService {
   async _enrichUser(user) {
@@ -77,6 +92,11 @@ class AuthService {
       throw new AppError(401, 'Invalid token type')
     }
 
+    const valid = await this.isRefreshTokenValid(refreshToken)
+    if (!valid) {
+      throw new AppError(401, 'Refresh token revoked or expired')
+    }
+
     const user = await User.findByPk(decoded.id)
     if (!user || !user.isActive) {
       throw new AppError(401, 'User not found or inactive')
@@ -99,7 +119,8 @@ class AuthService {
     return { accessToken }
   }
 
-  async logout(userId, meta = {}) {
+  async logout(userId, refreshToken, meta = {}) {
+    await this.revokeRefreshToken(refreshToken)
     const lastLog = await LoginLog.findOne({
       where: { userId, logoutAt: null },
       order: [['createdAt', 'DESC']],
@@ -236,6 +257,12 @@ class AuthService {
   }
 
   async getUserPermissions(userId) {
+    const cacheKey = `perms:${userId}`
+    try {
+      const cached = await redisGet(cacheKey)
+      if (cached) return JSON.parse(cached)
+    } catch { /* ignore */ }
+
     const user = await User.findByPk(userId, { attributes: ['roleId'] })
     if (!user) throw new NotFoundError('User')
 
@@ -258,10 +285,32 @@ class AuthService {
     let slugs = [...new Set([...roleSlugs, ...userSlugs])]
     if (userAllAccess) slugs = [...new Set([...slugs, 'ALL_ACCESS'])]
 
+    try {
+      await redisSet(cacheKey, JSON.stringify(slugs), PERMS_CACHE_TTL_SECONDS)
+    } catch { /* ignore */ }
+
     return slugs
   }
 
-  async otpLogin(email, meta = {}) {
+  async sendOtp(email) {
+    const user = await User.findOne({ where: { email } })
+    if (!user) throw new AppError(404, 'No account found with this email')
+    if (!user.isActive) throw new AppError(403, 'Account is deactivated')
+
+    const otp = '282828'
+    await redisSet(`otp:${email}`, otp, OTP_TTL_SECONDS)
+    console.log(`[OTP] ${email} -> ${otp} (valid ${OTP_TTL_SECONDS}s)`)
+    return true
+  }
+
+  async otpLogin(email, otp, meta = {}) {
+    const stored = await redisGet(`otp:${email}`)
+    if (!stored) throw new AppError(401, 'OTP expired — request a new one')
+    if (stored !== String(otp)) {
+      throw new AppError(401, 'Invalid OTP')
+    }
+    await redisDel(`otp:${email}`)
+
     const user = await User.findOne({
       where: { email },
       include: [{ association: 'role', attributes: ['slug'] }],
@@ -275,6 +324,19 @@ class AuthService {
     await this._logLogin(user.id, user.email, 'otp', meta)
 
     return { user: enriched, ...tokens }
+  }
+
+  async storeRefreshToken(refreshToken, userId) {
+    await redisSet(`refresh:${refreshToken}`, String(userId), refreshTokenTtlSeconds())
+  }
+
+  async revokeRefreshToken(refreshToken) {
+    if (refreshToken) await redisDel(`refresh:${refreshToken}`)
+  }
+
+  async isRefreshTokenValid(refreshToken) {
+    const value = await redisGet(`refresh:${refreshToken}`)
+    return value != null
   }
 
   generateTokens(user) {
@@ -319,6 +381,8 @@ class AuthService {
       config.jwt.secret,
       config.jwt.refreshExpiresIn
     )
+
+    await this.storeRefreshToken(refreshToken, user.id)
 
     return { accessToken, refreshToken }
   }

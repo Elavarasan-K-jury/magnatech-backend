@@ -4,7 +4,7 @@ const {
   Batch, BatchEvent, DeliveryChallan, DeliveryChallanLine,
   PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection,
   StockRegister, MaterialIssue, MaterialReturn, MaterialRequirement, RejectionReturn,
-  MaterialReturnedNote,
+  MaterialReturnedNote, OrderRegister,
   PurchaseInward, PurchaseInwardLine,
   sequelize,
 } = require('../models')

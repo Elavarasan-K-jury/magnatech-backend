@@ -1,5 +1,19 @@
 const { Role, Permission } = require('../models')
-const { AppError, NotFoundError } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, getRedisClient } = require('@aerospace/shared-utils')
+
+async function invalidateRolePermsCache() {
+  try {
+    const redis = getRedisClient()
+    let cursor = '0'
+    do {
+      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'perms:*', 'COUNT', 200)
+      cursor = nextCursor
+      if (keys.length > 0) await redis.del(...keys)
+    } while (cursor !== '0')
+  } catch (err) {
+    console.error('perms cache flush error:', err.message)
+  }
+}
 
 class RoleService {
   async findAll() {
@@ -52,6 +66,7 @@ class RoleService {
     if (data.permissionIds) {
       const permissions = await Permission.findAll({ where: { id: data.permissionIds } })
       await role.setPermissions(permissions)
+      await invalidateRolePermsCache()
     }
 
     return this.findById(role.id)

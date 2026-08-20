@@ -1,6 +1,24 @@
 const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog } = require('../models')
 const { Op } = require('sequelize')
-const { AppError, NotFoundError, hashPassword } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient } = require('@aerospace/shared-utils')
+
+async function invalidateUserPermsCache(userId) {
+  if (userId) await redisDel(`perms:${userId}`)
+}
+
+async function invalidateAllPermsCache() {
+  try {
+    const redis = getRedisClient()
+    let cursor = '0'
+    do {
+      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'perms:*', 'COUNT', 200)
+      cursor = nextCursor
+      if (keys.length > 0) await redis.del(...keys)
+    } while (cursor !== '0')
+  } catch (err) {
+    console.error('perms cache flush error:', err.message)
+  }
+}
 
 class UserService {
   async findAll(query = {}) {
@@ -145,6 +163,7 @@ class UserService {
     if (!role) throw new NotFoundError('Role')
 
     await user.update({ roleId })
+    await invalidateUserPermsCache(id)
     return this.findById(user.id)
   }
 
@@ -206,6 +225,7 @@ class UserService {
     if (entries.length > 0) {
       await UserPermission.bulkCreate(entries)
     }
+    await invalidateUserPermsCache(id)
 
     return this.findById(id)
   }

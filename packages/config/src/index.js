@@ -124,6 +124,7 @@ const settingsServiceConfig = {
 const gatewayConfig = {
   port: parseInt(process.env.GATEWAY_PORT || '4000', 10),
   nodeEnv,
+  redis: redisConfig,
   authServicePort: parseInt(process.env.AUTH_SERVICE_PORT || '4001', 10),
   partServicePort: parseInt(process.env.PART_SERVICE_PORT || '4002', 10),
   fileServicePort: parseInt(process.env.FILE_SERVICE_PORT || '4003', 10),

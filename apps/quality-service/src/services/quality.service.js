@@ -1,6 +1,25 @@
 const { Op } = require('sequelize')
 const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory } = require('../models')
-const { AppError, NotFoundError, ValidationError } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient } = require('@aerospace/shared-utils')
+
+const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
+  const { rows, count } = await Instrument.findAndCountAll({ order: [['instrumentName', 'ASC']] })
+  return { data: rows, total: count }
+} })
+
+const calibrationPlansCache = createCachedResource({ redisKey: 'quality:calibration-plans', fetchFn: async () => {
+  const { rows, count } = await CalibrationPlan.findAndCountAll({ order: [['nextDueDate', 'ASC']] })
+  return { data: rows, total: count }
+} })
+
+async function invalidateQualityCaches() {
+  try {
+    await instrumentsCache.invalidate()
+    await calibrationPlansCache.invalidate()
+  } catch (err) {
+    console.error('quality cache invalidation error:', err.message)
+  }
+}
 
 function readingResult(line, actual) {
   const basic = parseFloat(line.basicDimn)
@@ -455,6 +474,12 @@ class QualityService {
 
   async findAllInstruments(query) {
     const { search, page = 1, limit = 50 } = query
+    if (!search && page === 1 && limit === 50) {
+      try {
+        const cached = await instrumentsCache.get()
+        if (cached) return { ...cached, page: 1, limit: 50 }
+      } catch { /* cache miss fallback */ }
+    }
     const where = {}
     if (search) {
       where[Op.or] = [
@@ -482,6 +507,7 @@ class QualityService {
       status: 'Calibrated',
       remarks: data.remarks || null,
     })
+    await invalidateQualityCaches()
     return inst
   }
 
@@ -494,13 +520,20 @@ class QualityService {
   async updateInstrument(id, data) {
     const inst = await this.findInstrumentById(id)
     await inst.update(data)
-    await CalibrationPlan.update(
-      {
-        instrumentName: `${data.instrumentId || inst.instrumentId} - ${data.instrumentName || inst.instrumentName}`,
-        frequency: data.calibrationFrequency || inst.calibrationFrequency || 'Yearly',
-      },
-      { where: { instrumentId: inst.id } }
-    )
+    const frequency = data.calibrationFrequency || inst.calibrationFrequency || 'Yearly'
+    const plan = await CalibrationPlan.findOne({ where: { instrumentId: inst.id } })
+    if (plan) {
+      const update = {
+        instrumentName: `${inst.instrumentId} - ${inst.instrumentName}`,
+        frequency,
+      }
+      if (plan.lastCalibrationDate) {
+        const months = this.monthsFromFrequency(frequency)
+        update.nextDueDate = this.addMonths(plan.lastCalibrationDate, months)
+      }
+      await plan.update(update)
+    }
+    await invalidateQualityCaches()
     return inst
   }
 
@@ -509,6 +542,7 @@ class QualityService {
     await CalibrationHistory.destroy({ where: { instrumentId: inst.id } })
     await CalibrationPlan.destroy({ where: { instrumentId: inst.id } })
     await inst.destroy()
+    await invalidateQualityCaches()
     return { id }
   }
 
@@ -577,6 +611,7 @@ class QualityService {
       lastCalibratedBy: enteredBy,
       nextDueDate,
     })
+    await invalidateQualityCaches()
     return record
   }
 
@@ -601,6 +636,12 @@ class QualityService {
 
   async findAllCalibrationPlans(query) {
     const { search, instrumentName, status, page = 1, limit = 50 } = query
+    if (!search && !instrumentName && !status && page === 1 && limit === 50) {
+      try {
+        const cached = await calibrationPlansCache.get()
+        if (cached) return { ...cached, page: 1, limit: 50 }
+      } catch { /* cache miss fallback */ }
+    }
     const where = {}
     if (search) {
       where[Op.or] = [
@@ -617,7 +658,9 @@ class QualityService {
   }
 
   async createCalibrationPlan(data) {
-    return CalibrationPlan.create(data)
+    const plan = await CalibrationPlan.create(data)
+    await invalidateQualityCaches()
+    return plan
   }
 
   async findCalibrationPlanById(id) {
@@ -629,12 +672,14 @@ class QualityService {
   async updateCalibrationPlan(id, data) {
     const plan = await this.findCalibrationPlanById(id)
     await plan.update(data)
+    await invalidateQualityCaches()
     return plan
   }
 
   async deleteCalibrationPlan(id) {
     const plan = await this.findCalibrationPlanById(id)
     await plan.destroy()
+    await invalidateQualityCaches()
     return { id }
   }
 
