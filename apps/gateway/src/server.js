@@ -21,7 +21,7 @@ app.use(morgan('dev'))
 
 const redisClient = getRedisClient(config.redis?.url)
 
-const rateLimitEnabled = (process.env.RATE_LIMIT_ENABLED || 'true').toLowerCase() === 'true'
+const rateLimitEnabled = (process.env.RATE_LIMIT_ENABLED || 'false').toLowerCase() === 'true'
 
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
