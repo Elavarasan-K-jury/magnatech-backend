@@ -202,6 +202,100 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     try { await qualityService.deleteCalibrationPlan(req.params.id, meta(req)); sendSuccess(res, null, 'Calibration plan deleted') }
     catch (e) { next(e) }
   }
+
+  /* ─────────── NCR ─────────── */
+
+  async findAllNCRs(req, res, next) {
+    try { const result = await qualityService.findAllNCRs(req.query); sendSuccess(res, result.data, 'NCRs fetched') }
+    catch (e) { next(e) }
+  }
+  async getNextNCRId(req, res, next) {
+    try { const ncrNo = await qualityService.nextNCRId(); sendSuccess(res, { ncrNo }, 'Next NCR ID generated') }
+    catch (e) { next(e) }
+  }
+  async createNCR(req, res, next) {
+    try { const result = await qualityService.createNCR(req.body, meta(req)); sendSuccess(res, result, 'NCR created', 201) }
+    catch (e) { next(e) }
+  }
+  async findNCRById(req, res, next) {
+    try { const result = await qualityService.findNCRById(req.params.id); sendSuccess(res, result, 'NCR fetched') }
+    catch (e) { next(e) }
+  }
+  async updateNCR(req, res, next) {
+    try { const result = await qualityService.updateNCR(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'NCR updated') }
+    catch (e) { next(e) }
+  }
+  async deleteNCR(req, res, next) {
+    try { await qualityService.deleteNCR(req.params.id, meta(req)); sendSuccess(res, null, 'NCR deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── NON-CONFORMANCE REPORT ─────────── */
+
+  async findAllNonConformanceReports(req, res, next) {
+    try { const result = await qualityService.findAllNonConformanceReports(req.query); sendSuccess(res, result.data, 'Non-conformance reports fetched') }
+    catch (e) { next(e) }
+  }
+  async getNextNCRNumber(req, res, next) {
+    try { const ncNumber = await qualityService.nextNCRNumber(); sendSuccess(res, { ncNumber }, 'Next NCR number generated') }
+    catch (e) { next(e) }
+  }
+  async createNonConformanceReport(req, res, next) {
+    try { const result = await qualityService.createNonConformanceReport(req.body, meta(req)); sendSuccess(res, result, 'Non-conformance report created', 201) }
+    catch (e) { next(e) }
+  }
+  async findNonConformanceReportById(req, res, next) {
+    try { const result = await qualityService.findNonConformanceReportById(req.params.id); sendSuccess(res, result, 'Non-conformance report fetched') }
+    catch (e) { next(e) }
+  }
+  async updateNonConformanceReport(req, res, next) {
+    try { const result = await qualityService.updateNonConformanceReport(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Non-conformance report updated') }
+    catch (e) { next(e) }
+  }
+  async deleteNonConformanceReport(req, res, next) {
+    try { await qualityService.deleteNonConformanceReport(req.params.id, meta(req)); sendSuccess(res, null, 'Non-conformance report deleted') }
+    catch (e) { next(e) }
+  }
+  async addCAPARecord(req, res, next) {
+    try { const result = await qualityService.addCAPARecord(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'CAPA record added', 201) }
+    catch (e) { next(e) }
+  }
+  async updateCAPARecord(req, res, next) {
+    try { const result = await qualityService.updateCAPARecord(req.params.id, req.params.capaId, req.body, meta(req)); sendSuccess(res, result, 'CAPA record updated') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── CUSTOMER COMPLAINT ─────────── */
+
+  async findAllCustomerComplaints(req, res, next) {
+    try { const result = await qualityService.findAllCustomerComplaints(req.query); sendSuccess(res, result.data, 'Customer complaints fetched') }
+    catch (e) { next(e) }
+  }
+  async getNextComplaintNumber(req, res, next) {
+    try { const complaintNumber = await qualityService.nextComplaintNumber(); sendSuccess(res, { complaintNumber }, 'Next complaint number generated') }
+    catch (e) { next(e) }
+  }
+  async createCustomerComplaint(req, res, next) {
+    try { const result = await qualityService.createCustomerComplaint(req.body, meta(req)); sendSuccess(res, result, 'Customer complaint created', 201) }
+    catch (e) { next(e) }
+  }
+  async findCustomerComplaintById(req, res, next) {
+    try { const result = await qualityService.findCustomerComplaintById(req.params.id); sendSuccess(res, result, 'Customer complaint fetched') }
+    catch (e) { next(e) }
+  }
+  async updateCustomerComplaint(req, res, next) {
+    try { const result = await qualityService.updateCustomerComplaint(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Customer complaint updated') }
+    catch (e) { next(e) }
+  }
+  async deleteCustomerComplaint(req, res, next) {
+    try { await qualityService.deleteCustomerComplaint(req.params.id, meta(req)); sendSuccess(res, null, 'Customer complaint deleted') }
+    catch (e) { next(e) }
+  }
+  async escalateComplaintToNCR(req, res, next) {
+    try { const result = await qualityService.escalateComplaintToNCR(req.params.id, meta(req)); sendSuccess(res, result, 'Complaint escalated to NCR', 201) }
+    catch (e) { next(e) }
+  }
+
   async getStats(req, res, next) {
     try { const result = await qualityService.getStats(req.query); sendSuccess(res, result, 'Quality stats fetched') }
     catch (e) { next(e) }

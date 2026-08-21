@@ -12,18 +12,28 @@ const DimensionLine = require('./DimensionLine')
 const Instrument = require('./Instrument')
 const CalibrationPlan = require('./CalibrationPlan')
 const CalibrationHistory = require('./CalibrationHistory')
+const NCR = require('./NCR')
+const NonConformanceReport = require('./NonConformanceReport')
+const CAPARecord = require('./CAPARecord')
+const CustomerComplaint = require('./CustomerComplaint')
 
 module.exports = {
   QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection,
   FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory,
-  InspectionReading,
+  InspectionReading, NCR,
+  NonConformanceReport, CAPARecord, CustomerComplaint,
   sequelize,
 }
 module.exports.default = sequelize
 
 QualityPlan.hasMany(QualityPlanLine, { foreignKey: 'qualityPlanId', as: 'lines' })
 QualityPlanLine.belongsTo(QualityPlan, { foreignKey: 'qualityPlanId', as: 'plan' })
+IncomingInspection.hasMany(InspectionReading, { foreignKey: 'inspectionNo', sourceKey: 'inspectionNo', as: 'readings', constraints: false })
+InspectionReading.belongsTo(IncomingInspection, { foreignKey: 'inspectionNo', targetKey: 'inspectionNo', as: 'incoming', constraints: false })
 InprocessInspection.hasMany(InspectionReading, { foreignKey: 'inspectionNo', sourceKey: 'inspectionNo', as: 'readings', constraints: false })
 InspectionReading.belongsTo(InprocessInspection, { foreignKey: 'inspectionNo', targetKey: 'inspectionNo', as: 'inprocess', constraints: false })
 FinalInspection.hasMany(InspectionReading, { foreignKey: 'inspectionNo', sourceKey: 'inspectionNo', as: 'readings', constraints: false })
 InspectionReading.belongsTo(FinalInspection, { foreignKey: 'inspectionNo', targetKey: 'inspectionNo', as: 'final', constraints: false })
+
+NonConformanceReport.hasMany(CAPARecord, { foreignKey: 'ncrId', as: 'capaRecords' })
+CAPARecord.belongsTo(NonConformanceReport, { foreignKey: 'ncrId', as: 'ncr' })

@@ -24,12 +24,21 @@ const CreateQualityPlanInput = z.object({
   revision: z.string().optional().openapi({ example: 'A' }),
   processId: z.string().optional().openapi({ example: 'PD-001' }),
   processName: z.string().optional().openapi({ example: 'CNC Turning' }),
+  samplesRequired: z.number().int().nonnegative().optional().openapi({ example: 5 }),
   lines: z.array(CreateQualityPlanLineInput).optional(),
 }).openapi('CreateQualityPlanInput')
 
 const UpdateQualityPlanInput = CreateQualityPlanInput.partial().openapi('UpdateQualityPlanInput')
 
 /* ─────────── INCOMING INSPECTION ─────────── */
+
+const CreateInspectionReadingInput = z.object({
+  qualityPlanId: z.string().min(1).openapi({ example: 'plan-uuid' }),
+  qualityPlanLineId: z.string().min(1).openapi({ example: 'line-uuid' }),
+  serialNumber: z.string().min(1).openapi({ example: 'S/N-001' }),
+  actualValue: z.string().optional().openapi({ example: '25.42' }),
+  remarks: z.string().optional().openapi({ example: 'Scratched surface' }),
+}).openapi('CreateInspectionReadingInput')
 
 const CreateIncomingInspectionInput = z.object({
   inspectionNo: z.string().min(1).openapi({ example: 'II-2024-001' }),
@@ -44,17 +53,12 @@ const CreateIncomingInspectionInput = z.object({
   rejectionReason: z.string().optional().nullable().openapi({ example: 'Out of tolerance' }),
   inspectedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
   result: z.string().min(1).openapi({ example: 'Accepted' }),
+  lines: z.array(CreateInspectionReadingInput).optional(),
 }).openapi('CreateIncomingInspectionInput')
 
 const UpdateIncomingInspectionInput = CreateIncomingInspectionInput.partial().openapi('UpdateIncomingInspectionInput')
 
-const CreateInspectionReadingInput = z.object({
-  qualityPlanId: z.string().min(1).openapi({ example: 'plan-uuid' }),
-  qualityPlanLineId: z.string().min(1).openapi({ example: 'line-uuid' }),
-  serialNumber: z.string().min(1).openapi({ example: 'S/N-001' }),
-  actualValue: z.string().optional().openapi({ example: '25.42' }),
-  remarks: z.string().optional().openapi({ example: 'Scratched surface' }),
-}).openapi('CreateInspectionReadingInput')
+/* ─────────── INPROCESS INSPECTION ─────────── */
 
 /* ─────────── INPROCESS INSPECTION ─────────── */
 
@@ -188,7 +192,45 @@ const CreateCalibrationHistoryInput = z.object({
   calibrationDate: z.string().min(1).openapi({ example: '2026-08-19' }),
   certNo: z.string().optional().nullable().openapi({ example: 'CERT-101' }),
   remarks: z.string().optional().nullable().openapi({ example: 'Calibrated at NABL lab' }),
+  certificateUrl: z.string().optional().nullable().openapi({ example: '/uploads/abc.pdf' }),
+  certificateFileName: z.string().optional().nullable().openapi({ example: 'certificate.pdf' }),
 }).openapi('CreateCalibrationHistoryInput')
+
+/* ─────────── NCR ─────────── */
+
+const CreateNCRInput = z.object({
+  ncrNo: z.string().optional().openapi({ example: 'NCR-20260821-001' }),
+  source: z.enum(['Incoming', 'In-process', 'Final', 'Customer']).openapi({ example: 'Incoming' }),
+  linkedRefType: z.string().optional().nullable().openapi({ example: 'IncomingInspection' }),
+  linkedRefId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  linkedRefNo: z.string().optional().nullable().openapi({ example: 'II-001' }),
+  partNumber: z.string().optional().nullable().openapi({ example: 'PN-1001' }),
+  partName: z.string().optional().nullable().openapi({ example: 'Bracket' }),
+  description: z.string().min(1).openapi({ example: 'Outer diameter out of tolerance' }),
+  severity: z.enum(['Minor', 'Major', 'Critical']).openapi({ example: 'Major' }),
+  status: z.enum(['Open', 'Disposition', 'RCA', 'CAPA', 'Verification', 'Closed', 'Cancelled']).optional().openapi({ example: 'Open' }),
+  reportedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
+  reportedDate: z.string().optional().nullable().openapi({ example: '2026-08-21' }),
+  disposition: z.enum(['UseAsIs', 'Rework', 'Scrap', 'ReturnToVendor']).optional().nullable().openapi({ example: 'Rework' }),
+  dispositionNotes: z.string().optional().nullable().openapi({ example: 'Rework by machining' }),
+  dispositionBy: z.string().optional().nullable().openapi({ example: 'Jane Smith' }),
+  dispositionDate: z.string().optional().nullable().openapi({ example: '2026-08-22' }),
+  rca: z.string().optional().nullable().openapi({ example: 'Tool wear caused diameter increase' }),
+  rcaBy: z.string().optional().nullable().openapi({ example: 'Jane Smith' }),
+  rcaDate: z.string().optional().nullable().openapi({ example: '2026-08-23' }),
+  correctiveAction: z.string().optional().nullable().openapi({ example: 'Replace worn tool' }),
+  preventiveAction: z.string().optional().nullable().openapi({ example: 'Add tool wear monitoring' }),
+  capaOwner: z.string().optional().nullable().openapi({ example: 'John Doe' }),
+  capaDueDate: z.string().optional().nullable().openapi({ example: '2026-09-21' }),
+  capaStatus: z.enum(['Open', 'InProgress', 'Verified', 'Closed']).optional().nullable().openapi({ example: 'Open' }),
+  effectivenessNotes: z.string().optional().nullable().openapi({ example: 'Verified on next 5 batches' }),
+  verifiedBy: z.string().optional().nullable().openapi({ example: 'QA Lead' }),
+  verifiedDate: z.string().optional().nullable().openapi({ example: '2026-10-01' }),
+  closedBy: z.string().optional().nullable().openapi({ example: 'QA Manager' }),
+  closedDate: z.string().optional().nullable().openapi({ example: '2026-10-01' }),
+}).openapi('CreateNCRInput')
+
+const UpdateNCRInput = CreateNCRInput.partial().openapi('UpdateNCRInput')
 
 module.exports = {
   CreateQualityPlanInput, UpdateQualityPlanInput,
@@ -201,4 +243,85 @@ module.exports = {
   CreateInstrumentInput, UpdateInstrumentInput,
   CreateCalibrationPlanInput, UpdateCalibrationPlanInput,
   CreateCalibrationHistoryInput,
+  CreateNCRInput, UpdateNCRInput,
 }
+
+/* ─────────── NON-CONFORMANCE REPORT ─────────── */
+
+const CreateNonConformanceReportInput = z.object({
+  ncNumber: z.string().optional().openapi({ example: 'NCR-2026-001' }),
+  source: z.enum(['incoming_inspection', 'inprocess_inspection', 'final_inspection', 'customer_complaint']).openapi({ example: 'incoming_inspection' }),
+  sourceReferenceId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  sourceReferenceNo: z.string().optional().nullable().openapi({ example: 'II-001' }),
+  partNumber: z.string().optional().nullable().openapi({ example: 'PN-1001' }),
+  partName: z.string().optional().nullable().openapi({ example: 'Bracket' }),
+  batchNumber: z.string().optional().nullable().openapi({ example: 'BT-001' }),
+  workOrderId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  description: z.string().min(1).openapi({ example: 'Outer diameter out of tolerance on 2 of 3 samples' }),
+  severity: z.enum(['minor', 'major', 'critical']).openapi({ example: 'major' }),
+  disposition: z.enum(['pending', 'use_as_is', 'rework', 'scrap', 'return_to_vendor']).optional().openapi({ example: 'pending' }),
+  dispositionApprovedBy: z.string().optional().nullable().openapi({ example: 'Jane Smith' }),
+  dispositionDate: z.string().optional().nullable().openapi({ example: '2026-08-22' }),
+  dispositionRemarks: z.string().optional().nullable().openapi({ example: 'Rework by machining' }),
+  rootCause: z.string().optional().nullable().openapi({ example: 'Tool wear caused diameter increase' }),
+  status: z.enum(['open', 'disposition_pending', 'capa_pending', 'closed']).optional().openapi({ example: 'open' }),
+  raisedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
+  raisedDate: z.string().optional().nullable().openapi({ example: '2026-08-21' }),
+}).openapi('CreateNonConformanceReportInput')
+
+const UpdateNonConformanceReportInput = CreateNonConformanceReportInput.partial().openapi('UpdateNonConformanceReportInput')
+
+/* ─────────── CAPA RECORD ─────────── */
+
+const CreateCAPARecordInput = z.object({
+  correctiveAction: z.string().optional().nullable().openapi({ example: 'Replace worn tool' }),
+  preventiveAction: z.string().optional().nullable().openapi({ example: 'Add tool wear monitoring' }),
+  owner: z.string().optional().nullable().openapi({ example: 'John Doe' }),
+  dueDate: z.string().optional().nullable().openapi({ example: '2026-09-21' }),
+  status: z.enum(['open', 'in_progress', 'verified', 'closed']).optional().openapi({ example: 'open' }),
+  effectivenessVerifiedBy: z.string().optional().nullable().openapi({ example: 'QA Lead' }),
+  effectivenessVerifiedDate: z.string().optional().nullable().openapi({ example: '2026-10-01' }),
+  effectivenessRemarks: z.string().optional().nullable().openapi({ example: 'Verified on next 5 batches' }),
+}).openapi('CreateCAPARecordInput')
+
+const UpdateCAPARecordInput = CreateCAPARecordInput.partial().openapi('UpdateCAPARecordInput')
+
+/* ─────────── CUSTOMER COMPLAINT ─────────── */
+
+const CreateCustomerComplaintInput = z.object({
+  complaintNumber: z.string().optional().openapi({ example: 'CC-2026-001' }),
+  customerId: z.string().uuid().openapi({ example: 'uuid' }),
+  customerName: z.string().optional().nullable().openapi({ example: 'ABC Corp' }),
+  saleInvoiceId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  workOrderId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  partNumber: z.string().min(1).openapi({ example: 'PN-1001' }),
+  partName: z.string().optional().nullable().openapi({ example: 'Bracket' }),
+  complaintDate: z.string().min(1).openapi({ example: '2026-08-21' }),
+  complaintMode: z.enum(['email', 'call', 'portal', 'other']).openapi({ example: 'email' }),
+  description: z.string().min(1).openapi({ example: 'Customer reported surface defects on received parts' }),
+  severity: z.enum(['minor', 'major', 'critical']).openapi({ example: 'major' }),
+  rmaRequired: z.boolean().optional().openapi({ example: true }),
+  rmaNumber: z.string().optional().nullable().openapi({ example: 'RMA-2026-001' }),
+  status: z.enum(['open', 'under_investigation', 'ncr_raised', 'resolved', 'closed']).optional().openapi({ example: 'open' }),
+  ncrId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+}).openapi('CreateCustomerComplaintInput')
+
+const UpdateCustomerComplaintInput = CreateCustomerComplaintInput.partial().openapi('UpdateCustomerComplaintInput')
+
+module.exports = {
+  CreateQualityPlanInput, UpdateQualityPlanInput,
+  CreateIncomingInspectionInput, UpdateIncomingInspectionInput,
+  CreateInprocessInspectionInput, UpdateInprocessInspectionInput,
+  CreateFinalInspectionInput, UpdateFinalInspectionInput,
+  CreateInspectionReadingInput,
+  CreateFAIReportInput, UpdateFAIReportInput,
+  CreateDimensionReportInput, UpdateDimensionReportInput,
+  CreateInstrumentInput, UpdateInstrumentInput,
+  CreateCalibrationPlanInput, UpdateCalibrationPlanInput,
+  CreateCalibrationHistoryInput,
+  CreateNCRInput, UpdateNCRInput,
+  CreateNonConformanceReportInput, UpdateNonConformanceReportInput,
+  CreateCAPARecordInput, UpdateCAPARecordInput,
+  CreateCustomerComplaintInput, UpdateCustomerComplaintInput,
+}
+

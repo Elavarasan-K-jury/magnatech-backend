@@ -10,6 +10,8 @@ CalibrationHistory.init(
     calibrationDate: { type: DataTypes.DATEONLY, allowNull: false, field: 'calibration_date' },
     certNo: { type: DataTypes.STRING, allowNull: true, field: 'cert_no' },
     remarks: { type: DataTypes.STRING, allowNull: true, field: 'remarks' },
+    certificateUrl: { type: DataTypes.STRING, allowNull: true, field: 'certificate_url' },
+    certificateFileName: { type: DataTypes.STRING, allowNull: true, field: 'certificate_file_name' },
     enteredBy: { type: DataTypes.STRING, allowNull: true, field: 'entered_by' },
     nextDueDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'next_due_date' },
   },

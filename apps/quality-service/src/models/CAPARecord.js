@@ -1,0 +1,22 @@
+const { DataTypes, Model } = require('sequelize')
+const sequelize = require('../config/database')
+
+class CAPARecord extends Model {}
+
+CAPARecord.init(
+  {
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    ncrId: { type: DataTypes.UUID, allowNull: false, field: 'ncr_id' },
+    correctiveAction: { type: DataTypes.TEXT, allowNull: true, field: 'corrective_action' },
+    preventiveAction: { type: DataTypes.TEXT, allowNull: true, field: 'preventive_action' },
+    owner: { type: DataTypes.STRING, allowNull: true, field: 'owner' },
+    dueDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'due_date' },
+    status: { type: DataTypes.ENUM('open', 'in_progress', 'verified', 'closed'), allowNull: false, defaultValue: 'open', field: 'status' },
+    effectivenessVerifiedBy: { type: DataTypes.STRING, allowNull: true, field: 'effectiveness_verified_by' },
+    effectivenessVerifiedDate: { type: DataTypes.DATE, allowNull: true, field: 'effectiveness_verified_date' },
+    effectivenessRemarks: { type: DataTypes.TEXT, allowNull: true, field: 'effectiveness_remarks' },
+  },
+  { sequelize, tableName: 'capa_records', paranoid: true }
+)
+
+module.exports = CAPARecord

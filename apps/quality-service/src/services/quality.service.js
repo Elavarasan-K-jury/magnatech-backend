@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory } = require('../models')
+const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint } = require('../models')
 const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
@@ -28,6 +28,15 @@ function readingResult(line, actual) {
   const val = parseFloat(actual)
   if ([basic, lower, upper, val].some((n) => Number.isNaN(n))) return 'Pass'
   return val < basic + lower || val > basic + upper ? 'Fail' : 'Pass'
+}
+
+function assertSamplesTested(plan, lines) {
+  const required = plan.samplesRequired ? parseInt(plan.samplesRequired, 10) : 0
+  if (!required) return
+  const tested = new Set(lines.map((l) => l.serialNumber).filter(Boolean)).size
+  if (tested < required) {
+    throw new ValidationError(`Inspection cannot be completed: this quality plan requires ${required} serial number(s) to be tested (only ${tested} tested so far)`)
+  }
 }
 
 async function saveReadings(inspectionNo, inspectionType, lines, extra) {
@@ -178,28 +187,59 @@ class QualityService {
     if (supplierName) where.supplierName = { [Op.iLike]: `%${supplierName}%` }
     if (result) where.result = result
     const offset = (page - 1) * limit
-    const { rows, count } = await IncomingInspection.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await IncomingInspection.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['date', 'DESC']],
+      include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'Incoming' }, required: false }],
+    })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createIncomingInspection(data) {
-    return IncomingInspection.create(data)
+    const { lines, ...headerData } = data
+    if (lines && lines.length) {
+      const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
+      if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
+      assertSamplesTested(plan, lines)
+      const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
+      const readings = await saveReadings(headerData.inspectionNo, 'Incoming', lines, { planId: plan.id, planLines })
+      headerData.result = readings.some((r) => r.result === 'Fail') ? 'Rejected' : 'Accepted'
+    }
+    const insp = await IncomingInspection.create(headerData)
+    // Auto-create NCR if inspection failed
+    await this.maybeCreateNCRFromIncomingInspection(insp)
+    return this.findIncomingInspectionById(insp.id)
   }
 
   async findIncomingInspectionById(id) {
-    const insp = await IncomingInspection.findByPk(id)
+    const insp = await IncomingInspection.findByPk(id, {
+      include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'Incoming' }, required: false }],
+    })
     if (!insp) throw new NotFoundError('Incoming Inspection')
     return insp
   }
 
   async updateIncomingInspection(id, data) {
+    const { lines, ...headerData } = data
     const insp = await this.findIncomingInspectionById(id)
-    await insp.update(data)
-    return insp
+    if (lines && lines.length) {
+      const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
+      if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
+      assertSamplesTested(plan, lines)
+      const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
+      const readings = await saveReadings(insp.inspectionNo, 'Incoming', lines, { planId: plan.id, planLines })
+      headerData.result = readings.some((r) => r.result === 'Fail') ? 'Rejected' : 'Accepted'
+    } else if (lines && !lines.length) {
+      await InspectionReading.destroy({ where: { inspectionNo: insp.inspectionNo, inspectionType: 'Incoming' }, force: true })
+    }
+    await insp.update(headerData)
+    // Auto-create NCR if inspection failed
+    await this.maybeCreateNCRFromIncomingInspection(insp)
+    return this.findIncomingInspectionById(id)
   }
 
   async deleteIncomingInspection(id) {
     const insp = await this.findIncomingInspectionById(id)
+    await InspectionReading.destroy({ where: { inspectionNo: insp.inspectionNo, inspectionType: 'Incoming' }, force: true })
     await insp.destroy()
     return { id }
   }
@@ -237,6 +277,8 @@ class QualityService {
       Object.assign(headerData, derivedHeader(readings, "Final"))
     }
     const insp = await InprocessInspection.create(headerData)
+    // Auto-create NCR if inspection failed
+    await this.maybeCreateNCRFromInprocessInspection(insp)
     return this.findInprocessInspectionById(insp.id)
   }
 
@@ -262,6 +304,8 @@ class QualityService {
       await assertStoredReadingsComplete(insp.inspectionNo, 'In-process', insp.qpRef)
     }
     await insp.update(headerData)
+    // Auto-create NCR if inspection failed
+    await this.maybeCreateNCRFromInprocessInspection(insp)
     return this.findInprocessInspectionById(id)
   }
 
@@ -324,6 +368,8 @@ class QualityService {
       Object.assign(headerData, derivedHeader(readings, "Final"))
     }
     const insp = await FinalInspection.create(headerData)
+    // Auto-create NCR if inspection failed
+    await this.maybeCreateNCRFromFinalInspection(insp)
     return this.findFinalInspectionById(insp.id)
   }
 
@@ -350,6 +396,8 @@ class QualityService {
       await assertStoredReadingsComplete(insp.inspectionNo, 'Final', insp.qpRef)
     }
     await insp.update(headerData)
+    // Auto-create NCR if inspection failed
+    await this.maybeCreateNCRFromFinalInspection(insp)
     return this.findFinalInspectionById(id)
   }
 
@@ -603,11 +651,15 @@ class QualityService {
     const record = await CalibrationHistory.create({
       instrumentId, calibrationDate: data.calibrationDate,
       certNo: data.certNo || null, remarks: data.remarks || null, enteredBy, nextDueDate,
+      certificateUrl: data.certificateUrl || null,
+      certificateFileName: data.certificateFileName || null,
     })
     await plan.update({
       lastCalibrationDate: data.calibrationDate,
       certNo: data.certNo || null,
       remarks: data.remarks || null,
+      certificateUrl: data.certificateUrl || null,
+      certificateFileName: data.certificateFileName || null,
       lastCalibratedBy: enteredBy,
       nextDueDate,
     })
@@ -720,6 +772,307 @@ class QualityService {
       dimensionReports: { total: dimTotal },
       instruments: { total: instTotal },
       calibrationPlans: { total: calCount, overdue: calOverdue },
+    }
+  }
+
+  /* ─────────── NCR ─────────── */
+
+  async findAllNCRs(query) {
+    const { search, source, status, severity, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { ncrNo: { [Op.iLike]: `%${search}%` } },
+        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (source) where.source = source
+    if (status) where.status = status
+    if (severity) where.severity = severity
+    const offset = (page - 1) * limit
+    const { rows, count } = await NCR.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['reportedDate', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async nextNCRId() {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const prefix = `NCR-${today}-`
+    const last = await NCR.findOne({ where: { ncrNo: { [Op.like]: `${prefix}%` } }, order: [['ncrNo', 'DESC']] })
+    let seq = 1
+    if (last) {
+      const match = last.ncrNo.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
+    }
+    return `${prefix}${String(seq).padStart(3, '0')}`
+  }
+
+  async createNCR(data) {
+    const { ncrNo, ...rest } = data
+    const finalNcrNo = ncrNo || await this.nextNCRId()
+    const ncr = await NCR.create({ ...rest, ncrNo: finalNcrNo })
+    return this.findNCRById(ncr.id)
+  }
+
+  async findNCRById(id) {
+    const ncr = await NCR.findByPk(id)
+    if (!ncr) throw new NotFoundError('NCR')
+    return ncr
+  }
+
+  async updateNCR(id, data) {
+    const ncr = await this.findNCRById(id)
+    await ncr.update(data)
+    return this.findNCRById(id)
+  }
+
+  async deleteNCR(id) {
+    const ncr = await this.findNCRById(id)
+    await ncr.destroy()
+    return { id }
+  }
+
+  /* ─────────── NON-CONFORMANCE REPORT ─────────── */
+
+  async findAllNonConformanceReports(query) {
+    const { search, source, status, severity, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { ncNumber: { [Op.iLike]: `%${search}%` } },
+        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (source) where.source = source
+    if (status) where.status = status
+    if (severity) where.severity = severity
+    const offset = (page - 1) * limit
+    const { rows, count } = await NonConformanceReport.findAndCountAll({ 
+      where, offset, limit: parseInt(limit), order: [['raisedDate', 'DESC']],
+      include: [{ model: CAPARecord, as: 'capaRecords', required: false }]
+    })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async nextNCRNumber() {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const prefix = `NCR-${today}-`
+    const last = await NonConformanceReport.findOne({ where: { ncNumber: { [Op.like]: `${prefix}%` } }, order: [['ncNumber', 'DESC']] })
+    let seq = 1
+    if (last) {
+      const match = last.ncNumber.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
+    }
+    return `${prefix}${String(seq).padStart(3, '0')}`
+  }
+
+  async createNonConformanceReport(data, meta) {
+    const { ncNumber, ...rest } = data
+    const finalNcNumber = ncNumber || await this.nextNCRNumber()
+    const ncr = await NonConformanceReport.create({ ...rest, ncNumber: finalNcNumber, raisedDate: rest.raisedDate || new Date().toISOString().slice(0, 10) })
+    
+    // Emit Kafka event for NCR creation
+    try {
+      const { emitEvent } = require('@aerospace/shared-utils')
+      await emitEvent('quality.ncr.created', { 
+        ncrId: ncr.id, 
+        ncNumber: ncr.ncNumber, 
+        source: ncr.source, 
+        partNumber: ncr.partNumber,
+        severity: ncr.severity,
+        raisedBy: meta?.email || meta?.userId || 'system'
+      })
+    } catch (e) {
+      console.warn('Kafka emit failed:', e.message)
+    }
+    
+    return this.findNonConformanceReportById(ncr.id)
+  }
+
+  async findNonConformanceReportById(id) {
+    const ncr = await NonConformanceReport.findByPk(id, {
+      include: [{ model: CAPARecord, as: 'capaRecords', required: false }]
+    })
+    if (!ncr) throw new NotFoundError('NonConformanceReport')
+    return ncr
+  }
+
+  async updateNonConformanceReport(id, data) {
+    const ncr = await this.findNonConformanceReportById(id)
+    await ncr.update(data)
+    return this.findNonConformanceReportById(id)
+  }
+
+  async deleteNonConformanceReport(id) {
+    const ncr = await this.findNonConformanceReportById(id)
+    await ncr.destroy()
+    return { id }
+  }
+
+  async addCAPARecord(ncrId, data) {
+    const ncr = await this.findNonConformanceReportById(ncrId)
+    const capa = await CAPARecord.create({ ...data, ncrId })
+    // Auto-update NCR status if needed
+    if (ncr.status === 'open' || ncr.status === 'disposition_pending') {
+      await ncr.update({ status: 'capa_pending' })
+    }
+    return this.findNonConformanceReportById(ncrId)
+  }
+
+  async updateCAPARecord(ncrId, capaId, data) {
+    const capa = await CAPARecord.findOne({ where: { id: capaId, ncrId } })
+    if (!capa) throw new NotFoundError('CAPARecord')
+    await capa.update(data)
+    // Check if all CAPA records are closed to auto-close NCR
+    const allCaps = await CAPARecord.findAll({ where: { ncrId } })
+    const allClosed = allCaps.every(c => c.status === 'closed')
+    if (allClosed) {
+      await NonConformanceReport.update({ status: 'closed', closedBy: data.verifiedBy, closedDate: new Date() }, { where: { id: ncrId } })
+    }
+    return this.findNonConformanceReportById(ncrId)
+  }
+
+  /* ─────────── CUSTOMER COMPLAINT ─────────── */
+
+  async findAllCustomerComplaints(query) {
+    const { search, status, severity, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { complaintNumber: { [Op.iLike]: `%${search}%` } },
+        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { customerName: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (status) where.status = status
+    if (severity) where.severity = severity
+    const offset = (page - 1) * limit
+    const { rows, count } = await CustomerComplaint.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['complaintDate', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async nextComplaintNumber() {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const prefix = `CC-${today}-`
+    const last = await CustomerComplaint.findOne({ where: { complaintNumber: { [Op.like]: `${prefix}%` } }, order: [['complaintNumber', 'DESC']] })
+    let seq = 1
+    if (last) {
+      const match = last.complaintNumber.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
+    }
+    return `${prefix}${String(seq).padStart(3, '0')}`
+  }
+
+  async createCustomerComplaint(data) {
+    const { complaintNumber, ...rest } = data
+    const finalComplaintNumber = complaintNumber || await this.nextComplaintNumber()
+    const complaint = await CustomerComplaint.create({ ...rest, complaintNumber: finalComplaintNumber })
+    return this.findCustomerComplaintById(complaint.id)
+  }
+
+  async findCustomerComplaintById(id) {
+    const complaint = await CustomerComplaint.findByPk(id)
+    if (!complaint) throw new NotFoundError('CustomerComplaint')
+    return complaint
+  }
+
+  async updateCustomerComplaint(id, data) {
+    const complaint = await this.findCustomerComplaintById(id)
+    await complaint.update(data)
+    return this.findCustomerComplaintById(id)
+  }
+
+  async deleteCustomerComplaint(id) {
+    const complaint = await this.findCustomerComplaintById(id)
+    await complaint.destroy()
+    return { id }
+  }
+
+  async escalateComplaintToNCR(complaintId, meta) {
+    const complaint = await this.findCustomerComplaintById(complaintId)
+    if (complaint.ncrId) throw new ValidationError('Complaint already escalated to NCR')
+    
+    const ncr = await this.createNonConformanceReport({
+      source: 'customer_complaint',
+      sourceReferenceId: complaint.id,
+      sourceReferenceNo: complaint.complaintNumber,
+      partNumber: complaint.partNumber,
+      partName: complaint.partName,
+      description: complaint.description,
+      severity: complaint.severity,
+      status: 'open',
+      raisedBy: meta?.email || meta?.userId || 'system',
+      raisedDate: new Date().toISOString().slice(0, 10),
+    }, meta)
+
+    await complaint.update({ status: 'ncr_raised', ncrId: ncr.id })
+    return { ncr, complaint: await this.findCustomerComplaintById(complaintId) }
+  }
+
+  /* ─────────── AUTO-CREATION HOOKS ─────────── */
+
+  async maybeCreateNCRFromIncomingInspection(inspection) {
+    if (inspection.result === 'fail' || inspection.result === 'partial') {
+      const existing = await NonConformanceReport.findOne({ 
+        where: { source: 'incoming_inspection', sourceReferenceId: inspection.id } 
+      })
+      if (!existing) {
+        return this.createNonConformanceReport({
+          source: 'incoming_inspection',
+          sourceReferenceId: inspection.id,
+          sourceReferenceNo: inspection.inspectionNo,
+          partNumber: inspection.partNumber,
+          description: `Incoming inspection ${inspection.inspectionNo} failed: ${inspection.rejectionReason || 'Quality check failed'}`,
+          severity: 'major',
+          status: 'open',
+          raisedBy: inspection.inspectedBy || 'system',
+          raisedDate: inspection.date,
+        }, { email: inspection.inspectedBy || 'system', userId: 'system' })
+      }
+    }
+  }
+
+  async maybeCreateNCRFromInprocessInspection(inspection) {
+    if (inspection.result === 'fail' || inspection.result === 'partial') {
+      const existing = await NonConformanceReport.findOne({ 
+        where: { source: 'inprocess_inspection', sourceReferenceId: inspection.id } 
+      })
+      if (!existing) {
+        return this.createNonConformanceReport({
+          source: 'inprocess_inspection',
+          sourceReferenceId: inspection.id,
+          sourceReferenceNo: inspection.inspectionNo,
+          partNumber: inspection.partNumber,
+          description: `In-process inspection ${inspection.inspectionNo} failed: ${inspection.rejectionReason || 'Quality check failed'}`,
+          severity: 'major',
+          status: 'open',
+          raisedBy: inspection.inspectedBy || 'system',
+          raisedDate: inspection.date,
+        }, { email: inspection.inspectedBy || 'system', userId: 'system' })
+      }
+    }
+  }
+
+  async maybeCreateNCRFromFinalInspection(inspection) {
+    if (inspection.result === 'fail' || inspection.result === 'partial') {
+      const existing = await NonConformanceReport.findOne({ 
+        where: { source: 'final_inspection', sourceReferenceId: inspection.id } 
+      })
+      if (!existing) {
+        return this.createNonConformanceReport({
+          source: 'final_inspection',
+          sourceReferenceId: inspection.id,
+          sourceReferenceNo: inspection.inspectionNo,
+          partNumber: inspection.partNumber,
+          description: `Final inspection ${inspection.inspectionNo} failed: ${inspection.rejectionReason || 'Quality check failed'}`,
+          severity: 'critical',
+          status: 'open',
+          raisedBy: inspection.inspectedBy || 'system',
+          raisedDate: inspection.date,
+        }, { email: inspection.inspectedBy || 'system', userId: 'system' })
+      }
     }
   }
 }
