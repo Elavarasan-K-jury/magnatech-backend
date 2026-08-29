@@ -75,6 +75,16 @@ class UserController {
     try { const birthdays = await userService.getUpcomingBirthdays(); sendSuccess(res, birthdays) }
     catch (error) { next(error) }
   }
+
+  async updateTheme(req, res, next) {
+    try {
+      const userId = req.user.id
+      const { themeMode, themeColor } = req.body
+      const User = require('../models/User')
+      await User.update({ themeMode, themeColor }, { where: { id: userId } })
+      sendSuccess(res, { themeMode, themeColor }, 'Theme updated')
+    } catch (error) { next(error) }
+  }
 }
 
 module.exports = { UserController, userController: new UserController() }

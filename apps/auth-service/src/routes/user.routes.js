@@ -19,6 +19,7 @@ router.get('/:id/permissions', requirePermission('USERS_VIEW'), userController.g
 router.get('/:id/permission-actions', requirePermission('USERS_VIEW'), userController.getPermissionActions)
 router.put('/:id/permissions', requirePermission('USERS_EDIT'), userController.updateUserPermissions)
 router.patch('/:id/reset-password', requirePermission('USERS_EDIT'), validateZod(ResetPasswordInput), userController.resetPassword)
+router.patch('/:id/theme', userController.updateTheme)
 router.get('/birthdays/upcoming', userController.getUpcomingBirthdays)
 
 module.exports = router

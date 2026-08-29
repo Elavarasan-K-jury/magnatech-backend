@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class StorageConfig extends Model {}
 
@@ -13,5 +14,7 @@ StorageConfig.init(
   },
   { sequelize, tableName: 'storage_configs' }
 )
+
+// Note: config is JSONB storing local file paths — no encryption needed.
 
 module.exports = StorageConfig

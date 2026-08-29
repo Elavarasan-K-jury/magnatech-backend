@@ -2,6 +2,8 @@ const { verifyToken, sendError } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const { User, Role, RolePermission, Permission, UserPermission } = require('../models')
 const { Op } = require('sequelize')
+const { isIpAllowed, getClientIp } = require('./ipWhitelist')
+const { auditSecurity } = require('../utils/audit')
 
 async function getUserPermissions(userId) {
   const user = await User.findByPk(userId, { attributes: ['roleId'] })
@@ -59,6 +61,20 @@ const authenticate = async (req, res, next) => {
     }
 
     const { slugs, allAccess, actions } = await getUserPermissions(user.id)
+
+    // Check IP whitelist (only if enabled for this user)
+    const fullUser = await User.findByPk(user.id, { attributes: ['allowedIps', 'ipRestrictionEnabled'] })
+    if (fullUser?.ipRestrictionEnabled && fullUser?.allowedIps?.length > 0) {
+      const clientIp = getClientIp(req)
+      if (!isIpAllowed(clientIp, fullUser.allowedIps)) {
+        await auditSecurity('IP_BLOCKED', user.id, {
+          ip: clientIp,
+          allowedIps: fullUser.allowedIps.map(i => i.ip || i).join(', '),
+          reason: 'auth_middleware'
+        }, 'WARNING')
+        return sendError(res, 'Access denied from this IP address', 403)
+      }
+    }
 
     req.user = {
       id: user.id,

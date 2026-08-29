@@ -1,29 +1,38 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class SalesCustomer extends Model {}
 
 SalesCustomer.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    customerName: { type: DataTypes.STRING(200), allowNull: false, field: 'customer_name' },
+    customerName: { type: DataTypes.STRING(500), allowNull: false, field: 'customer_name' },
     customerId: { type: DataTypes.STRING(100), allowNull: false, unique: true, field: 'customer_id' },
-    contactPerson1: { type: DataTypes.STRING(200), allowNull: false, field: 'contact_person_1' },
-    contactPerson2: { type: DataTypes.STRING(200), allowNull: true, field: 'contact_person_2' },
-    phone1: { type: DataTypes.STRING(50), allowNull: false, field: 'phone_1' },
-    phone2: { type: DataTypes.STRING(50), allowNull: true, field: 'phone_2' },
-    email1: { type: DataTypes.STRING(255), allowNull: true, field: 'email_1' },
-    email2: { type: DataTypes.STRING(255), allowNull: true, field: 'email_2' },
-    addressLine1: { type: DataTypes.STRING(255), allowNull: true, field: 'address_line_1' },
-    addressLine2: { type: DataTypes.STRING(255), allowNull: true, field: 'address_line_2' },
-    addressLine3: { type: DataTypes.STRING(255), allowNull: true, field: 'address_line_3' },
-    addressLine4: { type: DataTypes.STRING(255), allowNull: true, field: 'address_line_4' },
-    gstinNo: { type: DataTypes.STRING(50), allowNull: true, field: 'gstin_no' },
-    panNo: { type: DataTypes.STRING(50), allowNull: true, field: 'pan_no' },
+    contactPerson1: { type: DataTypes.STRING(500), allowNull: false, field: 'contact_person_1' },
+    contactPerson2: { type: DataTypes.STRING(500), allowNull: true, field: 'contact_person_2' },
+    phone1: { type: DataTypes.STRING(500), allowNull: false, field: 'phone_1' },
+    phone2: { type: DataTypes.STRING(500), allowNull: true, field: 'phone_2' },
+    email1: { type: DataTypes.STRING(500), allowNull: true, field: 'email_1' },
+    email2: { type: DataTypes.STRING(500), allowNull: true, field: 'email_2' },
+    addressLine1: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_1' },
+    addressLine2: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_2' },
+    addressLine3: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_3' },
+    addressLine4: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_4' },
+    gstinNo: { type: DataTypes.STRING(500), allowNull: true, field: 'gstin_no' },
+    panNo: { type: DataTypes.STRING(500), allowNull: true, field: 'pan_no' },
     isCustomerActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_customer_active' },
     customerSegment: { type: DataTypes.STRING(100), allowNull: false, field: 'customer_segment' },
   },
   { sequelize, tableName: 'sales_customers', paranoid: true }
 )
+
+// AES-256-GCM encryption for PII fields
+encryptFields(SalesCustomer, [
+  'customerName', 'contactPerson1', 'contactPerson2',
+  'phone1', 'phone2', 'email1', 'email2',
+  'addressLine1', 'addressLine2', 'addressLine3', 'addressLine4',
+  'gstinNo', 'panNo',
+])
 
 module.exports = SalesCustomer

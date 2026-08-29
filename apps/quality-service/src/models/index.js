@@ -12,7 +12,6 @@ const DimensionLine = require('./DimensionLine')
 const Instrument = require('./Instrument')
 const CalibrationPlan = require('./CalibrationPlan')
 const CalibrationHistory = require('./CalibrationHistory')
-const NCR = require('./NCR')
 const NonConformanceReport = require('./NonConformanceReport')
 const CAPARecord = require('./CAPARecord')
 const CustomerComplaint = require('./CustomerComplaint')
@@ -20,7 +19,7 @@ const CustomerComplaint = require('./CustomerComplaint')
 module.exports = {
   QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection,
   FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory,
-  InspectionReading, NCR,
+  InspectionReading,
   NonConformanceReport, CAPARecord, CustomerComplaint,
   sequelize,
 }
@@ -37,3 +36,5 @@ InspectionReading.belongsTo(FinalInspection, { foreignKey: 'inspectionNo', targe
 
 NonConformanceReport.hasMany(CAPARecord, { foreignKey: 'ncrId', as: 'capaRecords' })
 CAPARecord.belongsTo(NonConformanceReport, { foreignKey: 'ncrId', as: 'ncr' })
+NonConformanceReport.hasMany(CustomerComplaint, { foreignKey: 'ncrId', as: 'complaints' })
+CustomerComplaint.belongsTo(NonConformanceReport, { foreignKey: 'ncrId', as: 'ncr' })

@@ -1,6 +1,6 @@
 const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog } = require('../models')
 const { Op } = require('sequelize')
-const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations } = require('@aerospace/shared-utils')
 
 async function invalidateUserPermsCache(userId) {
   if (userId) await redisDel(`perms:${userId}`)
@@ -63,6 +63,7 @@ class UserService {
       offset,
     })
 
+    await decryptAssociations(rows)
     return { users: rows.map((u) => this.sanitize(u)), total: count, page, limit }
   }
 
@@ -286,6 +287,7 @@ class UserService {
       limit,
     })
 
+    await decryptAssociations(users)
     const withUpcoming = users
       .map((u) => {
         const dob = new Date(u.dateOfBirth)

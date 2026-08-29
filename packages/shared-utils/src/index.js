@@ -8,6 +8,15 @@ const { createCachedResource } = require('./crossServiceCache')
 const { setInternalApiKey, getInternalApiConfig, callInternalApi } = require('./internalApiClient')
 const { configurePermissionMiddleware, requirePermission } = require('./requirePermission')
 
+// Encryption (AES-256-GCM)
+const { encrypt, decrypt, isEncrypted } = require('./crypto')
+const { KMSProvider, initKeyProvider, getKeyProvider, getEncryptionKey } = require('./keyProvider')
+const { encryptFields, encryptData, decryptData, reloadEncryptionKey, decryptAssociations } = require('./sequelizeEncrypt')
+const {
+  auditEncrypt, auditDecrypt, auditDecryptFailure, auditError, auditInit,
+  startAuditFlush, stopAuditFlush,
+} = require('./cryptoAudit')
+
 module.exports = {
   hashPassword, verifyPassword,
   signToken, verifyToken,
@@ -18,4 +27,11 @@ getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire,
   createCachedResource,
   setInternalApiKey, getInternalApiConfig, callInternalApi,
   configurePermissionMiddleware, requirePermission,
+
+  // AES-256-GCM Encryption
+  encrypt, decrypt, isEncrypted,
+  KMSProvider, initKeyProvider, getKeyProvider, getEncryptionKey,
+  encryptFields, encryptData, decryptData, reloadEncryptionKey, decryptAssociations,
+  auditEncrypt, auditDecrypt, auditDecryptFailure, auditError, auditInit,
+  startAuditFlush, stopAuditFlush,
 }

@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class ProcessDetail extends Model {}
 
@@ -12,7 +13,7 @@ ProcessDetail.init(
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     ncProgram: { type: DataTypes.TEXT, allowNull: true, field: 'nc_program' },
-    fixtureUsed: { type: DataTypes.STRING(200), allowNull: true, field: 'fixture_used' },
+    fixtureUsed: { type: DataTypes.STRING(500), allowNull: true, field: 'fixture_used' },
     fixtureIds: { type: DataTypes.JSON, allowNull: true, field: 'fixture_ids' },
     toolList: { type: DataTypes.TEXT, allowNull: true, field: 'tool_list' },
     machine: { type: DataTypes.STRING(200), allowNull: true, field: 'machine' },
@@ -26,5 +27,11 @@ ProcessDetail.init(
   },
   { sequelize, tableName: 'process_details', paranoid: true }
 )
+
+// AES-256-GCM encryption for manufacturing IP fields
+encryptFields(ProcessDetail, [
+  'operationDetail', 'description', 'ncProgram',
+  'fixtureUsed', 'toolList', 'notes',
+])
 
 module.exports = ProcessDetail

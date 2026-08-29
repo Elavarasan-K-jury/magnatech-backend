@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint } = require('../models')
-const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
   const { rows, count } = await Instrument.findAndCountAll({ order: [['instrumentName', 'ASC']] })
@@ -274,7 +274,7 @@ class QualityService {
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
       if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(headerData.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
-      Object.assign(headerData, derivedHeader(readings, "Final"))
+      Object.assign(headerData, derivedHeader(readings, "In-process"))
     }
     const insp = await InprocessInspection.create(headerData)
     // Auto-create NCR if inspection failed
@@ -751,7 +751,7 @@ class QualityService {
 
     const byStatus = (rows) => rows.map((r) => ({ status: r.status, count: Number(r.count) }))
 
-    const [qpCount, faiTotal, faiStatus, faiMonth, incomingTotal, inprocessTotal, finalTotal, dimTotal, instTotal, calCount, calOverdue] = await Promise.all([
+    const [qpCount, faiTotal, faiStatus, faiMonth, incomingTotal, inprocessTotal, finalTotal, dimTotal, instTotal, calCount, calOverdue, ncrTotal, ncrByStatus, ncrBySeverity, ncrBySource, complaintTotal, complaintByStatus, complaintBySeverity] = await Promise.all([
       QualityPlan.count({ where: dateWhere }),
       FAIReport.count({ where: dateWhere }),
       FAIReport.findAll({ attributes: ['overallStatus', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['overallStatus'], raw: true }).then((rows) => rows.map((r) => ({ status: r.overallStatus, count: Number(r.count) }))),
@@ -763,6 +763,13 @@ class QualityService {
       Instrument.count({ where: dateWhere }),
       CalibrationPlan.count({ where: dateWhere }),
       CalibrationPlan.count({ where: { ...dateWhere, nextDueDate: { [Op.lt]: new Date().toISOString().slice(0, 10) } } }),
+      NonConformanceReport.count({ where: dateWhere }),
+      NonConformanceReport.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }).then(byStatus),
+      NonConformanceReport.findAll({ attributes: ['severity', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['severity'], raw: true }).then(byStatus),
+      NonConformanceReport.findAll({ attributes: ['source', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['source'], raw: true }).then(byStatus),
+      CustomerComplaint.count({ where: dateWhere }),
+      CustomerComplaint.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }).then(byStatus),
+      CustomerComplaint.findAll({ attributes: ['severity', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['severity'], raw: true }).then(byStatus),
     ])
 
     return {
@@ -772,64 +779,9 @@ class QualityService {
       dimensionReports: { total: dimTotal },
       instruments: { total: instTotal },
       calibrationPlans: { total: calCount, overdue: calOverdue },
+      nonConformanceReports: { total: ncrTotal, byStatus: ncrByStatus, bySeverity: ncrBySeverity, bySource: ncrBySource },
+      customerComplaints: { total: complaintTotal, byStatus: complaintByStatus, bySeverity: complaintBySeverity },
     }
-  }
-
-  /* ─────────── NCR ─────────── */
-
-  async findAllNCRs(query) {
-    const { search, source, status, severity, page = 1, limit = 50 } = query
-    const where = {}
-    if (search) {
-      where[Op.or] = [
-        { ncrNo: { [Op.iLike]: `%${search}%` } },
-        { partNumber: { [Op.iLike]: `%${search}%` } },
-        { description: { [Op.iLike]: `%${search}%` } },
-      ]
-    }
-    if (source) where.source = source
-    if (status) where.status = status
-    if (severity) where.severity = severity
-    const offset = (page - 1) * limit
-    const { rows, count } = await NCR.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['reportedDate', 'DESC']] })
-    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
-  }
-
-  async nextNCRId() {
-    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-    const prefix = `NCR-${today}-`
-    const last = await NCR.findOne({ where: { ncrNo: { [Op.like]: `${prefix}%` } }, order: [['ncrNo', 'DESC']] })
-    let seq = 1
-    if (last) {
-      const match = last.ncrNo.match(/(\d+)$/)
-      if (match) seq = parseInt(match[1], 10) + 1
-    }
-    return `${prefix}${String(seq).padStart(3, '0')}`
-  }
-
-  async createNCR(data) {
-    const { ncrNo, ...rest } = data
-    const finalNcrNo = ncrNo || await this.nextNCRId()
-    const ncr = await NCR.create({ ...rest, ncrNo: finalNcrNo })
-    return this.findNCRById(ncr.id)
-  }
-
-  async findNCRById(id) {
-    const ncr = await NCR.findByPk(id)
-    if (!ncr) throw new NotFoundError('NCR')
-    return ncr
-  }
-
-  async updateNCR(id, data) {
-    const ncr = await this.findNCRById(id)
-    await ncr.update(data)
-    return this.findNCRById(id)
-  }
-
-  async deleteNCR(id) {
-    const ncr = await this.findNCRById(id)
-    await ncr.destroy()
-    return { id }
   }
 
   /* ─────────── NON-CONFORMANCE REPORT ─────────── */
@@ -852,6 +804,7 @@ class QualityService {
       where, offset, limit: parseInt(limit), order: [['raisedDate', 'DESC']],
       include: [{ model: CAPARecord, as: 'capaRecords', required: false }]
     })
+    await decryptAssociations(rows)
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -895,6 +848,7 @@ class QualityService {
       include: [{ model: CAPARecord, as: 'capaRecords', required: false }]
     })
     if (!ncr) throw new NotFoundError('NonConformanceReport')
+    await decryptAssociations(ncr)
     return ncr
   }
 
@@ -1014,7 +968,7 @@ class QualityService {
   /* ─────────── AUTO-CREATION HOOKS ─────────── */
 
   async maybeCreateNCRFromIncomingInspection(inspection) {
-    if (inspection.result === 'fail' || inspection.result === 'partial') {
+    if (inspection.result === 'Rejected') {
       const existing = await NonConformanceReport.findOne({ 
         where: { source: 'incoming_inspection', sourceReferenceId: inspection.id } 
       })
@@ -1035,7 +989,7 @@ class QualityService {
   }
 
   async maybeCreateNCRFromInprocessInspection(inspection) {
-    if (inspection.result === 'fail' || inspection.result === 'partial') {
+    if (inspection.result === 'Rejected') {
       const existing = await NonConformanceReport.findOne({ 
         where: { source: 'inprocess_inspection', sourceReferenceId: inspection.id } 
       })
@@ -1056,7 +1010,7 @@ class QualityService {
   }
 
   async maybeCreateNCRFromFinalInspection(inspection) {
-    if (inspection.result === 'fail' || inspection.result === 'partial') {
+    if (inspection.result === 'Rejected') {
       const existing = await NonConformanceReport.findOne({ 
         where: { source: 'final_inspection', sourceReferenceId: inspection.id } 
       })

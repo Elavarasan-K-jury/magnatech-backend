@@ -1,5 +1,7 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
+
 class MaterialReturn extends Model {}
 MaterialReturn.init({
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
@@ -16,4 +18,7 @@ MaterialReturn.init({
   reason: { type: DataTypes.STRING(500), allowNull: true, field: 'reason' },
   remarks: { type: DataTypes.STRING(500), allowNull: true, field: 'remarks' },
 }, { sequelize, tableName: 'material_returns', paranoid: true })
+
+encryptFields(MaterialReturn, ['description', 'reason', 'remarks'])
+
 module.exports = MaterialReturn

@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class PurchaseOrderLine extends Model {}
 
@@ -18,5 +19,7 @@ PurchaseOrderLine.init(
   },
   { sequelize, tableName: 'purchase_order_lines', paranoid: true }
 )
+
+encryptFields(PurchaseOrderLine, ['description', 'note'])
 
 module.exports = PurchaseOrderLine

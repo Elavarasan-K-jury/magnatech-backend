@@ -55,6 +55,23 @@ class SettingsController {
     try { await settingsService.deleteCustomerSegment(req.params.id); sendSuccess(res, null, 'Customer segment deleted') }
     catch (e) { next(e) }
   }
+
+  /* ─────────── NAME CONFIGURATION ─────────── */
+
+  async findAllNameConfigurations(req, res, next) {
+    try { const result = await settingsService.findAllNameConfigurations(); sendSuccess(res, result, 'Name configurations fetched') }
+    catch (e) { next(e) }
+  }
+
+  async updateNameConfigurations(req, res, next) {
+    try { const result = await settingsService.updateNameConfigurations(req.body.configurations); sendSuccess(res, result, 'Name configurations updated') }
+    catch (e) { next(e) }
+  }
+
+  async resetNameConfigurations(req, res, next) {
+    try { const result = await settingsService.resetNameConfigurations(); sendSuccess(res, result, 'Name configurations reset to defaults') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { SettingsController, settingsController: new SettingsController() }

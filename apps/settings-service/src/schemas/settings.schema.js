@@ -23,7 +23,15 @@ const UpdateCustomerSegmentInput = CreateCustomerSegmentInput.partial().openapi(
 registry.register('CreateSupplierScopeInput', CreateSupplierScopeInput)
 registry.register('CreateCustomerSegmentInput', CreateCustomerSegmentInput)
 
+const UpdateNameConfigurationInput = z.object({
+  configurations: z.array(z.object({
+    key: z.string().min(1),
+    displayName: z.string().min(1),
+  })).openapi('UpdateNameConfigurationInput'),
+}).openapi('UpdateNameConfigurationInput')
+
 module.exports = {
   CreateSupplierScopeInput, UpdateSupplierScopeInput,
   CreateCustomerSegmentInput, UpdateCustomerSegmentInput,
+  UpdateNameConfigurationInput,
 }

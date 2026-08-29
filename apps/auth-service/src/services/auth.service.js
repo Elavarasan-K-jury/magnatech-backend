@@ -426,6 +426,8 @@ class AuthService {
       avatarUrl: user.avatarUrl || undefined,
       aboutMe: user.aboutMe || undefined,
       lastLoginAt: user.lastLoginAt || undefined,
+      themeMode: user.themeMode || 'dark',
+      themeColor: user.themeColor || 'gold',
     }
   }
 }

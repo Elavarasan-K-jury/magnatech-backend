@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class RouteCardLine extends Model {}
 
@@ -8,9 +9,9 @@ RouteCardLine.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     routeCardId: { type: DataTypes.UUID, allowNull: false, field: 'route_card_id' },
     sequenceNo: { type: DataTypes.INTEGER, allowNull: false, field: 'sequence_no' },
-    operationDetail: { type: DataTypes.STRING(255), allowNull: true, field: 'operation_detail' },
+    operationDetail: { type: DataTypes.STRING(500), allowNull: true, field: 'operation_detail' },
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
-    fixtureUsed: { type: DataTypes.STRING(200), allowNull: true, field: 'fixture_used' },
+    fixtureUsed: { type: DataTypes.STRING(500), allowNull: true, field: 'fixture_used' },
     fixtureIds: { type: DataTypes.JSON, allowNull: true, field: 'fixture_ids' },
     toolList: { type: DataTypes.TEXT, allowNull: true, field: 'tool_list' },
     machineAssigned: { type: DataTypes.STRING(200), allowNull: true, field: 'machine_assigned' },
@@ -29,5 +30,12 @@ RouteCardLine.init(
   },
   { sequelize, tableName: 'route_card_lines', paranoid: true }
 )
+
+// AES-256-GCM encryption for manufacturing IP fields
+encryptFields(RouteCardLine, [
+  'operationDetail', 'description', 'ncProgram',
+  'fixtureUsed', 'toolList',
+  'rejectionRemarks', 'nonConformingRemarks',
+])
 
 module.exports = RouteCardLine

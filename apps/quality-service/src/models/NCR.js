@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class NCR extends Model {}
 
@@ -8,9 +9,9 @@ NCR.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     ncrNo: { type: DataTypes.STRING, allowNull: false, field: 'ncr_no' },
     source: { type: DataTypes.ENUM('Incoming', 'In-process', 'Final', 'Customer'), allowNull: false, field: 'source' },
-    linkedRefType: { type: DataTypes.STRING(50), allowNull: true, field: 'linked_ref_type' }, // 'IncomingInspection' | 'InprocessInspection' | 'FinalInspection' | 'SaleInvoice' | 'WorkOrder'
+    linkedRefType: { type: DataTypes.STRING(50), allowNull: true, field: 'linked_ref_type' },
     linkedRefId: { type: DataTypes.UUID, allowNull: true, field: 'linked_ref_id' },
-    linkedRefNo: { type: DataTypes.STRING(100), allowNull: true, field: 'linked_ref_no' }, // human-readable ref (II-001, WO-001, etc.)
+    linkedRefNo: { type: DataTypes.STRING(100), allowNull: true, field: 'linked_ref_no' },
     partNumber: { type: DataTypes.STRING, allowNull: true, field: 'part_number' },
     partName: { type: DataTypes.STRING(200), allowNull: true, field: 'part_name' },
     description: { type: DataTypes.TEXT, allowNull: false, field: 'description' },
@@ -38,5 +39,14 @@ NCR.init(
   },
   { sequelize, tableName: 'ncrs', paranoid: true }
 )
+
+// AES-256-GCM encryption for sensitive quality data
+encryptFields(NCR, [
+  'partName', 'description', 'reportedBy',
+  'dispositionNotes', 'dispositionBy',
+  'rca', 'rcaBy',
+  'correctiveAction', 'preventiveAction', 'capaOwner',
+  'effectivenessNotes', 'verifiedBy', 'closedBy',
+])
 
 module.exports = NCR

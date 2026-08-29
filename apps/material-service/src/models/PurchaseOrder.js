@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class PurchaseOrder extends Model {}
 
@@ -9,7 +10,7 @@ PurchaseOrder.init(
     poNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'po_number' },
     supplierId: { type: DataTypes.UUID, allowNull: false, field: 'supplier_id' },
     poDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'po_date' },
-    supplierReference: { type: DataTypes.STRING(200), allowNull: true, field: 'supplier_reference' },
+    supplierReference: { type: DataTypes.STRING(500), allowNull: true, field: 'supplier_reference' },
     supplierReferenceDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'supplier_reference_date' },
     currency: { type: DataTypes.STRING(10), defaultValue: 'Rs', field: 'currency' },
     notes: { type: DataTypes.TEXT, allowNull: true },
@@ -20,5 +21,7 @@ PurchaseOrder.init(
   },
   { sequelize, tableName: 'purchase_orders', paranoid: true }
 )
+
+encryptFields(PurchaseOrder, ['supplierReference', 'notes'])
 
 module.exports = PurchaseOrder

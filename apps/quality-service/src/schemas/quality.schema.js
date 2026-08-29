@@ -196,56 +196,6 @@ const CreateCalibrationHistoryInput = z.object({
   certificateFileName: z.string().optional().nullable().openapi({ example: 'certificate.pdf' }),
 }).openapi('CreateCalibrationHistoryInput')
 
-/* ─────────── NCR ─────────── */
-
-const CreateNCRInput = z.object({
-  ncrNo: z.string().optional().openapi({ example: 'NCR-20260821-001' }),
-  source: z.enum(['Incoming', 'In-process', 'Final', 'Customer']).openapi({ example: 'Incoming' }),
-  linkedRefType: z.string().optional().nullable().openapi({ example: 'IncomingInspection' }),
-  linkedRefId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
-  linkedRefNo: z.string().optional().nullable().openapi({ example: 'II-001' }),
-  partNumber: z.string().optional().nullable().openapi({ example: 'PN-1001' }),
-  partName: z.string().optional().nullable().openapi({ example: 'Bracket' }),
-  description: z.string().min(1).openapi({ example: 'Outer diameter out of tolerance' }),
-  severity: z.enum(['Minor', 'Major', 'Critical']).openapi({ example: 'Major' }),
-  status: z.enum(['Open', 'Disposition', 'RCA', 'CAPA', 'Verification', 'Closed', 'Cancelled']).optional().openapi({ example: 'Open' }),
-  reportedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
-  reportedDate: z.string().optional().nullable().openapi({ example: '2026-08-21' }),
-  disposition: z.enum(['UseAsIs', 'Rework', 'Scrap', 'ReturnToVendor']).optional().nullable().openapi({ example: 'Rework' }),
-  dispositionNotes: z.string().optional().nullable().openapi({ example: 'Rework by machining' }),
-  dispositionBy: z.string().optional().nullable().openapi({ example: 'Jane Smith' }),
-  dispositionDate: z.string().optional().nullable().openapi({ example: '2026-08-22' }),
-  rca: z.string().optional().nullable().openapi({ example: 'Tool wear caused diameter increase' }),
-  rcaBy: z.string().optional().nullable().openapi({ example: 'Jane Smith' }),
-  rcaDate: z.string().optional().nullable().openapi({ example: '2026-08-23' }),
-  correctiveAction: z.string().optional().nullable().openapi({ example: 'Replace worn tool' }),
-  preventiveAction: z.string().optional().nullable().openapi({ example: 'Add tool wear monitoring' }),
-  capaOwner: z.string().optional().nullable().openapi({ example: 'John Doe' }),
-  capaDueDate: z.string().optional().nullable().openapi({ example: '2026-09-21' }),
-  capaStatus: z.enum(['Open', 'InProgress', 'Verified', 'Closed']).optional().nullable().openapi({ example: 'Open' }),
-  effectivenessNotes: z.string().optional().nullable().openapi({ example: 'Verified on next 5 batches' }),
-  verifiedBy: z.string().optional().nullable().openapi({ example: 'QA Lead' }),
-  verifiedDate: z.string().optional().nullable().openapi({ example: '2026-10-01' }),
-  closedBy: z.string().optional().nullable().openapi({ example: 'QA Manager' }),
-  closedDate: z.string().optional().nullable().openapi({ example: '2026-10-01' }),
-}).openapi('CreateNCRInput')
-
-const UpdateNCRInput = CreateNCRInput.partial().openapi('UpdateNCRInput')
-
-module.exports = {
-  CreateQualityPlanInput, UpdateQualityPlanInput,
-  CreateIncomingInspectionInput, UpdateIncomingInspectionInput,
-  CreateInprocessInspectionInput, UpdateInprocessInspectionInput,
-  CreateFinalInspectionInput, UpdateFinalInspectionInput,
-  CreateInspectionReadingInput,
-  CreateFAIReportInput, UpdateFAIReportInput,
-  CreateDimensionReportInput, UpdateDimensionReportInput,
-  CreateInstrumentInput, UpdateInstrumentInput,
-  CreateCalibrationPlanInput, UpdateCalibrationPlanInput,
-  CreateCalibrationHistoryInput,
-  CreateNCRInput, UpdateNCRInput,
-}
-
 /* ─────────── NON-CONFORMANCE REPORT ─────────── */
 
 const CreateNonConformanceReportInput = z.object({
@@ -319,7 +269,6 @@ module.exports = {
   CreateInstrumentInput, UpdateInstrumentInput,
   CreateCalibrationPlanInput, UpdateCalibrationPlanInput,
   CreateCalibrationHistoryInput,
-  CreateNCRInput, UpdateNCRInput,
   CreateNonConformanceReportInput, UpdateNonConformanceReportInput,
   CreateCAPARecordInput, UpdateCAPARecordInput,
   CreateCustomerComplaintInput, UpdateCustomerComplaintInput,

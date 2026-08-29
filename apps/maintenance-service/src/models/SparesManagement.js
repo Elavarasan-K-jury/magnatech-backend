@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class SparesManagement extends Model {}
 
@@ -13,12 +14,14 @@ SparesManagement.init(
     quantityInStock: { type: DataTypes.DECIMAL, allowNull: true, field: 'quantity_in_stock' },
     unit: { type: DataTypes.STRING, allowNull: false },
     reorderLevel: { type: DataTypes.INTEGER, allowNull: true, field: 'reorder_level' },
-    supplierName: { type: DataTypes.STRING, allowNull: true, field: 'supplier_name' },
+    supplierName: { type: DataTypes.STRING(500), allowNull: true, field: 'supplier_name' },
     lastPurchaseDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'last_purchase_date' },
-    storageLocation: { type: DataTypes.STRING, allowNull: true, field: 'storage_location' },
-    remarks: { type: DataTypes.STRING, allowNull: true },
+    storageLocation: { type: DataTypes.STRING(500), allowNull: true, field: 'storage_location' },
+    remarks: { type: DataTypes.STRING(500), allowNull: true },
   },
   { sequelize, tableName: 'spares_management', paranoid: true }
 )
+
+encryptFields(SparesManagement, ['supplierName', 'storageLocation', 'remarks'])
 
 module.exports = SparesManagement

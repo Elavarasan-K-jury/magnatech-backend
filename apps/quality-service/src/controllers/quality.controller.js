@@ -203,33 +203,6 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     catch (e) { next(e) }
   }
 
-  /* ─────────── NCR ─────────── */
-
-  async findAllNCRs(req, res, next) {
-    try { const result = await qualityService.findAllNCRs(req.query); sendSuccess(res, result.data, 'NCRs fetched') }
-    catch (e) { next(e) }
-  }
-  async getNextNCRId(req, res, next) {
-    try { const ncrNo = await qualityService.nextNCRId(); sendSuccess(res, { ncrNo }, 'Next NCR ID generated') }
-    catch (e) { next(e) }
-  }
-  async createNCR(req, res, next) {
-    try { const result = await qualityService.createNCR(req.body, meta(req)); sendSuccess(res, result, 'NCR created', 201) }
-    catch (e) { next(e) }
-  }
-  async findNCRById(req, res, next) {
-    try { const result = await qualityService.findNCRById(req.params.id); sendSuccess(res, result, 'NCR fetched') }
-    catch (e) { next(e) }
-  }
-  async updateNCR(req, res, next) {
-    try { const result = await qualityService.updateNCR(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'NCR updated') }
-    catch (e) { next(e) }
-  }
-  async deleteNCR(req, res, next) {
-    try { await qualityService.deleteNCR(req.params.id, meta(req)); sendSuccess(res, null, 'NCR deleted') }
-    catch (e) { next(e) }
-  }
-
   /* ─────────── NON-CONFORMANCE REPORT ─────────── */
 
   async findAllNonConformanceReports(req, res, next) {

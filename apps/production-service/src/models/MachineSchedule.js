@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class MachineSchedule extends Model {}
 
@@ -9,7 +10,7 @@ MachineSchedule.init(
     scheduleId: { type: DataTypes.STRING(100), allowNull: false, field: 'schedule_id' },
     machineName: { type: DataTypes.STRING(200), allowNull: false, field: 'machine_name' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },
-    operationDetail: { type: DataTypes.STRING(255), allowNull: true, field: 'operation_detail' },
+    operationDetail: { type: DataTypes.STRING(500), allowNull: true, field: 'operation_detail' },
     scheduledDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'scheduled_date' },
     shift: { type: DataTypes.STRING(50), allowNull: true, field: 'shift' },
     setupTime: { type: DataTypes.STRING(50), allowNull: true, field: 'setup_time' },
@@ -18,5 +19,7 @@ MachineSchedule.init(
   },
   { sequelize, tableName: 'machine_schedules', paranoid: true }
 )
+
+encryptFields(MachineSchedule, ['operationDetail'])
 
 module.exports = MachineSchedule

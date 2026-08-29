@@ -8,7 +8,7 @@ const {
   PurchaseInward, PurchaseInwardLine,
   sequelize,
 } = require('../models')
-const { AppError, NotFoundError } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, decryptAssociations } = require('@aerospace/shared-utils')
 
 class MaterialService {
 
@@ -98,6 +98,7 @@ class MaterialService {
       where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ association: 'lines' }, { association: 'customer', attributes: ['id', 'name', 'code'] }],
     })
+    await decryptAssociations(rows)
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -117,6 +118,7 @@ class MaterialService {
   async findMaterialInwardById(id) {
     const record = await MaterialInward.findByPk(id, { include: [{ association: 'lines' }, { association: 'customer' }] })
     if (!record) throw new NotFoundError('Material Inward')
+    await decryptAssociations(record)
     return record
   }
 
@@ -280,6 +282,7 @@ class MaterialService {
       where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ association: 'lines' }, { association: 'customer' }, { association: 'supplier' }],
     })
+    await decryptAssociations(rows)
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -310,6 +313,7 @@ class MaterialService {
       include: [{ association: 'lines' }, { association: 'customer' }, { association: 'supplier' }],
     })
     if (!dc) throw new NotFoundError('Delivery Challan')
+    await decryptAssociations(dc)
     return dc
   }
 
@@ -370,6 +374,7 @@ class MaterialService {
         { association: 'supplier', attributes: ['id', 'name'] },
       ],
     })
+    await decryptAssociations(rows)
     const flat = []
     for (const dc of rows) {
       for (const line of dc.lines || []) {
@@ -397,6 +402,7 @@ class MaterialService {
       where, offset, limit: parseInt(limit), order: [['challanDate', 'DESC']],
       include: [{ association: 'customer', attributes: ['id', 'name', 'code'] }],
     })
+    await decryptAssociations(rows)
     const data = []
     for (const inward of rows) {
       const dcs = await DeliveryChallanLine.findAll({
@@ -460,6 +466,7 @@ class MaterialService {
       where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ association: 'supplier', attributes: ['id', 'name', 'code'] }, { association: 'lines' }],
     })
+    await decryptAssociations(rows)
     const data = await Promise.all(rows.map((r) => this._attachDeliveryInfo(r)))
     return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
@@ -499,6 +506,7 @@ class MaterialService {
       ],
     })
     if (!po) throw new NotFoundError('Purchase Order')
+    await decryptAssociations(po)
     return po
   }
 
@@ -580,6 +588,7 @@ class MaterialService {
       include: [{ association: 'lines' }, { association: 'purchaseOrder' }],
     })
     if (!inward) throw new NotFoundError('Purchase Inward')
+    await decryptAssociations(inward)
     return inward
   }
 

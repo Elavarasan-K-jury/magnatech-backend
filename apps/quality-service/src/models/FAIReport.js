@@ -1,5 +1,6 @@
 const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
+const { encryptFields } = require('@aerospace/shared-utils')
 
 class FAIReport extends Model {}
 
@@ -17,5 +18,7 @@ FAIReport.init(
   },
   { sequelize, tableName: 'fai_reports', paranoid: true }
 )
+
+encryptFields(FAIReport, ['preparedBy', 'remarks'])
 
 module.exports = FAIReport

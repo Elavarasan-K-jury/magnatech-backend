@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { SupplierScope, CustomerSegment } = require('../models')
+const { SupplierScope, CustomerSegment, NameConfiguration } = require('../models')
 const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
 
 class SettingsService {
@@ -81,6 +81,88 @@ class SettingsService {
     const segment = await this.findCustomerSegmentById(id)
     await segment.destroy()
     return { id }
+  }
+
+  /* ─────────── NAME CONFIGURATION ─────────── */
+
+  DEFAULT_NAMES = [
+    { section: 'Quality', key: 'quality_plan', defaultName: 'Quality Plan', displayName: 'Quality Plan' },
+    { section: 'Quality', key: 'incoming_inspection', defaultName: 'Incoming Inspection', displayName: 'Incoming Inspection' },
+    { section: 'Quality', key: 'inprocess_inspection', defaultName: 'In-process Inspection', displayName: 'In-process Inspection' },
+    { section: 'Quality', key: 'final_inspection', defaultName: 'Final Inspection', displayName: 'Final Inspection' },
+    { section: 'Quality', key: 'non_conformance', defaultName: 'Non-Conformance', displayName: 'Non-Conformance' },
+    { section: 'Quality', key: 'customer_complaint', defaultName: 'Customer Complaint', displayName: 'Customer Complaint' },
+    { section: 'Quality', key: 'fai_report', defaultName: 'FAI Report', displayName: 'FAI Report' },
+    { section: 'Quality', key: 'dimension_report', defaultName: 'Dimension Report', displayName: 'Dimension Report' },
+    { section: 'Quality', key: 'instrument', defaultName: 'Instrument', displayName: 'Instrument' },
+    { section: 'Quality', key: 'calibration_plan', defaultName: 'Calibration Plan', displayName: 'Calibration Plan' },
+    { section: 'Sales', key: 'customer_detail', defaultName: 'Customer Detail', displayName: 'Customer Detail' },
+    { section: 'Sales', key: 'quotation', defaultName: 'Quotation', displayName: 'Quotation' },
+    { section: 'Sales', key: 'customer_order', defaultName: 'Customer Order', displayName: 'Customer Order' },
+    { section: 'Sales', key: 'work_order', defaultName: 'Work Order / Sale Order', displayName: 'Work Order / Sale Order' },
+    { section: 'Sales', key: 'sale_invoice', defaultName: 'Sale Invoice', displayName: 'Sale Invoice' },
+    { section: 'Material', key: 'supplier_detail', defaultName: 'Supplier Detail', displayName: 'Supplier Detail' },
+    { section: 'Material', key: 'purchase_order', defaultName: 'Purchase Order', displayName: 'Purchase Order' },
+    { section: 'Material', key: 'material_inward', defaultName: 'Material Inward', displayName: 'Material Inward' },
+    { section: 'Material', key: 'stock_register', defaultName: 'Stock Register', displayName: 'Stock Register' },
+    { section: 'Material', key: 'material_issue', defaultName: 'Material Issue', displayName: 'Material Issue' },
+    { section: 'Material', key: 'material_returned', defaultName: 'Material Returned', displayName: 'Material Returned' },
+    { section: 'Material', key: 'rejection_return', defaultName: 'Rejection Return', displayName: 'Rejection Return' },
+    { section: 'Production', key: 'batches', defaultName: 'Batches', displayName: 'Batches' },
+    { section: 'Production', key: 'route_card', defaultName: 'Route Card', displayName: 'Route Card' },
+    { section: 'Production', key: 'material_requisition', defaultName: 'Material Requisition', displayName: 'Material Requisition' },
+    { section: 'Production', key: 'material_returned_note', defaultName: 'Material Returned Note', displayName: 'Material Returned Note' },
+    { section: 'Production', key: 'machine_schedule', defaultName: 'Machine Schedule', displayName: 'Machine Schedule' },
+    { section: 'Production', key: 'log_entry', defaultName: 'Log Entry', displayName: 'Log Entry' },
+    { section: 'Production', key: 'fixture_detail', defaultName: 'Fixture Detail', displayName: 'Fixture Detail' },
+    { section: 'Production', key: 'tools', defaultName: 'Tools', displayName: 'Tools' },
+    { section: 'Maintenance', key: 'machine_detail', defaultName: 'Machine Detail', displayName: 'Machine Detail' },
+    { section: 'Maintenance', key: 'planned_maintenance', defaultName: 'Planned Maintenance', displayName: 'Planned Maintenance' },
+    { section: 'Maintenance', key: 'maintenance_detail', defaultName: 'Maintenance Detail', displayName: 'Maintenance Detail' },
+    { section: 'Maintenance', key: 'spares_management', defaultName: 'Spares Management', displayName: 'Spares Management' },
+    { section: 'Engineering', key: 'product_detail', defaultName: 'Product Detail', displayName: 'Product Detail' },
+    { section: 'Engineering', key: 'raw_material', defaultName: 'Raw Material Details', displayName: 'Raw Material Details' },
+    { section: 'Engineering', key: 'bom', defaultName: 'BOM', displayName: 'BOM' },
+    { section: 'Engineering', key: 'ecn', defaultName: 'Engineering Change Note', displayName: 'Engineering Change Note' },
+    { section: 'Engineering', key: 'ecn_review', defaultName: 'Engineering Change Note Review', displayName: 'Engineering Change Note Review' },
+    { section: 'Engineering', key: 'process_detail', defaultName: 'Process Detail', displayName: 'Process Detail' },
+    { section: 'Engineering', key: 'process_machine_mapping', defaultName: 'Process & Machine Mapping', displayName: 'Process & Machine Mapping' },
+    { section: 'Sidebar', key: 'section_sales', defaultName: 'Sales / Marketing', displayName: 'Sales / Marketing' },
+    { section: 'Sidebar', key: 'section_material', defaultName: 'Material Management', displayName: 'Material Management' },
+    { section: 'Sidebar', key: 'section_production', defaultName: 'Production', displayName: 'Production' },
+    { section: 'Sidebar', key: 'section_maintenance', defaultName: 'Maintenance', displayName: 'Maintenance' },
+    { section: 'Sidebar', key: 'section_quality', defaultName: 'Quality', displayName: 'Quality' },
+    { section: 'Sidebar', key: 'section_engineering', defaultName: 'Engineering / Planning', displayName: 'Engineering / Planning' },
+    { section: 'Sidebar', key: 'section_admin', defaultName: 'Administration', displayName: 'Administration' },
+    { section: 'Sidebar', key: 'section_settings', defaultName: 'Setting', displayName: 'Setting' },
+  ]
+
+  async findAllNameConfigurations() {
+    const rows = await NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
+    if (rows.length === 0) {
+      await NameConfiguration.bulkCreate(this.DEFAULT_NAMES)
+      return NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
+    }
+    return rows
+  }
+
+  async updateNameConfigurations(configurations) {
+    for (const { key, displayName } of configurations) {
+      await NameConfiguration.update({ displayName }, { where: { key } })
+    }
+    return this.findAllNameConfigurations()
+  }
+
+  async resetNameConfigurations() {
+    for (const def of this.DEFAULT_NAMES) {
+      const existing = await NameConfiguration.findOne({ where: { key: def.key } })
+      if (existing) {
+        await existing.update({ defaultName: def.defaultName, displayName: def.displayName })
+      } else {
+        await NameConfiguration.create({ section: def.section, key: def.key, defaultName: def.defaultName, displayName: def.displayName })
+      }
+    }
+    return this.findAllNameConfigurations()
   }
 }
 
