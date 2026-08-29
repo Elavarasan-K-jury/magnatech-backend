@@ -28,7 +28,10 @@ function isIpAllowed(ip, allowedIps) {
   // Normalize IPv6 mapped IPv4
   const normalizedIp = ip === '::1' ? '127.0.0.1' : ip.replace('::ffff:', '')
 
-  for (const allowed of allowedIps) {
+  for (const entry of allowedIps) {
+    const allowed = typeof entry === 'object' ? entry.ip : entry
+    if (!allowed) continue
+
     // Exact match
     if (allowed === normalizedIp) return true
 
