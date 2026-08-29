@@ -29,6 +29,6 @@ User.init(
 )
 
 // AES-256-GCM encryption for PII fields
-encryptFields(User, ['email', 'firstName', 'lastName', 'employeeCode', 'aboutMe'])
+encryptFields(User, ['firstName', 'lastName', 'employeeCode', 'aboutMe'])
 
 module.exports = User
