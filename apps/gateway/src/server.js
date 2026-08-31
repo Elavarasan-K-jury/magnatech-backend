@@ -63,11 +63,13 @@ const PRODUCTION_PREFIX = '/api/v1/production'
 const MAINTENANCE_PREFIX = '/api/v1/maintenance'
 const QUALITY_PREFIX = '/api/v1/quality'
 const SETTINGS_PREFIX = '/api/v1/settings'
+const TRAINING_PREFIX = '/api/v1/training'
 const engineeringServiceTarget = `http://localhost:${config.engineeringServicePort}`
 const productionServiceTarget = `http://localhost:${config.productionServicePort}`
 const maintenanceServiceTarget = `http://localhost:${config.maintenanceServicePort}`
 const qualityServiceTarget = `http://localhost:${config.qualityServicePort}`
 const settingsServiceTarget = `http://localhost:${config.settingsServicePort}`
+const trainingServiceTarget = `http://localhost:${config.trainingServicePort}`
 
 const proxyRoutes = [
   {
@@ -168,6 +170,15 @@ const proxyRoutes = [
       return '/api' + rest
     },
   },
+  {
+    prefix: TRAINING_PREFIX,
+    target: trainingServiceTarget,
+    pathRewrite(path) {
+      const rest = path.slice(TRAINING_PREFIX.length)
+      if (rest === '/health') return '/api/health'
+      return '/api' + rest
+    },
+  },
 ]
 
 for (const route of proxyRoutes) {
@@ -208,6 +219,7 @@ async function start() {
       { name: 'production-service', port: config.productionServicePort },
       { name: 'maintenance-service', port: config.maintenanceServicePort },
       { name: 'quality-service', port: config.qualityServicePort },
+      { name: 'training-service', port: config.trainingServicePort },
     ]
 
     const mergedSpec = await buildMergedSpec(swaggerServices, config.port)
