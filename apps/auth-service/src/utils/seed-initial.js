@@ -44,6 +44,10 @@ const MODULE_ACTIONS = [
   { name: 'Stock Register', slugPrefix: 'MATERIAL_STOCK_REGISTER', module: 'Material Management' },
   { name: 'Purchase Inward', slugPrefix: 'PURCHASE_INWARD', module: 'Material Management' },
   { name: 'Rejection Return', slugPrefix: 'REJECTION_RETURNS', module: 'Material Management' },
+  { name: 'Training Category', slugPrefix: 'TRAINING_CATEGORY', module: 'Training' },
+  { name: 'Training Item', slugPrefix: 'TRAINING_ITEM', module: 'Training' },
+  { name: 'Training Plan', slugPrefix: 'TRAINING_PLAN', module: 'Training' },
+  { name: 'Training Assignment', slugPrefix: 'TRAINING_ASSIGNMENT', module: 'Training' },
 ]
 
 const ACTIONS = ['VIEW', 'CREATE', 'EDIT', 'DELETE']

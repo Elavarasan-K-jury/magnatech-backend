@@ -1,6 +1,6 @@
 const path = require('path')
 
-const services = ['auth', 'file', 'material', 'sales', 'engineering', 'production', 'maintenance', 'quality', 'settings']
+const services = ['auth', 'file', 'material', 'sales', 'engineering', 'production', 'maintenance', 'quality', 'settings', 'training']
 
 async function main() {
   for (const s of services) {
