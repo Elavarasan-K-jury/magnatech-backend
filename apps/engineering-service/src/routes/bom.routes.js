@@ -2,14 +2,15 @@ const { Router } = require('express')
 const { engineeringController } = require('../controllers')
 const { authenticate, requirePermission, validateZod } = require('../middleware')
 const { CreateBOMInput, UpdateBOMInput } = require('../schemas')
+const { cacheMiddleware, invalidateCache } = require('@aerospace/shared-utils')
 
 const router = Router()
 router.use(authenticate)
 
-router.get('/', requirePermission('ENGINEERING_BOM_VIEW'), engineeringController.findAllBOMs)
-router.post('/', requirePermission('ENGINEERING_BOM_CREATE'), validateZod(CreateBOMInput), engineeringController.createBOM)
-router.get('/:id', requirePermission('ENGINEERING_BOM_VIEW'), engineeringController.findBOMById)
-router.put('/:id', requirePermission('ENGINEERING_BOM_EDIT'), validateZod(UpdateBOMInput), engineeringController.updateBOM)
-router.delete('/:id', requirePermission('ENGINEERING_BOM_DELETE'), engineeringController.deleteBOM)
+router.get('/', requirePermission('ENGINEERING_BOM_VIEW'), cacheMiddleware('engineering:boms', 60), engineeringController.findAllBOMs)
+router.post('/', requirePermission('ENGINEERING_BOM_CREATE'), validateZod(CreateBOMInput), invalidateCache('engineering:boms'), engineeringController.createBOM)
+router.get('/:id', requirePermission('ENGINEERING_BOM_VIEW'), cacheMiddleware('engineering:boms', 120), engineeringController.findBOMById)
+router.put('/:id', requirePermission('ENGINEERING_BOM_EDIT'), validateZod(UpdateBOMInput), invalidateCache('engineering:boms'), engineeringController.updateBOM)
+router.delete('/:id', requirePermission('ENGINEERING_BOM_DELETE'), invalidateCache('engineering:boms'), engineeringController.deleteBOM)
 
 module.exports = router

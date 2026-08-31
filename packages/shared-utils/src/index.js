@@ -17,6 +17,9 @@ const {
   startAuditFlush, stopAuditFlush,
 } = require('./cryptoAudit')
 
+// Redis Cache Middleware
+const { cacheMiddleware, invalidateCache, cacheGet, cacheSet, cacheDel, cacheInvalidatePattern } = require('./cacheMiddleware')
+
 module.exports = {
   hashPassword, verifyPassword,
   signToken, verifyToken,
@@ -34,4 +37,7 @@ getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire,
   encryptFields, encryptData, decryptData, reloadEncryptionKey, decryptAssociations,
   auditEncrypt, auditDecrypt, auditDecryptFailure, auditError, auditInit,
   startAuditFlush, stopAuditFlush,
+
+  // Redis Cache Middleware
+  cacheMiddleware, invalidateCache, cacheGet, cacheSet, cacheDel, cacheInvalidatePattern,
 }
