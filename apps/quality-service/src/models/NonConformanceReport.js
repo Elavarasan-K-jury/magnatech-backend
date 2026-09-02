@@ -22,6 +22,8 @@ NonConformanceReport.init(
     dispositionDate: { type: DataTypes.DATE, allowNull: true, field: 'disposition_date' },
     dispositionRemarks: { type: DataTypes.TEXT, allowNull: true, field: 'disposition_remarks' },
     rootCause: { type: DataTypes.TEXT, allowNull: true, field: 'root_cause' },
+    rootCausePdf: { type: DataTypes.STRING(500), allowNull: true, field: 'root_cause_pdf' },
+    rootCausePdfName: { type: DataTypes.STRING(255), allowNull: true, field: 'root_cause_pdf_name' },
     status: { type: DataTypes.ENUM('open', 'disposition_pending', 'capa_pending', 'closed'), allowNull: false, defaultValue: 'open', field: 'status' },
     raisedBy: { type: DataTypes.STRING(500), allowNull: true, field: 'raised_by' },
     raisedDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'raised_date' },

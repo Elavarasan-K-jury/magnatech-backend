@@ -214,6 +214,8 @@ const CreateNonConformanceReportInput = z.object({
   dispositionDate: z.string().optional().nullable().openapi({ example: '2026-08-22' }),
   dispositionRemarks: z.string().optional().nullable().openapi({ example: 'Rework by machining' }),
   rootCause: z.string().optional().nullable().openapi({ example: 'Tool wear caused diameter increase' }),
+  rootCausePdf: z.string().optional().nullable().openapi({ example: 'https://...' }),
+  rootCausePdfName: z.string().optional().nullable().openapi({ example: 'root-cause-report.pdf' }),
   status: z.enum(['open', 'disposition_pending', 'capa_pending', 'closed']).optional().openapi({ example: 'open' }),
   raisedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
   raisedDate: z.string().optional().nullable().openapi({ example: '2026-08-21' }),
