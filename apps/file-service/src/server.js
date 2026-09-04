@@ -39,10 +39,8 @@ async function start() {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
 
-    if (config.nodeEnv === 'development') {
-      await sequelize.sync({ alter: true })
-      console.log('Database synced')
-    }
+    await sequelize.sync({ alter: true })
+    console.log('Database synced')
 
     const { activeConfigResource } = require('./services/storage/activeConfig')
 

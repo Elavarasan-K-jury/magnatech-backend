@@ -41,10 +41,8 @@ async function start() {
     console.log('PostgreSQL connected')
     setupQueryLogger()
 
-    if (config.nodeEnv === 'development') {
-      await sequelize.sync({ alter: true })
-      console.log('Database synced')
-    }
+    await sequelize.sync({ alter: true })
+    console.log('Database synced')
 
     app.listen(config.port, () => {
       console.log(`Auth service running on port ${config.port}`)
