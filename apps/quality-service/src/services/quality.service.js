@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint } = require('../models')
+const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess } = require('../models')
 const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
@@ -408,59 +408,416 @@ class QualityService {
     return { id }
   }
 
-  /* ─────────── FAI REPORT (header + lines) ─────────── */
+  /* ─────────── FAI REPORT (AS9102 Rev C — 3-step) ─────────── */
 
   async findAllFAIReports(query) {
-    const { search, partNumber, overallStatus, page = 1, limit = 50 } = query
+    const { search, status, productNumber, page = 1, limit = 50 } = query
     const where = {}
     if (search) {
       where[Op.or] = [
         { faiNo: { [Op.iLike]: `%${search}%` } },
-        { partNumber: { [Op.iLike]: `%${search}%` } },
-        { workOrderBatchNumber: { [Op.iLike]: `%${search}%` } },
+        { productNumber: { [Op.iLike]: `%${search}%` } },
+        { serialNumber: { [Op.iLike]: `%${search}%` } },
       ]
     }
-    if (partNumber) where.partNumber = { [Op.iLike]: `%${partNumber}%` }
-    if (overallStatus) where.overallStatus = overallStatus
+    if (status) where.status = status
+    if (productNumber) where.productNumber = { [Op.iLike]: `%${productNumber}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await FAIReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await FAIReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
-  async createFAIReport(data) {
-    const { lines, ...headerData } = data
-    const report = await FAIReport.create(headerData)
-    if (lines && lines.length) {
-      await FAILine.bulkCreate(lines.map(l => ({ ...l, faiReportId: report.id })))
+  async nextFaiNo() {
+    const year = new Date().getFullYear()
+    const prefix = `FAI-${year}-`
+    const last = await FAIReport.findOne({ where: { faiNo: { [Op.like]: `${prefix}%` } }, order: [['faiNo', 'DESC']] })
+    let seq = 1
+    if (last) {
+      const match = last.faiNo.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
     }
+    return `${prefix}${String(seq).padStart(4, '0')}`
+  }
+
+  async getBomIndexParts(productId) {
+    if (!productId) return []
+    try {
+      const { BOM } = require('../models')
+      const bomLines = await BOM.findAll({ where: { productPartId: productId } })
+      return bomLines.map((b, i) => ({
+        indexNo: i + 1,
+        partNumber: b.componentPartNo || '',
+        partName: b.componentPartName || '',
+        serialNumber: '',
+        fairIdentifier: '',
+        comments: '',
+      }))
+    } catch { return [] }
+  }
+
+  async createFAIReport(data, meta) {
+    const { indexParts, materialProcesses, characteristics, ...headerData } = data
+    const faiNo = await this.nextFaiNo()
+    const report = await FAIReport.create({ ...headerData, faiNo })
+    if (indexParts?.length) await FAIIndexPart.bulkCreate(indexParts.map((p) => ({ ...p, faiReportId: report.id })))
+    if (materialProcesses?.length) await FAIMaterialProcess.bulkCreate(materialProcesses.map((m) => ({ ...m, faiReportId: report.id })))
+    if (characteristics?.length) await FAILine.bulkCreate(characteristics.map((c) => ({ ...c, faiReportId: report.id })))
+    try { const { emitEvent } = require('@aerospace/shared-utils'); await emitEvent('quality.fai.created', { reportId: report.id, faiNo: report.faiNo, productNumber: report.productNumber }) } catch {}
     return this.findFAIReportById(report.id)
   }
 
   async findFAIReportById(id) {
-    const report = await FAIReport.findByPk(id)
+    const report = await FAIReport.findByPk(id, {
+      include: [
+        { model: FAIIndexPart, as: 'indexParts' },
+        { model: FAIMaterialProcess, as: 'materialProcesses' },
+        { model: FAILine, as: 'characteristics' },
+      ],
+    })
     if (!report) throw new NotFoundError('FAI Report')
-    const lines = await FAILine.findAll({ where: { faiReportId: id } })
-    return { ...report.toJSON(), lines }
+    return report
   }
 
   async updateFAIReport(id, data) {
-    const { lines, ...headerData } = data
+    const { indexParts, materialProcesses, characteristics, ...headerData } = data
     const report = await FAIReport.findByPk(id)
     if (!report) throw new NotFoundError('FAI Report')
     await report.update(headerData)
-    if (lines) {
-      await FAILine.destroy({ where: { faiReportId: id } })
-      await FAILine.bulkCreate(lines.map(l => ({ ...l, faiReportId: id })))
-    }
+    if (indexParts !== undefined) { await FAIIndexPart.destroy({ where: { faiReportId: id } }); if (indexParts.length) await FAIIndexPart.bulkCreate(indexParts.map((p) => ({ ...p, faiReportId: id }))) }
+    if (materialProcesses !== undefined) { await FAIMaterialProcess.destroy({ where: { faiReportId: id } }); if (materialProcesses.length) await FAIMaterialProcess.bulkCreate(materialProcesses.map((m) => ({ ...m, faiReportId: id }))) }
+    if (characteristics !== undefined) { await FAILine.destroy({ where: { faiReportId: id } }); if (characteristics.length) await FAILine.bulkCreate(characteristics.map((c) => ({ ...c, faiReportId: id }))) }
     return this.findFAIReportById(id)
   }
 
   async deleteFAIReport(id) {
     const report = await FAIReport.findByPk(id)
     if (!report) throw new NotFoundError('FAI Report')
+    await FAIIndexPart.destroy({ where: { faiReportId: id } })
+    await FAIMaterialProcess.destroy({ where: { faiReportId: id } })
     await FAILine.destroy({ where: { faiReportId: id } })
     await report.destroy()
     return { id }
+  }
+
+  /* ─────────── FAI EXPORT — EXCEL (3 sheets) ─────────── */
+
+  async exportFAIReportExcel(id, res) {
+    const report = await this.findFAIReportById(id)
+    const ExcelJS = require('exceljs')
+    const wb = new ExcelJS.Workbook()
+    const navy = { argb: 'FF1B2A4A' }
+    const gold = { argb: 'FFD4AF37' }
+    const headerFont = { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 }
+    const headerFill = { type: 'pattern', pattern: 'solid', fgColor: navy }
+    const labelFont = { bold: true, color: navy, size: 10 }
+    const cellFont = { size: 10 }
+    const borderStyle = { top: { style: 'thin', color: { argb: 'FFCCCCCC' } }, bottom: { style: 'thin', color: { argb: 'FFCCCCCC' } }, left: { style: 'thin', color: { argb: 'FFCCCCCC' } }, right: { style: 'thin', color: { argb: 'FFCCCCCC' } } }
+    const goldFill = { type: 'pattern', pattern: 'solid', fgColor: gold }
+
+    const styleHeader = (row) => { row.eachCell((cell) => { cell.font = headerFont; cell.fill = headerFill; cell.border = borderStyle; cell.alignment = { vertical: 'middle' } }) }
+    const styleLabel = (cell) => { cell.font = labelFont; cell.border = borderStyle }
+    const styleCell = (cell) => { cell.font = cellFont; cell.border = borderStyle }
+
+    /* ═══ SHEET 1: Form 1 — Header & Part Information ═══ */
+    const ws1 = wb.addWorksheet('Form 1 — Header & Parts')
+    ws1.columns = [
+      { header: 'Field', key: 'field', width: 30 },
+      { header: 'Value', key: 'value', width: 50 },
+    ]
+    styleHeader(ws1.getRow(1))
+
+    const addField = (ws, field, value) => {
+      const row = ws.addRow({ field, value: value ?? '' })
+      styleLabel(row.getCell(1))
+      styleCell(row.getCell(2))
+    }
+
+    addField(ws1, 'FAI Report Number', report.faiNo)
+    addField(ws1, 'Status', report.status?.replace(/_/g, ' '))
+    addField(ws1, 'Product Number', report.productNumber)
+    addField(ws1, 'Product Name', report.productName)
+    addField(ws1, 'Serial Number', report.serialNumber)
+    addField(ws1, 'Fair Identifier', report.fairIdentifier)
+    addField(ws1, 'Product Revision', report.productRevision)
+    addField(ws1, 'Drawing Number', report.drawingNumber)
+    addField(ws1, 'Drawing Revision', report.drawingRev)
+    addField(ws1, 'Cross Reference ECO', report.crossRefEco)
+    addField(ws1, 'Manufacturing Organization', report.manufacturingOrg)
+    addField(ws1, 'PO Number', report.poNumber)
+    addField(ws1, 'Detail / Assy FAI', report.detailAssyFai)
+    addField(ws1, 'Material Type', report.materialType)
+    addField(ws1, 'Customer Name', report.customerName)
+    addField(ws1, 'Reason for FAI', report.reasonForFai)
+    addField(ws1, 'Program / Project', report.programProject)
+    addField(ws1, 'Prepared By', report.preparedByName)
+    addField(ws1, 'Prepared Date', report.preparedByDate)
+    addField(ws1, 'Reviewed By', report.reviewedByName)
+    addField(ws1, 'Reviewed Date', report.reviewedByDate)
+    addField(ws1, 'Customer Approved By', report.customerApprovedName)
+    addField(ws1, 'Customer Approved Date', report.customerApprovedDate)
+
+    // Index Parts sub-table
+    if (report.indexParts?.length) {
+      const spacer = ws1.addRow({ field: '', value: '' })
+      const sectionRow = ws1.addRow({ field: 'INDEX OF PART NUMBERS', value: '' })
+      sectionRow.getCell(1).font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 }
+      sectionRow.getCell(1).fill = goldFill
+      sectionRow.getCell(2).fill = goldFill
+
+      const idxHeader = ws1.addRow({ field: '#', value: 'Part Number | Part Name | Serial No | FAIR ID | Comments' })
+      styleHeader(idxHeader)
+
+      report.indexParts.forEach((ip) => {
+        const row = ws1.addRow({
+          field: String(ip.indexNo),
+          value: `${ip.partNumber || ''} | ${ip.partName || ''} | ${ip.serialNumber || ''} | ${ip.fairIdentifier || ''} | ${ip.comments || ''}`,
+        })
+        styleCell(row.getCell(1))
+        styleCell(row.getCell(2))
+      })
+    }
+
+    /* ═══ SHEET 2: Form 2 — Material & Process Accountability ═══ */
+    const ws2 = wb.addWorksheet('Form 2 — Material & Process')
+    ws2.columns = [
+      { header: 'Line', key: 'line', width: 8 },
+      { header: 'Material/Process Name', key: 'name', width: 28 },
+      { header: 'Spec Rev', key: 'spec', width: 18 },
+      { header: 'Supplier Name', key: 'supplier', width: 25 },
+      { header: 'Supplier Code', key: 'code', width: 15 },
+      { header: 'CoC No', key: 'coc', width: 18 },
+      { header: 'Functional Test Req', key: 'test', width: 18 },
+    ]
+    styleHeader(ws2.getRow(1))
+
+    if (report.materialProcesses?.length) {
+      report.materialProcesses.forEach((mp) => {
+        const row = ws2.addRow({
+          line: mp.lineNo,
+          name: mp.materialProcessName,
+          spec: mp.specRevNumber,
+          supplier: mp.supplierName,
+          code: mp.supplierCode,
+          coc: mp.certOfConformanceNo,
+          test: mp.functionalTestReq ? 'Yes' : 'No',
+        })
+        row.eachCell(styleCell)
+      })
+    } else {
+      ws2.addRow({ line: '', name: 'No material/process records', spec: '', supplier: '', code: '', coc: '', test: '' })
+    }
+
+    /* ═══ SHEET 3: Form 3 — Characteristic Accountability ═══ */
+    const ws3 = wb.addWorksheet('Form 3 — Characteristics')
+    ws3.columns = [
+      { header: 'Char #', key: 'charNo', width: 8 },
+      { header: 'Reference Location', key: 'location', width: 28 },
+      { header: 'Designator', key: 'designator', width: 14 },
+      { header: 'Engineering Requirement', key: 'requirement', width: 30 },
+      { header: 'Upper Tol', key: 'upper', width: 12 },
+      { header: 'Lower Tol', key: 'lower', width: 12 },
+      { header: 'Actual Data', key: 'actual', width: 16 },
+      { header: 'Result', key: 'result', width: 10 },
+      { header: 'Inspection Method', key: 'method', width: 22 },
+    ]
+    styleHeader(ws3.getRow(1))
+
+    if (report.characteristics?.length) {
+      report.characteristics.forEach((c) => {
+        const row = ws3.addRow({
+          charNo: c.charNo,
+          location: c.referenceLocation,
+          designator: c.characteristicDesignator,
+          requirement: c.engineeringRequirement,
+          upper: c.upperTol,
+          lower: c.lowerTol,
+          actual: c.actualData,
+          result: c.result,
+          method: c.inspectionMethod,
+        })
+        row.eachCell(styleCell)
+      })
+    } else {
+      ws3.addRow({ charNo: '', location: 'No characteristics recorded', designator: '', requirement: '', upper: '', lower: '', actual: '', result: '', method: '' })
+    }
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename=FAI-Report-${report.faiNo}.xlsx`)
+    await wb.xlsx.write(res)
+    res.end()
+  }
+
+  /* ─────────── FAI EXPORT — PDF ─────────── */
+
+  async exportFAIReportPdf(id, res) {
+    const report = await this.findFAIReportById(id)
+    const PDFDocument = require('pdfkit')
+    const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true })
+
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', `attachment; filename=FAI-Report-${report.faiNo}.pdf`)
+    doc.pipe(res)
+
+    const W = doc.page.width - 80
+    const L = 40
+    const navy = '#1B2A4A'
+    const gold = '#D4AF37'
+    const gray = '#666666'
+    const lightGray = '#F5F5F5'
+
+    const sectionHeader = (title) => {
+      if (doc.y > 720) doc.addPage()
+      doc.rect(L, doc.y, W, 18).fill(navy)
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#FFFFFF').text(title, L + 8, doc.y + 4, { width: W - 16 })
+      doc.fillColor('#000000')
+      doc.y += 22
+    }
+
+    const fieldRow = (label, value, opts = {}) => {
+      if (doc.y > 760) doc.addPage()
+      const x = opts.x || L
+      const labelW = opts.labelW || 130
+      doc.fontSize(8).font('Helvetica-Bold').fillColor(gray).text(label, x, doc.y, { width: labelW, continued: false })
+      doc.font('Helvetica').fillColor('#222222').text(value || '-', x + labelW, doc.y - 10, { width: W - labelW })
+      doc.moveDown(0.3)
+    }
+
+    const keyValueRow = (pairs) => {
+      if (doc.y > 740) doc.addPage()
+      const colW = W / pairs.length
+      pairs.forEach((p, i) => {
+        const x = L + i * colW
+        doc.fontSize(7).font('Helvetica-Bold').fillColor(gray).text(p.label, x, doc.y, { width: colW - 8 })
+        doc.fontSize(8).font('Helvetica').fillColor('#222').text(p.value || '-', x, doc.y, { width: colW - 8 })
+      })
+      doc.y += 16
+    }
+
+    const tableRow = (cols, isHeader = false) => {
+      if (doc.y > 750) doc.addPage()
+      const colW = W / cols.length
+      if (isHeader) {
+        doc.rect(L, doc.y - 2, W, 14).fill(lightGray)
+        doc.fillColor('#000000')
+      }
+      cols.forEach((c, i) => {
+        const x = L + i * colW
+        doc.fontSize(7).font(isHeader ? 'Helvetica-Bold' : 'Helvetica').fillColor(isHeader ? gray : '#333').text(c || '-', x + 4, doc.y, { width: colW - 8, lineGap: 1 })
+      })
+      doc.y += 14
+    }
+
+    /* ═══ PAGE 1 — HEADER & FORM 1 ═══ */
+    doc.rect(L, 40, W, 36).fill(navy)
+    doc.fontSize(14).font('Helvetica-Bold').fillColor('#FFFFFF').text('FIRST ARTICLE INSPECTION REPORT', L + 12, 48, { width: W - 24 })
+    doc.fontSize(8).font('Helvetica').fillColor('#FFFFFF').text(report.faiNo, L + 12, 64, { width: W - 24, align: 'right' })
+    doc.fillColor('#000000')
+    doc.y = 84
+    doc.fontSize(8).font('Helvetica').fillColor(gray)
+    doc.text(`Status: ${report.status?.replace(/_/g, ' ').toUpperCase() || '-'}`, L, 86, { continued: true })
+    doc.text(`  |  Product: ${report.productNumber || '-'}  |  Customer: ${report.customerName || '-'}`, { continued: false })
+    doc.fillColor('#000000')
+    doc.y = 98
+    doc.moveTo(L, doc.y).lineTo(L + W, doc.y).strokeColor(gold).lineWidth(1.5).stroke()
+    doc.moveDown(0.4)
+
+    sectionHeader('HEADER — Part Information')
+    keyValueRow([
+      { label: 'Product Number', value: report.productNumber },
+      { label: 'Product Name', value: report.productName },
+      { label: 'Serial Number', value: report.serialNumber },
+    ])
+    keyValueRow([
+      { label: 'Drawing Number', value: report.drawingNumber },
+      { label: 'Drawing Rev', value: report.drawingRev },
+      { label: 'Product Revision', value: report.productRevision },
+    ])
+    keyValueRow([
+      { label: 'Fair Identifier', value: report.fairIdentifier },
+      { label: 'PO Number', value: report.poNumber },
+      { label: 'Material Type', value: report.materialType },
+    ])
+    keyValueRow([
+      { label: 'Manufacturing Org', value: report.manufacturingOrg },
+      { label: 'Cross Ref ECO', value: report.crossRefEco },
+      { label: 'Detail/Assy FAI', value: report.detailAssyFai },
+    ])
+    fieldRow('Reason for FAI', report.reasonForFai, { labelW: 110 })
+    fieldRow('Program / Project', report.programProject, { labelW: 110 })
+    doc.moveDown(0.3)
+
+    keyValueRow([
+      { label: 'Prepared By', value: report.preparedByName },
+      { label: 'Prepared Date', value: report.preparedByDate },
+    ])
+    keyValueRow([
+      { label: 'Reviewed By', value: report.reviewedByName },
+      { label: 'Reviewed Date', value: report.reviewedByDate },
+    ])
+    keyValueRow([
+      { label: 'Customer Approved By', value: report.customerApprovedName },
+      { label: 'Customer Approved Date', value: report.customerApprovedDate },
+    ])
+    doc.moveDown(0.5)
+
+    /* Index of Parts */
+    sectionHeader('INDEX OF PART NUMBERS')
+    if (report.indexParts?.length) {
+      tableRow(['#', 'Part Number', 'Part Name', 'Serial No', 'FAIR ID', 'Comments'], true)
+      report.indexParts.forEach((ip) => tableRow([
+        String(ip.indexNo), ip.partNumber || '-', ip.partName || '-', ip.serialNumber || '-', ip.fairIdentifier || '-', (ip.comments || '-').substring(0, 40),
+      ]))
+    } else {
+      doc.fontSize(8).font('Helvetica-Oblique').fillColor(gray).text('No index parts added.', L, doc.y).fillColor('#000')
+      doc.moveDown(0.3)
+    }
+    doc.moveDown(0.5)
+
+    /* ═══ PAGE 2 — FORM 2: Material & Process ═══ */
+    doc.addPage()
+    doc.rect(L, 40, W, 24).fill(navy)
+    doc.fontSize(10).font('Helvetica-Bold').fillColor('#FFFFFF').text('FORM 2 — Material & Process Accountability', L + 8, 46, { width: W - 16 })
+    doc.fillColor('#000000')
+    doc.y = 70
+
+    if (report.materialProcesses?.length) {
+      tableRow(['Line', 'Material/Process', 'Spec Rev', 'Supplier', 'Code', 'CoC No', 'Func Test'], true)
+      report.materialProcesses.forEach((mp) => tableRow([
+        String(mp.lineNo), mp.materialProcessName || '-', mp.specRevNumber || '-', mp.supplierName || '-', mp.supplierCode || '-', mp.certOfConformanceNo || '-', mp.functionalTestReq ? 'Yes' : 'No',
+      ]))
+    } else {
+      doc.fontSize(8).font('Helvetica-Oblique').fillColor(gray).text('No material/process records.', L, doc.y).fillColor('#000')
+      doc.moveDown(0.3)
+    }
+    doc.moveDown(0.5)
+
+    /* ═══ PAGE 3 — FORM 3: Characteristics ═══ */
+    doc.addPage()
+    doc.rect(L, 40, W, 24).fill(navy)
+    doc.fontSize(10).font('Helvetica-Bold').fillColor('#FFFFFF').text('FORM 3 — Characteristic Accountability', L + 8, 46, { width: W - 16 })
+    doc.fillColor('#000000')
+    doc.y = 70
+
+    if (report.characteristics?.length) {
+      tableRow(['Char #', 'Location', 'Designator', 'Requirement', 'Actual', 'Result', 'Method'], true)
+      report.characteristics.forEach((c) => tableRow([
+        String(c.charNo), (c.referenceLocation || '-').substring(0, 25), c.characteristicDesignator || '-', (c.engineeringRequirement || '-').substring(0, 25), c.actualData || '-', c.result || '-', (c.inspectionMethod || '-').substring(0, 20),
+      ]))
+    } else {
+      doc.fontSize(8).font('Helvetica-Oblique').fillColor(gray).text('No characteristics recorded.', L, doc.y).fillColor('#000')
+      doc.moveDown(0.3)
+    }
+
+    /* ── FOOTER ── */
+    const totalPages = doc.bufferedPageRange().count
+    for (let i = 0; i < totalPages; i++) {
+      doc.switchToPage(i)
+      doc.fontSize(7).font('Helvetica').fillColor(gray)
+      doc.text(`FAI-Report ${report.faiNo}  |  Page ${i + 1} of ${totalPages}`, L, doc.page.height - 30, { width: W, align: 'center' })
+      doc.moveTo(L, doc.page.height - 38).lineTo(L + W, doc.page.height - 38).strokeColor(gold).lineWidth(0.5).stroke()
+    }
+
+    doc.end()
   }
 
   /* ─────────── DIMENSION REPORT (header + lines) ─────────── */
@@ -821,17 +1178,21 @@ class QualityService {
   }
 
   async createNonConformanceReport(data, meta) {
-    const { ncNumber, ...rest } = data
+    const { ncNumber, preventiveActions, ...rest } = data
     const finalNcNumber = ncNumber || await this.nextNCRNumber()
     const ncr = await NonConformanceReport.create({ ...rest, ncNumber: finalNcNumber, raisedDate: rest.raisedDate || new Date().toISOString().slice(0, 10) })
-    
+
+    if (Array.isArray(preventiveActions) && preventiveActions.length > 0) {
+      await PreventiveAction.bulkCreate(preventiveActions.map((pa) => ({ ...pa, ncrId: ncr.id })))
+    }
+
     // Emit Kafka event for NCR creation
     try {
       const { emitEvent } = require('@aerospace/shared-utils')
-      await emitEvent('quality.ncr.created', { 
-        ncrId: ncr.id, 
-        ncNumber: ncr.ncNumber, 
-        source: ncr.source, 
+      await emitEvent('quality.ncr.created', {
+        ncrId: ncr.id,
+        ncNumber: ncr.ncNumber,
+        source: ncr.source,
         partNumber: ncr.partNumber,
         severity: ncr.severity,
         raisedBy: meta?.email || meta?.userId || 'system'
@@ -839,13 +1200,16 @@ class QualityService {
     } catch (e) {
       console.warn('Kafka emit failed:', e.message)
     }
-    
+
     return this.findNonConformanceReportById(ncr.id)
   }
 
   async findNonConformanceReportById(id) {
     const ncr = await NonConformanceReport.findByPk(id, {
-      include: [{ model: CAPARecord, as: 'capaRecords', required: false }]
+      include: [
+        { model: CAPARecord, as: 'capaRecords', required: false },
+        { model: PreventiveAction, as: 'preventiveActions', required: false },
+      ]
     })
     if (!ncr) throw new NotFoundError('NonConformanceReport')
     await decryptAssociations(ncr)
@@ -887,6 +1251,46 @@ class QualityService {
     return this.findNonConformanceReportById(ncrId)
   }
 
+  /* ─────────── PREVENTIVE ACTIONS ─────────── */
+
+  async addPreventiveAction(parentType, parentId, data) {
+    const foreignKey = parentType === 'ncr' ? 'ncrId' : 'complaintId'
+    const parentModel = parentType === 'ncr' ? NonConformanceReport : CustomerComplaint
+    const parent = await parentModel.findByPk(parentId)
+    if (!parent) throw new NotFoundError(parentType === 'ncr' ? 'NonConformanceReport' : 'CustomerComplaint')
+    const action = await PreventiveAction.create({ ...data, [foreignKey]: parentId })
+    if (parentType === 'ncr') {
+      return this.findNonConformanceReportById(parentId)
+    }
+    return this.findCustomerComplaintById(parentId)
+  }
+
+  async updatePreventiveAction(parentType, parentId, actionId, data) {
+    const foreignKey = parentType === 'ncr' ? 'ncrId' : 'complaintId'
+    const action = await PreventiveAction.findOne({ where: { id: actionId, [foreignKey]: parentId } })
+    if (!action) throw new NotFoundError('PreventiveAction')
+    if (data.remarks && data.remarks.trim() && !data.status) {
+      data.status = 'done'
+      data.doneDate = new Date().toISOString().slice(0, 10)
+    }
+    await action.update(data)
+    if (parentType === 'ncr') {
+      return this.findNonConformanceReportById(parentId)
+    }
+    return this.findCustomerComplaintById(parentId)
+  }
+
+  async deletePreventiveAction(parentType, parentId, actionId) {
+    const foreignKey = parentType === 'ncr' ? 'ncrId' : 'complaintId'
+    const action = await PreventiveAction.findOne({ where: { id: actionId, [foreignKey]: parentId } })
+    if (!action) throw new NotFoundError('PreventiveAction')
+    await action.destroy()
+    if (parentType === 'ncr') {
+      return this.findNonConformanceReportById(parentId)
+    }
+    return this.findCustomerComplaintById(parentId)
+  }
+
   /* ─────────── CUSTOMER COMPLAINT ─────────── */
 
   async findAllCustomerComplaints(query) {
@@ -920,15 +1324,21 @@ class QualityService {
   }
 
   async createCustomerComplaint(data) {
-    const { complaintNumber, ...rest } = data
+    const { complaintNumber, preventiveActions, ...rest } = data
     const finalComplaintNumber = complaintNumber || await this.nextComplaintNumber()
     const complaint = await CustomerComplaint.create({ ...rest, complaintNumber: finalComplaintNumber })
+    if (Array.isArray(preventiveActions) && preventiveActions.length > 0) {
+      await PreventiveAction.bulkCreate(preventiveActions.map((pa) => ({ ...pa, complaintId: complaint.id })))
+    }
     return this.findCustomerComplaintById(complaint.id)
   }
 
   async findCustomerComplaintById(id) {
-    const complaint = await CustomerComplaint.findByPk(id)
+    const complaint = await CustomerComplaint.findByPk(id, {
+      include: [{ model: PreventiveAction, as: 'preventiveActions', required: false }]
+    })
     if (!complaint) throw new NotFoundError('CustomerComplaint')
+    await decryptAssociations(complaint)
     return complaint
   }
 
@@ -1028,6 +1438,392 @@ class QualityService {
         }, { email: inspection.inspectedBy || 'system', userId: 'system' })
       }
     }
+  }
+
+  /* ─────────── 8D REPORT CRUD ─────────── */
+
+  async findAllEightDReports(query) {
+    const { search, status, defectCategory, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { reportNo: { [Op.iLike]: `%${search}%` } },
+        { productNumber: { [Op.iLike]: `%${search}%` } },
+        { defectDescription: { [Op.iLike]: `%${search}%` } },
+        { customerName: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (status) where.status = status
+    if (defectCategory) where.defectCategory = defectCategory
+    const offset = (page - 1) * limit
+    const { rows, count } = await EightDReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['dateOfComplaint', 'DESC']] })
+    await decryptAssociations(rows)
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async nextEightDNumber() {
+    const year = new Date().getFullYear()
+    const prefix = `8D-${year}-`
+    const last = await EightDReport.findOne({ where: { reportNo: { [Op.like]: `${prefix}%` } }, order: [['reportNo', 'DESC']] })
+    let seq = 1
+    if (last) {
+      const match = last.reportNo.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
+    }
+    return `${prefix}${String(seq).padStart(4, '0')}`
+  }
+
+  async createEightDReport(data, meta) {
+    const { teamMembers, icaActions, whyRows, correctiveActions, similarProcesses, ...headerData } = data
+    const reportNo = await this.nextEightDNumber()
+    const report = await EightDReport.create({ ...headerData, reportNo, dateOfComplaint: headerData.dateOfComplaint || new Date().toISOString().slice(0, 10) })
+
+    if (teamMembers?.length) {
+      await EightDTeamMember.bulkCreate(teamMembers.map((m) => ({ ...m, reportId: report.id })))
+    }
+    if (icaActions?.length) {
+      await EightDIcaAction.bulkCreate(icaActions.map((a) => ({ ...a, reportId: report.id })))
+    }
+    if (whyRows?.length) {
+      await EightDWhyRow.bulkCreate(whyRows.map((r) => ({ ...r, reportId: report.id })))
+    }
+    if (correctiveActions?.length) {
+      await EightDCorrectiveAction.bulkCreate(correctiveActions.map((a) => ({ ...a, reportId: report.id })))
+    }
+    if (similarProcesses?.length) {
+      await EightDSimilarProcess.bulkCreate(similarProcesses.map((s) => ({ ...s, reportId: report.id })))
+    }
+
+    try {
+      const { emitEvent } = require('@aerospace/shared-utils')
+      await emitEvent('quality.8d.created', { reportId: report.id, reportNo: report.reportNo, productNumber: report.productNumber, raisedBy: meta?.email || meta?.userId || 'system' })
+    } catch (e) { console.warn('Kafka emit failed:', e.message) }
+    return this.findEightDReportById(report.id)
+  }
+
+  async findEightDReportById(id) {
+    const report = await EightDReport.findByPk(id, {
+      include: [
+        { model: EightDTeamMember, as: 'teamMembers' },
+        { model: EightDIcaAction, as: 'icaActions' },
+        { model: EightDWhyRow, as: 'whyRows' },
+        { model: EightDCorrectiveAction, as: 'correctiveActions' },
+        { model: EightDSimilarProcess, as: 'similarProcesses' },
+      ],
+    })
+    if (!report) throw new NotFoundError('EightDReport')
+    await decryptAssociations(report)
+    return report
+  }
+
+  async updateEightDReport(id, data, meta) {
+    const { teamMembers, icaActions, whyRows, correctiveActions, similarProcesses, ...headerData } = data
+    await this.findEightDReportById(id)
+
+    if (headerData.status === 'closed') {
+      if (!headerData.allSectionsCompleted) throw new ValidationError('allSectionsCompleted must be true to close the report')
+      if (!headerData.approvedBy) throw new ValidationError('approvedBy is required to close the report')
+      if (!headerData.dateOfClosure) throw new ValidationError('dateOfClosure is required to close the report')
+    }
+
+    await EightDReport.update(headerData, { where: { id } })
+
+    if (teamMembers !== undefined) {
+      await EightDTeamMember.destroy({ where: { reportId: id } })
+      if (teamMembers.length) await EightDTeamMember.bulkCreate(teamMembers.map((m) => ({ ...m, reportId: id })))
+    }
+    if (icaActions !== undefined) {
+      await EightDIcaAction.destroy({ where: { reportId: id } })
+      if (icaActions.length) await EightDIcaAction.bulkCreate(icaActions.map((a) => ({ ...a, reportId: id })))
+    }
+    if (whyRows !== undefined) {
+      await EightDWhyRow.destroy({ where: { reportId: id } })
+      if (whyRows.length) await EightDWhyRow.bulkCreate(whyRows.map((r) => ({ ...r, reportId: id })))
+    }
+    if (correctiveActions !== undefined) {
+      await EightDCorrectiveAction.destroy({ where: { reportId: id } })
+      if (correctiveActions.length) await EightDCorrectiveAction.bulkCreate(correctiveActions.map((a) => ({ ...a, reportId: id })))
+    }
+    if (similarProcesses !== undefined) {
+      await EightDSimilarProcess.destroy({ where: { reportId: id } })
+      if (similarProcesses.length) await EightDSimilarProcess.bulkCreate(similarProcesses.map((s) => ({ ...s, reportId: id })))
+    }
+
+    return this.findEightDReportById(id)
+  }
+
+  async updateEightDSection(id, data, meta) {
+    return this.updateEightDReport(id, data, meta)
+  }
+
+  async deleteEightDReport(id) {
+    const report = await this.findEightDReportById(id)
+    await EightDTeamMember.destroy({ where: { reportId: id } })
+    await EightDIcaAction.destroy({ where: { reportId: id } })
+    await EightDWhyRow.destroy({ where: { reportId: id } })
+    await EightDCorrectiveAction.destroy({ where: { reportId: id } })
+    await EightDSimilarProcess.destroy({ where: { reportId: id } })
+    await report.destroy()
+    return { id }
+  }
+
+  async exportEightDReportExcel(id, res) {
+    const report = await this.findEightDReportById(id)
+    const ExcelJS = require('exceljs')
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('8D Report')
+
+    ws.columns = [
+      { header: 'Section', key: 'section', width: 20 },
+      { header: 'Field', key: 'field', width: 30 },
+      { header: 'Value', key: 'value', width: 50 },
+    ]
+
+    const headerStyle = { font: { bold: true, color: { argb: 'FF1B2A4A' } }, fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD4AF37' } } }
+
+    const addRow = (section, field, value) => {
+      const row = ws.addRow({ section, field, value: value ?? '' })
+      if (section && !field) {
+        row.eachCell((cell) => { Object.assign(cell, headerStyle); cell.font = headerStyle.font; cell.fill = headerStyle.fill })
+      }
+    }
+
+    addRow('HEADER', '', '')
+    addRow('', 'Report No', report.reportNo)
+    addRow('', 'Product Number', report.productNumber)
+    addRow('', 'Product Name', report.productName)
+    addRow('', 'Customer', report.customerName)
+    addRow('', 'Date of Complaint', report.dateOfComplaint)
+    addRow('', 'Target Closure Date', report.targetClosureDate)
+    addRow('', 'Quantity Affected', report.quantityAffected)
+    addRow('', 'Defect Description', report.defectDescription)
+    addRow('', 'Defect Category', report.defectCategory)
+
+    addRow('D1 — TEAM FORMATION', '', '')
+    report.teamMembers?.forEach((m, i) => addRow('', `Member ${i + 1}`, `${m.employeeName || ''} — ${m.role || ''}`))
+
+    addRow('D2 — PROBLEM DESCRIPTION', '', '')
+    addRow('', 'Defect Description', report.defectDescription)
+
+    addRow('D3 — INTERIM CONTAINMENT', '', '')
+    report.icaActions?.forEach((a, i) => addRow('', `ICA ${i + 1}`, a.actionText))
+    addRow('', 'Verified By', report.icaVerifiedBy)
+    addRow('', 'Verified Date', report.icaVerifiedDate)
+    addRow('', 'ICA Effective', report.icaEffective ? 'Yes' : 'No')
+
+    addRow('D4 — ROOT CAUSE (5-WHY)', '', '')
+    report.whyRows?.forEach((r, i) => addRow('', `Why ${i + 1}`, `${r.whyText || ''} → ${r.rootCause || ''}`))
+    addRow('', 'Occurrence Root Cause', report.occurrenceRootCause)
+    addRow('', 'Escape Root Cause', report.escapeRootCause)
+
+    addRow('D5 — CORRECTIVE ACTIONS', '', '')
+    report.correctiveActions?.forEach((a, i) => {
+      addRow('', `Action ${i + 1}`, `Responsible: ${a.responsible || ''} | ${a.action || ''} | Target: ${a.targetDate || ''} | ${a.remarks || ''}`)
+    })
+
+    addRow('D6 — IMPLEMENTATION & VERIFICATION', '', '')
+    addRow('', 'Action Implemented', report.actionImplemented ? 'Yes' : 'No')
+    addRow('', 'Effectiveness Verified', report.effectivenessVerified ? 'Yes' : 'No')
+    addRow('', 'Control Plan Updated', report.controlPlanUpdated ? `Yes (${report.controlPlanRevNo || ''})` : 'No')
+    addRow('', 'PFMEA Updated', report.pfmeaUpdated ? `Yes (${report.pfmeaRevNo || ''})` : 'No')
+    addRow('', 'Verified By SQE', report.verifiedBySqe)
+
+    addRow('D7 — PREVENT RECURRENCE', '', '')
+    report.similarProcesses?.forEach((s, i) => addRow('', `Similar ${i + 1}`, `${s.productNumber || ''} — ${s.processName || ''}`))
+    addRow('', 'Documents Updated', (report.documentsUpdated || []).join(', '))
+
+    addRow('D8 — CLOSURE', '', '')
+    addRow('', 'All Sections Completed', report.allSectionsCompleted ? 'Yes' : 'No')
+    addRow('', 'Approved By', report.approvedBy)
+    addRow('', 'Date of Closure', report.dateOfClosure)
+    addRow('', 'Status', report.status)
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename=8D-Report-${report.reportNo}.xlsx`)
+    await wb.xlsx.write(res)
+    res.end()
+  }
+
+  async exportEightDReportPdf(id, res) {
+    const report = await this.findEightDReportById(id)
+    const PDFDocument = require('pdfkit')
+    const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true })
+
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', `attachment; filename=8D-Report-${report.reportNo}.pdf`)
+    doc.pipe(res)
+
+    const W = doc.page.width - 80
+    const L = 40
+    const navy = '#1B2A4A'
+    const gold = '#D4AF37'
+    const gray = '#666666'
+    const lightGray = '#F5F5F5'
+
+    /* ── HEADER BAR ── */
+    doc.rect(L, 40, W, 36).fill(navy)
+    doc.fontSize(14).font('Helvetica-Bold').fillColor('#FFFFFF').text('8D CORRECTIVE ACTION REPORT', L + 12, 48, { width: W - 24 })
+    doc.fontSize(8).font('Helvetica').fillColor('#FFFFFF').text(report.reportNo, L + 12, 64, { width: W - 24, align: 'right' })
+    doc.fillColor('#000000')
+
+    /* ── META ROW ── */
+    doc.y = 84
+    doc.fontSize(8).font('Helvetica').fillColor(gray)
+    doc.text(`Status: ${report.status.replace(/_/g, ' ').toUpperCase()}`, L, 86, { continued: true })
+    doc.text(`  |  Date: ${report.dateOfComplaint || '-'}  |  Target: ${report.targetClosureDate || '-'}  |  Qty: ${report.quantityAffected || '-'}`, { continued: false })
+    doc.fillColor('#000000')
+    doc.y = 98
+    doc.moveTo(L, doc.y).lineTo(L + W, doc.y).strokeColor(gold).lineWidth(1.5).stroke()
+    doc.moveDown(0.4)
+
+    const sectionHeader = (title) => {
+      if (doc.y > 720) doc.addPage()
+      doc.rect(L, doc.y, W, 18).fill(navy)
+      doc.fontSize(9).font('Helvetica-Bold').fillColor('#FFFFFF').text(title, L + 8, doc.y + 4, { width: W - 16 })
+      doc.fillColor('#000000')
+      doc.y += 22
+    }
+
+    const fieldRow = (label, value, opts = {}) => {
+      if (doc.y > 760) doc.addPage()
+      const x = opts.x || L
+      const labelW = opts.labelW || 130
+      doc.fontSize(8).font('Helvetica-Bold').fillColor(gray).text(label, x, doc.y, { width: labelW, continued: false })
+      doc.font('Helvetica').fillColor('#222222').text(value || '-', x + labelW, doc.y - 10, { width: W - labelW })
+      doc.moveDown(0.3)
+    }
+
+    const keyValueRow = (pairs) => {
+      if (doc.y > 740) doc.addPage()
+      const colW = W / pairs.length
+      pairs.forEach((p, i) => {
+        const x = L + i * colW
+        doc.fontSize(7).font('Helvetica-Bold').fillColor(gray).text(p.label, x, doc.y, { width: colW - 8 })
+        doc.fontSize(8).font('Helvetica').fillColor('#222').text(p.value || '-', x, doc.y, { width: colW - 8 })
+      })
+      doc.y += 16
+    }
+
+    const tableRow = (cols, isHeader = false) => {
+      if (doc.y > 750) doc.addPage()
+      const colW = W / cols.length
+      if (isHeader) {
+        doc.rect(L, doc.y - 2, W, 14).fill(lightGray)
+        doc.fillColor('#000000')
+      }
+      cols.forEach((c, i) => {
+        const x = L + i * colW
+        doc.fontSize(7).font(isHeader ? 'Helvetica-Bold' : 'Helvetica').fillColor(isHeader ? gray : '#333').text(c || '-', x + 4, doc.y, { width: colW - 8, lineGap: 1 })
+      })
+      doc.y += 14
+    }
+
+    /* ═══ HEADER ═══ */
+    sectionHeader('HEADER — Report Information')
+    keyValueRow([
+      { label: 'Product No', value: report.productNumber },
+      { label: 'Product Name', value: report.productName },
+      { label: 'Customer', value: report.customerName },
+    ])
+    keyValueRow([
+      { label: 'Defect Category', value: report.defectCategory },
+      { label: 'Qty Affected', value: String(report.quantityAffected || '-') },
+      { label: 'Report No', value: report.reportNo },
+    ])
+    fieldRow('Defect Description', report.defectDescription, { labelW: 110 })
+    doc.moveDown(0.3)
+
+    /* ═══ D1 ═══ */
+    sectionHeader('D1 — Team Formation')
+    if (report.teamMembers?.length) {
+      tableRow(['#', 'Employee', 'Department', 'Role'], true)
+      report.teamMembers.forEach((m, i) => tableRow([String(i + 1), m.employeeName || '-', m.department || '-', m.role || '-']))
+    } else {
+      doc.fontSize(8).font('Helvetica-Oblique').fillColor(gray).text('No team members added.', L, doc.y).fillColor('#000')
+      doc.moveDown(0.3)
+    }
+
+    /* ═══ D2 ═══ */
+    sectionHeader('D2 — Problem Description')
+    fieldRow('Defect Description', report.defectDescription, { labelW: 110 })
+    doc.moveDown(0.3)
+
+    /* ═══ D3 ═══ */
+    sectionHeader('D3 — Interim Containment Action (ICA)')
+    if (report.icaActions?.length) {
+      tableRow(['#', 'Action'], true)
+      report.icaActions.forEach((a, i) => tableRow([String(i + 1), a.actionText || '-']))
+    }
+    keyValueRow([
+      { label: 'Verified By', value: report.icaVerifiedBy },
+      { label: 'Verified Date', value: report.icaVerifiedDate },
+      { label: 'Effective', value: report.icaEffective ? 'Yes' : 'No' },
+    ])
+    doc.moveDown(0.3)
+
+    /* ═══ D4 ═══ */
+    sectionHeader('D4 — Root Cause Analysis (5-Why)')
+    if (report.whyRows?.length) {
+      tableRow(['#', 'Why', 'Root Cause'], true)
+      report.whyRows.forEach((r, i) => tableRow([String(i + 1), r.whyText || '-', r.rootCause || '-']))
+    }
+    fieldRow('Occurrence Root Cause', report.occurrenceRootCause, { labelW: 130 })
+    fieldRow('Escape Root Cause', report.escapeRootCause, { labelW: 130 })
+    doc.moveDown(0.3)
+
+    /* ═══ D5 ═══ */
+    sectionHeader('D5 — Corrective Action Plan')
+    if (report.correctiveActions?.length) {
+      tableRow(['#', 'Responsible', 'Action', 'Target Date', 'Remarks'], true)
+      report.correctiveActions.forEach((a, i) => tableRow([String(i + 1), a.responsible || '-', a.action || '-', a.targetDate || '-', a.remarks || '-']))
+    } else {
+      doc.fontSize(8).font('Helvetica-Oblique').fillColor(gray).text('No corrective actions added.', L, doc.y).fillColor('#000')
+      doc.moveDown(0.3)
+    }
+
+    /* ═══ D6 ═══ */
+    sectionHeader('D6 — Implementation & Verification')
+    keyValueRow([
+      { label: 'Action Implemented', value: report.actionImplemented ? 'Yes' : 'No' },
+      { label: 'Effectiveness Verified', value: report.effectivenessVerified ? 'Yes' : 'No' },
+    ])
+    keyValueRow([
+      { label: 'Control Plan Updated', value: report.controlPlanUpdated ? `Yes (Rev ${report.controlPlanRevNo || ''})` : 'No' },
+      { label: 'PFMEA Updated', value: report.pfmeaUpdated ? `Yes (Rev ${report.pfmeaRevNo || ''})` : 'No' },
+    ])
+    keyValueRow([
+      { label: 'Verified By SQE', value: report.verifiedBySqe },
+      { label: 'SQE Verified Date', value: report.sqeVerifiedDate },
+    ])
+    doc.moveDown(0.3)
+
+    /* ═══ D7 ═══ */
+    sectionHeader('D7 — Prevent Recurrence (Horizontal Deployment)')
+    if (report.similarProcesses?.length) {
+      tableRow(['#', 'Product', 'Process Name'], true)
+      report.similarProcesses.forEach((s, i) => tableRow([String(i + 1), s.productNumber || '-', s.processName || '-']))
+    }
+    fieldRow('Documents Updated', (report.documentsUpdated || []).join(', '), { labelW: 110 })
+    doc.moveDown(0.3)
+
+    /* ═══ D8 ═══ */
+    sectionHeader('D8 — Closure & Team Recognition')
+    keyValueRow([
+      { label: 'All Sections Completed', value: report.allSectionsCompleted ? 'Yes' : 'No' },
+      { label: 'Approved By', value: report.approvedBy },
+      { label: 'Date of Closure', value: report.dateOfClosure },
+    ])
+
+    /* ── FOOTER ── */
+    const totalPages = doc.bufferedPageRange().count
+    for (let i = 0; i < totalPages; i++) {
+      doc.switchToPage(i)
+      doc.fontSize(7).font('Helvetica').fillColor(gray)
+      doc.text(`8D-Report ${report.reportNo}  |  Page ${i + 1} of ${totalPages}`, L, doc.page.height - 30, { width: W, align: 'center' })
+      doc.moveTo(L, doc.page.height - 38).lineTo(L + W, doc.page.height - 38).strokeColor(gold).lineWidth(0.5).stroke()
+    }
+
+    doc.end()
   }
 }
 

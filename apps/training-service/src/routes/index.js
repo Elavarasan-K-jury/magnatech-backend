@@ -5,6 +5,7 @@ const categoryRoutes = require('./category.routes')
 const itemRoutes = require('./item.routes')
 const planRoutes = require('./plan.routes')
 const assignmentRoutes = require('./assignment.routes')
+const externalTrainingRoutes = require('./external-training.routes')
 const { trainingController } = require('../controllers')
 
 const router = Router()
@@ -13,6 +14,7 @@ router.use('/categories', categoryRoutes)
 router.use('/items', itemRoutes)
 router.use('/plans', planRoutes)
 router.use('/assignments', assignmentRoutes)
+router.use('/external-trainings', externalTrainingRoutes)
 router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), trainingController.getStats)
 
 module.exports = router

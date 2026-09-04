@@ -7,6 +7,8 @@ const FinalInspection = require('./FinalInspection')
 const InspectionReading = require('./InspectionReading')
 const FAIReport = require('./FAIReport')
 const FAILine = require('./FAILine')
+const FAIIndexPart = require('./FAIIndexPart')
+const FAIMaterialProcess = require('./FAIMaterialProcess')
 const DimensionReport = require('./DimensionReport')
 const DimensionLine = require('./DimensionLine')
 const Instrument = require('./Instrument')
@@ -15,12 +17,20 @@ const CalibrationHistory = require('./CalibrationHistory')
 const NonConformanceReport = require('./NonConformanceReport')
 const CAPARecord = require('./CAPARecord')
 const CustomerComplaint = require('./CustomerComplaint')
+const PreventiveAction = require('./PreventiveAction')
+const EightDReport = require('./EightDReport')
+const EightDTeamMember = require('./EightDTeamMember')
+const EightDIcaAction = require('./EightDIcaAction')
+const EightDWhyRow = require('./EightDWhyRow')
+const EightDCorrectiveAction = require('./EightDCorrectiveAction')
+const EightDSimilarProcess = require('./EightDSimilarProcess')
 
 module.exports = {
   QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection,
-  FAIReport, FAILine, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory,
+  FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory,
   InspectionReading,
-  NonConformanceReport, CAPARecord, CustomerComplaint,
+  NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction,
+  EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess,
   sequelize,
 }
 module.exports.default = sequelize
@@ -38,3 +48,33 @@ NonConformanceReport.hasMany(CAPARecord, { foreignKey: 'ncrId', as: 'capaRecords
 CAPARecord.belongsTo(NonConformanceReport, { foreignKey: 'ncrId', as: 'ncr' })
 NonConformanceReport.hasMany(CustomerComplaint, { foreignKey: 'ncrId', as: 'complaints' })
 CustomerComplaint.belongsTo(NonConformanceReport, { foreignKey: 'ncrId', as: 'ncr' })
+
+NonConformanceReport.hasMany(PreventiveAction, { foreignKey: 'ncrId', as: 'preventiveActions' })
+PreventiveAction.belongsTo(NonConformanceReport, { foreignKey: 'ncrId', as: 'ncr' })
+
+CustomerComplaint.hasMany(PreventiveAction, { foreignKey: 'complaintId', as: 'preventiveActions' })
+PreventiveAction.belongsTo(CustomerComplaint, { foreignKey: 'complaintId', as: 'complaint' })
+
+EightDReport.hasMany(EightDTeamMember, { foreignKey: 'reportId', as: 'teamMembers' })
+EightDTeamMember.belongsTo(EightDReport, { foreignKey: 'reportId', as: 'report' })
+
+EightDReport.hasMany(EightDIcaAction, { foreignKey: 'reportId', as: 'icaActions' })
+EightDIcaAction.belongsTo(EightDReport, { foreignKey: 'reportId', as: 'report' })
+
+EightDReport.hasMany(EightDWhyRow, { foreignKey: 'reportId', as: 'whyRows' })
+EightDWhyRow.belongsTo(EightDReport, { foreignKey: 'reportId', as: 'report' })
+
+EightDReport.hasMany(EightDCorrectiveAction, { foreignKey: 'reportId', as: 'correctiveActions' })
+EightDCorrectiveAction.belongsTo(EightDReport, { foreignKey: 'reportId', as: 'report' })
+
+EightDReport.hasMany(EightDSimilarProcess, { foreignKey: 'reportId', as: 'similarProcesses' })
+EightDSimilarProcess.belongsTo(EightDReport, { foreignKey: 'reportId', as: 'report' })
+
+FAIReport.hasMany(FAIIndexPart, { foreignKey: 'faiReportId', as: 'indexParts' })
+FAIIndexPart.belongsTo(FAIReport, { foreignKey: 'faiReportId', as: 'report' })
+
+FAIReport.hasMany(FAIMaterialProcess, { foreignKey: 'faiReportId', as: 'materialProcesses' })
+FAIMaterialProcess.belongsTo(FAIReport, { foreignKey: 'faiReportId', as: 'report' })
+
+FAIReport.hasMany(FAILine, { foreignKey: 'faiReportId', as: 'characteristics' })
+FAILine.belongsTo(FAIReport, { foreignKey: 'faiReportId', as: 'report' })

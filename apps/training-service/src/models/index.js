@@ -5,10 +5,11 @@ const TrainingPlan = require('./TrainingPlan')
 const TrainingPlanItem = require('./TrainingPlanItem')
 const TrainingAssignment = require('./TrainingAssignment')
 const TrainingRecord = require('./TrainingRecord')
+const ExternalTraining = require('./ExternalTraining')
 
 module.exports = {
   TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem,
-  TrainingAssignment, TrainingRecord,
+  TrainingAssignment, TrainingRecord, ExternalTraining,
   sequelize,
 }
 module.exports.default = sequelize

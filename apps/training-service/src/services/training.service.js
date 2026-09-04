@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
-const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord } = require('../models')
-const { AppError, NotFoundError, ValidationError } = require('@aerospace/shared-utils')
+const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord, ExternalTraining } = require('../models')
+const { AppError, NotFoundError, ValidationError, decryptAssociations } = require('@aerospace/shared-utils')
 
 function generateId(prefix, num) {
   return `${prefix}-${new Date().getFullYear()}-${String(num).padStart(3, '0')}`
@@ -325,6 +325,56 @@ class TrainingService {
     ])
     const completionRate = assignments > 0 ? Math.round((completed / assignments) * 100) : 0
     return { categories, items, plans, assignments, completed, inProgress, pending, overdue, completionRate }
+  }
+
+  /* ─────────── EXTERNAL TRAINING ─────────── */
+
+  async findAllExternalTrainings({ search, status, effectiveness, page, limit } = {}) {
+    const where = { deletedAt: null }
+    if (status) where.status = status
+    if (effectiveness) where.effectiveness = effectiveness
+    if (search) {
+      where[Op.or] = [
+        { topic: { [Op.iLike]: `%${search}%` } },
+        { certificateIssuedBy: { [Op.iLike]: `%${search}%` } },
+        { evaluatedBy: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    const effectiveLimit = limit ? Math.min(limit, 200) : 100
+    const effectivePage = page || 1
+    const offset = (effectivePage - 1) * effectiveLimit
+    const { count, rows } = await ExternalTraining.findAndCountAll({
+      where,
+      order: [['trainingDate', 'DESC']],
+      limit: effectiveLimit,
+      offset,
+    })
+    return { data: rows, total: count, page: effectivePage, limit: effectiveLimit }
+  }
+
+  async findExternalTrainingById(id) {
+    const record = await ExternalTraining.findByPk(id)
+    if (!record) throw new NotFoundError('ExternalTraining')
+    await decryptAssociations({ record })
+    return record
+  }
+
+  async createExternalTraining(data, meta) {
+    const payload = { ...data, createdBy: meta?.email || meta?.userId || null }
+    const created = await ExternalTraining.create(payload)
+    return this.findExternalTrainingById(created.id)
+  }
+
+  async updateExternalTraining(id, data, meta) {
+    const record = await this.findExternalTrainingById(id)
+    await record.update({ ...data, updatedBy: meta?.email || meta?.userId || null })
+    return this.findExternalTrainingById(id)
+  }
+
+  async deleteExternalTraining(id) {
+    const record = await this.findExternalTrainingById(id)
+    await record.destroy()
+    return { id }
   }
 }
 

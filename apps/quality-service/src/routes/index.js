@@ -11,6 +11,7 @@ const instrumentRoutes = require('./instrument.routes')
 const calibrationPlanRoutes = require('./calibration-plan.routes')
 const nonConformanceRoutes = require('./non-conformance.routes')
 const customerComplaintRoutes = require('./customer-complaint.routes')
+const eightDReportRoutes = require('./eight-d-report.routes')
 const { qualityController } = require('../controllers')
 
 const router = Router()
@@ -25,6 +26,7 @@ router.use('/instruments', instrumentRoutes)
 router.use('/calibration-plans', calibrationPlanRoutes)
 router.use('/non-conformance', nonConformanceRoutes)
 router.use('/customer-complaint', customerComplaintRoutes)
+router.use('/8d-reports', eightDReportRoutes)
 router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), qualityController.getStats)
 
 module.exports = router

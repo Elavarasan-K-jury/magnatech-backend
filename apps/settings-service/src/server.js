@@ -8,8 +8,9 @@ const { errorHandler } = require('./middleware')
 const { swaggerSpec } = require('./utils/swagger')
 const routes = require('./routes')
 const { sequelize } = require('./models')
-const { configurePermissionMiddleware } = require('@aerospace/shared-utils')
+const { configurePermissionMiddleware, setInternalApiKey } = require('@aerospace/shared-utils')
 
+setInternalApiKey(config.internalApiKey)
 configurePermissionMiddleware(config.jwt.secret, `http://localhost:${config.port}`)
 
 const app = express()

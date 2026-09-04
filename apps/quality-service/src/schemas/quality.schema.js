@@ -71,11 +71,14 @@ const CreateInprocessInspectionInput = z.object({
   qpRef: z.string().optional().openapi({ example: 'QP-001' }),
   batchId: z.string().optional().openapi({ example: 'batch-uuid' }),
   batchNumber: z.string().optional().openapi({ example: 'BT-25-0001' }),
+  workOrderId: z.string().uuid().optional().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
   quantityChecked: z.number().positive().optional().openapi({ example: 50 }),
   quantityAccepted: z.number().positive().optional().openapi({ example: 48 }),
   quantityRejected: z.number().positive().optional().openapi({ example: 2 }),
   rejectionReason: z.string().optional().openapi({ example: 'Surface finish' }),
   inspectedBy: z.string().optional().openapi({ example: 'Jane Doe' }),
+  customerName: z.string().optional().openapi({ example: 'Acme Corp' }),
+  orderNumber: z.string().optional().openapi({ example: 'WO-2024-001' }),
   result: z.string().optional().openapi({ example: 'Accepted' }),
   status: z.enum(['Draft', 'Completed']).optional().openapi({ example: 'Draft' }),
   lines: z.array(CreateInspectionReadingInput).optional(),
@@ -89,6 +92,7 @@ const CreateFinalInspectionInput = z.object({
   inspectionNo: z.string().min(1).openapi({ example: 'FI-2024-001' }),
   date: z.string().optional().openapi({ example: '2024-03-01' }),
   workOrderBatchNumber: z.string().min(1).openapi({ example: 'WO-2024-001' }),
+  workOrderId: z.string().uuid().optional().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
   partNumber: z.string().optional().openapi({ example: 'PN-1001' }),
   qpRef: z.string().optional().openapi({ example: 'QP-001' }),
   quantityInspected: z.number().positive().optional().openapi({ example: 50 }),
@@ -96,6 +100,8 @@ const CreateFinalInspectionInput = z.object({
   quantityRejected: z.number().positive().optional().openapi({ example: 0 }),
   rejectionReason: z.string().optional().openapi({ example: 'N/A' }),
   inspectedBy: z.string().optional().openapi({ example: 'Quality Team' }),
+  customerName: z.string().optional().openapi({ example: 'Acme Corp' }),
+  orderNumber: z.string().optional().openapi({ example: 'WO-2024-001' }),
   result: z.string().optional().openapi({ example: 'Pass' }),
   status: z.enum(['Draft', 'Completed']).optional().openapi({ example: 'Draft' }),
   lines: z.array(CreateInspectionReadingInput).optional(),
@@ -103,28 +109,68 @@ const CreateFinalInspectionInput = z.object({
 
 const UpdateFinalInspectionInput = CreateFinalInspectionInput.partial().openapi('UpdateFinalInspectionInput')
 
-/* ─────────── FAI REPORT ─────────── */
+/* ─────────── FAI REPORT (AS9102 Rev C) ─────────── */
 
-const CreateFAILineInput = z.object({
-  characteristicNo: z.string().min(1).openapi({ example: 'CH-01' }),
-  characteristicDesc: z.string().min(1).openapi({ example: 'Outer Diameter' }),
-  specification: z.string().optional().openapi({ example: '50.0 mm' }),
-  tolerance: z.string().optional().openapi({ example: '+/-0.05' }),
-  actualValue: z.string().optional().openapi({ example: '50.02' }),
-  instrumentUsed: z.string().optional().openapi({ example: 'Micrometer' }),
-  result: z.string().min(1).openapi({ example: 'Pass' }),
-}).openapi('CreateFAILineInput')
+const FAIIndexPartSchema = z.object({
+  id: z.string().uuid().optional(),
+  indexNo: z.number().int().optional(),
+  partNumber: z.string().optional().nullable(),
+  partName: z.string().optional().nullable(),
+  serialNumber: z.string().optional().nullable(),
+  fairIdentifier: z.string().optional().nullable(),
+  comments: z.string().optional().nullable(),
+})
+
+const FAIMaterialProcessSchema = z.object({
+  id: z.string().uuid().optional(),
+  lineNo: z.number().int().optional(),
+  materialProcessName: z.string().optional().nullable(),
+  specRevNumber: z.string().optional().nullable(),
+  supplierName: z.string().optional().nullable(),
+  supplierCode: z.string().optional().nullable(),
+  certOfConformanceNo: z.string().optional().nullable(),
+  functionalTestReq: z.boolean().optional().nullable(),
+})
+
+const FAILineSchema = z.object({
+  id: z.string().uuid().optional(),
+  charNo: z.number().int().optional(),
+  referenceLocation: z.string().optional().nullable(),
+  characteristicDesignator: z.string().optional().nullable(),
+  engineeringRequirement: z.string().optional().nullable(),
+  upperTol: z.string().optional().nullable(),
+  lowerTol: z.string().optional().nullable(),
+  actualData: z.string().optional().nullable(),
+  result: z.string().optional().nullable(),
+  inspectionMethod: z.string().optional().nullable(),
+})
 
 const CreateFAIReportInput = z.object({
-  faiNo: z.string().min(1).openapi({ example: 'FAI-2024-001' }),
-  date: z.string().optional().openapi({ example: '2024-04-01' }),
-  partNumber: z.string().min(1).openapi({ example: 'PN-1001' }),
-  revision: z.string().optional().openapi({ example: 'A' }),
-  workOrderBatchNumber: z.string().optional().openapi({ example: 'WO-2024-001' }),
-  preparedBy: z.string().optional().openapi({ example: 'Engineer' }),
-  overallStatus: z.string().min(1).openapi({ example: 'Pending' }),
-  remarks: z.string().optional().openapi({ example: 'First article' }),
-  lines: z.array(CreateFAILineInput).optional(),
+  productNumber: z.string().optional().nullable(),
+  productName: z.string().optional().nullable(),
+  serialNumber: z.string().optional().nullable(),
+  fairIdentifier: z.string().optional().nullable(),
+  productRevision: z.string().optional().nullable(),
+  drawingNumber: z.string().optional().nullable(),
+  drawingRev: z.string().optional().nullable(),
+  crossRefEco: z.string().optional().nullable(),
+  manufacturingOrg: z.string().optional().nullable(),
+  poNumber: z.string().optional().nullable(),
+  detailAssyFai: z.enum(['detail', 'assy']).optional().nullable(),
+  materialType: z.string().optional().nullable(),
+  customerName: z.string().optional().nullable(),
+  reasonForFai: z.string().optional().nullable(),
+  programProject: z.string().optional().nullable(),
+  preparedByName: z.string().optional().nullable(),
+  preparedByDate: z.string().optional().nullable(),
+  reviewedByName: z.string().optional().nullable(),
+  reviewedByDate: z.string().optional().nullable(),
+  customerApprovedName: z.string().optional().nullable(),
+  customerApprovedDate: z.string().optional().nullable(),
+  status: z.enum(['draft', 'step1_complete', 'step2_complete', 'step3_complete', 'submitted', 'approved']).optional(),
+  indexParts: z.array(FAIIndexPartSchema).optional(),
+  materialProcesses: z.array(FAIMaterialProcessSchema).optional(),
+  characteristics: z.array(FAILineSchema).optional(),
 }).openapi('CreateFAIReportInput')
 
 const UpdateFAIReportInput = CreateFAIReportInput.partial().openapi('UpdateFAIReportInput')
@@ -196,6 +242,19 @@ const CreateCalibrationHistoryInput = z.object({
   certificateFileName: z.string().optional().nullable().openapi({ example: 'certificate.pdf' }),
 }).openapi('CreateCalibrationHistoryInput')
 
+/* ─────────── PREVENTIVE ACTION ─────────── */
+
+const CreatePreventiveActionInput = z.object({
+  teamMember: z.string().optional().nullable().openapi({ example: 'John Doe' }),
+  whatToChange: z.string().optional().nullable().openapi({ example: 'Update inspection checklist' }),
+  targetDate: z.string().optional().nullable().openapi({ example: '2026-09-15' }),
+  remarks: z.string().optional().nullable().openapi({ example: 'Checklist updated and deployed' }),
+  status: z.enum(['pending', 'done']).optional().openapi({ example: 'pending' }),
+  doneDate: z.string().optional().nullable().openapi({ example: '2026-09-10' }),
+}).openapi('CreatePreventiveActionInput')
+
+const UpdatePreventiveActionInput = CreatePreventiveActionInput.partial().openapi('UpdatePreventiveActionInput')
+
 /* ─────────── NON-CONFORMANCE REPORT ─────────── */
 
 const CreateNonConformanceReportInput = z.object({
@@ -219,6 +278,7 @@ const CreateNonConformanceReportInput = z.object({
   status: z.enum(['open', 'disposition_pending', 'capa_pending', 'closed']).optional().openapi({ example: 'open' }),
   raisedBy: z.string().optional().nullable().openapi({ example: 'John Doe' }),
   raisedDate: z.string().optional().nullable().openapi({ example: '2026-08-21' }),
+  preventiveActions: z.array(CreatePreventiveActionInput.partial()).optional(),
 }).openapi('CreateNonConformanceReportInput')
 
 const UpdateNonConformanceReportInput = CreateNonConformanceReportInput.partial().openapi('UpdateNonConformanceReportInput')
@@ -246,6 +306,7 @@ const CreateCustomerComplaintInput = z.object({
   customerName: z.string().optional().nullable().openapi({ example: 'ABC Corp' }),
   saleInvoiceId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
   workOrderId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  batchNumber: z.string().optional().nullable().openapi({ example: 'BATCH-001' }),
   partNumber: z.string().min(1).openapi({ example: 'PN-1001' }),
   partName: z.string().optional().nullable().openapi({ example: 'Bracket' }),
   complaintDate: z.string().min(1).openapi({ example: '2026-08-21' }),
@@ -255,10 +316,102 @@ const CreateCustomerComplaintInput = z.object({
   rmaRequired: z.boolean().optional().openapi({ example: true }),
   rmaNumber: z.string().optional().nullable().openapi({ example: 'RMA-2026-001' }),
   status: z.enum(['open', 'under_investigation', 'ncr_raised', 'resolved', 'closed']).optional().openapi({ example: 'open' }),
+  approvedRemarks: z.string().optional().nullable().openapi({ example: 'Approved after review' }),
+  approvedBy: z.string().optional().nullable().openapi({ example: 'Sanjay M' }),
+  approvedDate: z.string().optional().nullable().openapi({ example: '2026-09-02' }),
   ncrId: z.string().uuid().optional().nullable().openapi({ example: 'uuid' }),
+  preventiveActions: z.array(CreatePreventiveActionInput.partial()).optional(),
 }).openapi('CreateCustomerComplaintInput')
 
 const UpdateCustomerComplaintInput = CreateCustomerComplaintInput.partial().openapi('UpdateCustomerComplaintInput')
+
+/* ─────────── 8D REPORT ─────────── */
+
+const EightDTeamMemberSchema = z.object({
+  id: z.string().uuid().optional(),
+  employeeId: z.string().uuid().optional().nullable(),
+  employeeName: z.string().optional().nullable(),
+  role: z.string().optional().nullable(),
+  department: z.string().optional().nullable(),
+})
+
+const EightDIcaActionSchema = z.object({
+  id: z.string().uuid().optional(),
+  actionText: z.string().optional().nullable(),
+})
+
+const EightDWhyRowSchema = z.object({
+  id: z.string().uuid().optional(),
+  whyText: z.string().optional().nullable(),
+  rootCause: z.string().optional().nullable(),
+})
+
+const EightDCorrectiveActionSchema = z.object({
+  id: z.string().uuid().optional(),
+  responsible: z.string().optional().nullable(),
+  action: z.string().optional().nullable(),
+  targetDate: z.string().optional().nullable(),
+  remarks: z.string().optional().nullable(),
+})
+
+const EightDSimilarProcessSchema = z.object({
+  id: z.string().uuid().optional(),
+  productId: z.string().uuid().optional().nullable(),
+  productNumber: z.string().optional().nullable(),
+  productName: z.string().optional().nullable(),
+  processName: z.string().optional().nullable(),
+})
+
+const CreateEightDReportInput = z.object({
+  productId: z.string().uuid().optional().nullable(),
+  productNumber: z.string().optional().nullable(),
+  productName: z.string().optional().nullable(),
+  customerName: z.string().optional().nullable(),
+  customerPoNumber: z.string().optional().nullable(),
+  dateOfComplaint: z.string().optional().nullable(),
+  targetClosureDate: z.string().optional().nullable(),
+  quantityAffected: z.number().int().optional().nullable(),
+  defectDescription: z.string().optional().nullable(),
+  problemWhere: z.string().optional().nullable(),
+  problemWhen: z.string().optional().nullable(),
+  defectCategory: z.enum(['dimensional', 'visual', 'functional']).optional().nullable(),
+  icaVerifiedBy: z.string().optional().nullable(),
+  icaVerifiedDate: z.string().optional().nullable(),
+  icaEffective: z.boolean().optional().nullable(),
+  occurrenceRootCause: z.string().optional().nullable(),
+  escapeRootCause: z.string().optional().nullable(),
+  actionImplemented: z.boolean().optional().nullable(),
+  actionImplementedDate: z.string().optional().nullable(),
+  effectivenessVerified: z.boolean().optional().nullable(),
+  effectivenessVerifiedDate: z.string().optional().nullable(),
+  controlPlanUpdated: z.boolean().optional().nullable(),
+  controlPlanRevNo: z.string().optional().nullable(),
+  pfmeaUpdated: z.boolean().optional().nullable(),
+  pfmeaRevNo: z.string().optional().nullable(),
+  verifiedBySqe: z.string().optional().nullable(),
+  sqeVerifiedDate: z.string().optional().nullable(),
+  documentsUpdated: z.array(z.string()).optional().nullable(),
+  allSectionsCompleted: z.boolean().optional().nullable(),
+  approvedBy: z.string().optional().nullable(),
+  dateOfClosure: z.string().optional().nullable(),
+  status: z.enum(['draft', 'in_progress', 'pending_verification', 'closed']).optional(),
+  teamMembers: z.array(EightDTeamMemberSchema).optional(),
+  icaActions: z.array(EightDIcaActionSchema).optional(),
+  whyRows: z.array(EightDWhyRowSchema).optional(),
+  correctiveActions: z.array(EightDCorrectiveActionSchema).optional(),
+  similarProcesses: z.array(EightDSimilarProcessSchema).optional(),
+}).openapi('CreateEightDReportInput')
+
+const UpdateEightDReportInput = CreateEightDReportInput.partial().openapi('UpdateEightDReportInput')
+
+const UpdateEightDSectionInput = z.object({
+  header: CreateEightDReportInput.partial().optional(),
+  teamMembers: z.array(EightDTeamMemberSchema).optional(),
+  icaActions: z.array(EightDIcaActionSchema).optional(),
+  whyRows: z.array(EightDWhyRowSchema).optional(),
+  correctiveActions: z.array(EightDCorrectiveActionSchema).optional(),
+  similarProcesses: z.array(EightDSimilarProcessSchema).optional(),
+}).openapi('UpdateEightDSectionInput')
 
 module.exports = {
   CreateQualityPlanInput, UpdateQualityPlanInput,
@@ -273,6 +426,8 @@ module.exports = {
   CreateCalibrationHistoryInput,
   CreateNonConformanceReportInput, UpdateNonConformanceReportInput,
   CreateCAPARecordInput, UpdateCAPARecordInput,
+  CreatePreventiveActionInput, UpdatePreventiveActionInput,
   CreateCustomerComplaintInput, UpdateCustomerComplaintInput,
+  CreateEightDReportInput, UpdateEightDReportInput, UpdateEightDSectionInput,
 }
 

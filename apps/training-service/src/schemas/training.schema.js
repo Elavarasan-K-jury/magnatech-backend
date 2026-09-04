@@ -95,10 +95,55 @@ const UpdateTrainingRecordInput = z.object({
   videoWatchPercent: z.number().int().min(0).max(100).optional(),
 }).openapi('UpdateTrainingRecordInput')
 
+/* ─────────── EXTERNAL TRAINING ─────────── */
+
+const ExternalTrainingAttendeeSchema = z.object({
+  userId: z.string().uuid().optional().nullable(),
+  employeeCode: z.string().optional().nullable(),
+  name: z.string().min(1),
+  department: z.string().optional().nullable(),
+  designation: z.string().optional().nullable(),
+  email: z.string().email().optional().nullable().or(z.literal('')),
+  score: z.number().nonnegative().optional().nullable(),
+  result: z.enum(['pass', 'fail', 'absent']).optional().nullable(),
+}).openapi('ExternalTrainingAttendeeInput')
+
+const ExternalTrainingFacultySchema = z.object({
+  userId: z.string().uuid().optional().nullable(),
+  employeeCode: z.string().optional().nullable(),
+  name: z.string().min(1),
+  organization: z.string().optional().nullable(),
+  designation: z.string().optional().nullable(),
+  email: z.string().email().optional().nullable().or(z.literal('')),
+  contact: z.string().optional().nullable(),
+}).openapi('ExternalTrainingFacultyInput')
+
+const CreateExternalTrainingInput = z.object({
+  topic: z.string().min(1).openapi({ example: 'AS9100D Lead Auditor Certification' }),
+  trainingDate: z.string().openapi({ example: '2026-08-15' }),
+  durationHours: z.number().positive().optional().nullable().openapi({ example: 24 }),
+  faculties: z.array(ExternalTrainingFacultySchema).optional(),
+  attendees: z.array(ExternalTrainingAttendeeSchema).optional(),
+  evaluationMethod: z.string().optional().nullable().openapi({ example: 'Written exam + practical assessment' }),
+  scoringEthos: z.string().optional().nullable().openapi({ example: '70% written, 30% practical; pass mark 70%' }),
+  score: z.number().min(0).max(100).optional().nullable(),
+  passingScore: z.number().min(0).max(100).optional().nullable(),
+  effectiveness: z.enum(['excellent', 'good', 'average', 'poor']).optional().nullable(),
+  evaluatedBy: z.string().optional().nullable(),
+  remarks: z.string().optional().nullable(),
+  certificateIssuedBy: z.string().optional().nullable().openapi({ example: 'TÜV SÜD South Asia' }),
+  certificateUrl: z.string().url().optional().nullable(),
+  certificateFileName: z.string().optional().nullable(),
+  status: z.enum(['scheduled', 'completed', 'cancelled']).optional(),
+}).openapi('CreateExternalTrainingInput')
+
+const UpdateExternalTrainingInput = CreateExternalTrainingInput.partial().openapi('UpdateExternalTrainingInput')
+
 module.exports = {
   CreateTrainingCategoryInput, UpdateTrainingCategoryInput,
   CreateTrainingItemInput, UpdateTrainingItemInput,
   CreateTrainingPlanInput, UpdateTrainingPlanInput,
   CreateTrainingAssignmentInput, UpdateTrainingAssignmentInput,
   UpdateTrainingRecordInput,
+  CreateExternalTrainingInput, UpdateExternalTrainingInput,
 }

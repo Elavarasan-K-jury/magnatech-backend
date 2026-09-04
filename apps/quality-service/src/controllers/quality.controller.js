@@ -103,10 +103,18 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     catch (e) { next(e) }
   }
 
-  /* ─────────── FAI REPORT ─────────── */
+  /* ─────────── FAI REPORT (AS9102 Rev C) ─────────── */
 
   async findAllFAIReports(req, res, next) {
     try { const result = await qualityService.findAllFAIReports(req.query); sendSuccess(res, result.data, 'FAI reports fetched') }
+    catch (e) { next(e) }
+  }
+  async getNextFaiNo(req, res, next) {
+    try { const faiNo = await qualityService.nextFaiNo(); sendSuccess(res, { faiNo }, 'Next FAI number generated') }
+    catch (e) { next(e) }
+  }
+  async getBomIndexParts(req, res, next) {
+    try { const result = await qualityService.getBomIndexParts(req.query.productId); sendSuccess(res, result, 'BOM index parts fetched') }
     catch (e) { next(e) }
   }
   async createFAIReport(req, res, next) {
@@ -123,6 +131,15 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
   }
   async deleteFAIReport(req, res, next) {
     try { await qualityService.deleteFAIReport(req.params.id, meta(req)); sendSuccess(res, null, 'FAI report deleted') }
+    catch (e) { next(e) }
+  }
+
+  async exportFAIReportExcel(req, res, next) {
+    try { await qualityService.exportFAIReportExcel(req.params.id, res) }
+    catch (e) { next(e) }
+  }
+  async exportFAIReportPdf(req, res, next) {
+    try { await qualityService.exportFAIReportPdf(req.params.id, res) }
     catch (e) { next(e) }
   }
 
@@ -266,6 +283,75 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
   }
   async escalateComplaintToNCR(req, res, next) {
     try { const result = await qualityService.escalateComplaintToNCR(req.params.id, meta(req)); sendSuccess(res, result, 'Complaint escalated to NCR', 201) }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── PREVENTIVE ACTIONS (NCR) ─────────── */
+
+  async addNcrPreventiveAction(req, res, next) {
+    try { const result = await qualityService.addPreventiveAction('ncr', req.params.id, req.body); sendSuccess(res, result, 'Preventive action added', 201) }
+    catch (e) { next(e) }
+  }
+  async updateNcrPreventiveAction(req, res, next) {
+    try { const result = await qualityService.updatePreventiveAction('ncr', req.params.id, req.params.actionId, req.body); sendSuccess(res, result, 'Preventive action updated') }
+    catch (e) { next(e) }
+  }
+  async deleteNcrPreventiveAction(req, res, next) {
+    try { await qualityService.deletePreventiveAction('ncr', req.params.id, req.params.actionId); sendSuccess(res, null, 'Preventive action deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── PREVENTIVE ACTIONS (COMPLAINT) ─────────── */
+
+  async addComplaintPreventiveAction(req, res, next) {
+    try { const result = await qualityService.addPreventiveAction('complaint', req.params.id, req.body); sendSuccess(res, result, 'Preventive action added', 201) }
+    catch (e) { next(e) }
+  }
+  async updateComplaintPreventiveAction(req, res, next) {
+    try { const result = await qualityService.updatePreventiveAction('complaint', req.params.id, req.params.actionId, req.body); sendSuccess(res, result, 'Preventive action updated') }
+    catch (e) { next(e) }
+  }
+  async deleteComplaintPreventiveAction(req, res, next) {
+    try { await qualityService.deletePreventiveAction('complaint', req.params.id, req.params.actionId); sendSuccess(res, null, 'Preventive action deleted') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── 8D REPORT ─────────── */
+
+  async findAllEightDReports(req, res, next) {
+    try { const result = await qualityService.findAllEightDReports(req.query); sendSuccess(res, result.data, '8D reports fetched') }
+    catch (e) { next(e) }
+  }
+  async getNextEightDNumber(req, res, next) {
+    try { const reportNo = await qualityService.nextEightDNumber(); sendSuccess(res, { reportNo }, 'Next 8D number generated') }
+    catch (e) { next(e) }
+  }
+  async createEightDReport(req, res, next) {
+    try { const result = await qualityService.createEightDReport(req.body, meta(req)); sendSuccess(res, result, '8D report created', 201) }
+    catch (e) { next(e) }
+  }
+  async findEightDReportById(req, res, next) {
+    try { const result = await qualityService.findEightDReportById(req.params.id); sendSuccess(res, result, '8D report fetched') }
+    catch (e) { next(e) }
+  }
+  async updateEightDReport(req, res, next) {
+    try { const result = await qualityService.updateEightDReport(req.params.id, req.body, meta(req)); sendSuccess(res, result, '8D report updated') }
+    catch (e) { next(e) }
+  }
+  async updateEightDSection(req, res, next) {
+    try { const result = await qualityService.updateEightDSection(req.params.id, req.body, meta(req)); sendSuccess(res, result, '8D section updated') }
+    catch (e) { next(e) }
+  }
+  async deleteEightDReport(req, res, next) {
+    try { await qualityService.deleteEightDReport(req.params.id, meta(req)); sendSuccess(res, null, '8D report deleted') }
+    catch (e) { next(e) }
+  }
+  async exportEightDReportExcel(req, res, next) {
+    try { await qualityService.exportEightDReportExcel(req.params.id, res) }
+    catch (e) { next(e) }
+  }
+  async exportEightDReportPdf(req, res, next) {
+    try { await qualityService.exportEightDReportPdf(req.params.id, res) }
     catch (e) { next(e) }
   }
 

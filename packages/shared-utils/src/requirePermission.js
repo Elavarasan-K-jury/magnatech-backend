@@ -39,15 +39,9 @@ function requirePermission(...args) {
             return next()
           }
           return sendError(res, 'Insufficient permissions', 403)
-        } catch {
-          if (decoded.permissions) {
-            if (slug && !decoded.permissions.includes(slug)) {
-              return sendError(res, 'Insufficient permissions', 403)
-            }
-            req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: decoded.permissions }
-            return next()
-          }
-          return sendError(res, 'Insufficient permissions', 403)
+        } catch (error) {
+          console.error('[requirePermission] auth-service unreachable, failing closed:', error?.message || error)
+          return sendError(res, 'Authorization service unavailable', 503)
         }
       }
 

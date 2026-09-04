@@ -3,6 +3,35 @@ const path = require('path')
 
 dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 
+const nodeEnv = process.env.NODE_ENV || 'development'
+
+const DEV_DEFAULTS = {
+  JWT_SECRET: 'dev-secret',
+  INTERNAL_API_KEY: 'dev-internal-key',
+  ENCRYPTION_KEY: null,
+}
+
+const REQUIRED_IN_PRODUCTION = [
+  { key: 'JWT_SECRET', dev: DEV_DEFAULTS.JWT_SECRET },
+  { key: 'INTERNAL_API_KEY', dev: DEV_DEFAULTS.INTERNAL_API_KEY },
+  { key: 'ENCRYPTION_KEY', dev: null },
+]
+
+if (nodeEnv === 'production') {
+  const missing = REQUIRED_IN_PRODUCTION.filter(({ key, dev }) => {
+    const v = process.env[key]
+    if (!v || v.trim() === '') return true
+    if (dev && v === dev) return true
+    return false
+  })
+  if (missing.length > 0) {
+    throw new Error(
+      `[config] Refusing to boot in production: missing or default-valued env vars: ${missing.map((m) => m.key).join(', ')}. ` +
+      'Set explicit values before starting the service.'
+    )
+  }
+}
+
 const dbConfig = {
   host: process.env.DB_HOST || 'localhost',
   port: parseInt(process.env.DB_PORT || '5432', 10),
@@ -12,7 +41,7 @@ const dbConfig = {
 }
 
 const jwtConfig = {
-  secret: process.env.JWT_SECRET || 'dev-secret',
+  secret: process.env.JWT_SECRET || DEV_DEFAULTS.JWT_SECRET,
   accessExpiresIn: process.env.JWT_ACCESS_EXPIRES_IN || '1d',
   refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
 }
@@ -26,9 +55,7 @@ const redisConfig = {
   url: process.env.REDIS_URL || 'redis://localhost:6379',
 }
 
-const nodeEnv = process.env.NODE_ENV || 'development'
-
-const internalApiKey = process.env.INTERNAL_API_KEY || 'dev-internal-key'
+const internalApiKey = process.env.INTERNAL_API_KEY || DEV_DEFAULTS.INTERNAL_API_KEY
 
 const authServiceConfig = {
   port: parseInt(process.env.AUTH_SERVICE_PORT || '4001', 10),
@@ -37,15 +64,6 @@ const authServiceConfig = {
   jwt: jwtConfig,
   kafka: kafkaConfig,
   redis: redisConfig,
-  internalApiKey,
-}
-
-const partServiceConfig = {
-  port: parseInt(process.env.PART_SERVICE_PORT || '4002', 10),
-  nodeEnv,
-  db: dbConfig,
-  jwt: jwtConfig,
-  kafka: kafkaConfig,
   internalApiKey,
 }
 
@@ -135,7 +153,6 @@ const gatewayConfig = {
   nodeEnv,
   redis: redisConfig,
   authServicePort: parseInt(process.env.AUTH_SERVICE_PORT || '4001', 10),
-  partServicePort: parseInt(process.env.PART_SERVICE_PORT || '4002', 10),
   fileServicePort: parseInt(process.env.FILE_SERVICE_PORT || '4003', 10),
   materialServicePort: parseInt(process.env.MATERIAL_SERVICE_PORT || '4004', 10),
   salesServicePort: parseInt(process.env.SALES_SERVICE_PORT || '4005', 10),
@@ -147,4 +164,4 @@ const gatewayConfig = {
   trainingServicePort: parseInt(process.env.TRAINING_SERVICE_PORT || '4011', 10),
 }
 
-module.exports = { authServiceConfig, partServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
+module.exports = { authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
