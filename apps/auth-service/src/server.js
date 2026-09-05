@@ -41,7 +41,7 @@ async function start() {
     console.log('PostgreSQL connected')
     setupQueryLogger()
 
-    await sequelize.sync({ alter: true })
+    await sequelize.sync({ alter: process.env.NODE_ENV !== 'production' })
     console.log('Database synced')
 
     app.listen(config.port, () => {

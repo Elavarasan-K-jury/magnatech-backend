@@ -1108,11 +1108,11 @@ class QualityService {
 
     const byStatus = (rows) => rows.map((r) => ({ status: r.status, count: Number(r.count) }))
 
-    const [qpCount, faiTotal, faiStatus, faiMonth, incomingTotal, inprocessTotal, finalTotal, dimTotal, instTotal, calCount, calOverdue, ncrTotal, ncrByStatus, ncrBySeverity, ncrBySource, complaintTotal, complaintByStatus, complaintBySeverity] = await Promise.all([
+    const [qpCount, faiTotal, faiStatus, faiMonth, incomingTotal, inprocessTotal, finalTotal, dimTotal, instTotal, calCount, calOverdue, ncrTotal, ncrByStatus, ncrBySeverity, ncrBySource, complaintTotal, complaintByStatus, complaintBySeverity, eightDTotal, eightDByStatus] = await Promise.all([
       QualityPlan.count({ where: dateWhere }),
       FAIReport.count({ where: dateWhere }),
-      FAIReport.findAll({ attributes: ['overallStatus', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['overallStatus'], raw: true }).then((rows) => rows.map((r) => ({ status: r.overallStatus, count: Number(r.count) }))),
-      FAIReport.findAll({ attributes: monthGroup('date'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
+      FAIReport.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }).then((rows) => rows.map((r) => ({ status: r.status, count: Number(r.count) }))),
+      FAIReport.findAll({ attributes: monthGroup('created_at'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('created_at'))], raw: true }),
       IncomingInspection.count({ where: dateWhere }),
       InprocessInspection.count({ where: dateWhere }),
       FinalInspection.count({ where: dateWhere }),
@@ -1127,6 +1127,8 @@ class QualityService {
       CustomerComplaint.count({ where: dateWhere }),
       CustomerComplaint.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }).then(byStatus),
       CustomerComplaint.findAll({ attributes: ['severity', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['severity'], raw: true }).then(byStatus),
+      EightDReport.count({ where: dateWhere }),
+      EightDReport.findAll({ attributes: ['status', [sequelize.fn('COUNT', sequelize.col('id')), 'count']], where: dateWhere, group: ['status'], raw: true }).then(byStatus),
     ])
 
     return {
@@ -1138,6 +1140,7 @@ class QualityService {
       calibrationPlans: { total: calCount, overdue: calOverdue },
       nonConformanceReports: { total: ncrTotal, byStatus: ncrByStatus, bySeverity: ncrBySeverity, bySource: ncrBySource },
       customerComplaints: { total: complaintTotal, byStatus: complaintByStatus, bySeverity: complaintBySeverity },
+      eightDReports: { total: eightDTotal, byStatus: eightDByStatus },
     }
   }
 
