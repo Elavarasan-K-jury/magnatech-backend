@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice } = require('../models')
-const { AppError, NotFoundError, signToken } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, signToken, emitEvent } = require('@aerospace/shared-utils')
 const { salesServiceConfig } = require('@aerospace/config')
 
 class SalesService {
@@ -111,7 +111,16 @@ class SalesService {
     if (lines.length) {
       await QuotationLine.bulkCreate(lines.map((line) => ({ ...line, quotationId: quotation.id })))
     }
-    return this.findQuotationById(quotation.id)
+    const result = await this.findQuotationById(quotation.id)
+    emitEvent('quotation.created', {
+      quotationReference: result.quotationReference,
+      customerName: result.customerName,
+      partNumberName: result.partNumberName,
+      quantity: result.quantity,
+      price: result.price,
+      leadTime: result.leadTime,
+    })
+    return result
   }
 
   async findQuotationById(id) {
@@ -188,7 +197,9 @@ class SalesService {
         orderNumber: header.orderNumber,
       })
     }
-    return this.findCustomerOrderById(order.id)
+    const result = await this.findCustomerOrderById(order.id)
+    emitEvent('customer_order.created', { orderId: order.id, orderNumber: order.orderNumber, customerName: order.customerName, partNumberName: order.partNumberName })
+    return result
   }
 
   async findCustomerOrderById(id) {
@@ -280,6 +291,7 @@ class SalesService {
       }
     }
     await this.triggerMaterialRequirements(order)
+    emitEvent('work_order.created', { workOrderId: order.id, workOrderNumber: order.workOrderNumber, partNumberName: order.partNumberName, quantity: order.quantity })
     return order
   }
 
@@ -367,7 +379,9 @@ class SalesService {
   }
 
   async createSaleInvoice(data) {
-    return SaleInvoice.create(data)
+    const invoice = await SaleInvoice.create(data)
+    emitEvent('sale_invoice.created', { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, customerName: invoice.customerName, totalAmount: invoice.totalAmount })
+    return invoice
   }
 
   async findSaleInvoiceById(id) {

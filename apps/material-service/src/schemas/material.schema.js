@@ -189,6 +189,14 @@ const CreateStockRegisterInput = z.object({
 
 const UpdateStockRegisterInput = CreateStockRegisterInput.partial().openapi('UpdateStockRegisterInput')
 
+const CreateLocationInput = z.object({
+  name: z.string().min(1).openapi({ example: 'Aisle-01 Rack-A' }),
+  code: z.string().optional(),
+  description: z.string().optional(),
+}).openapi('CreateLocationInput')
+
+const UpdateLocationInput = CreateLocationInput.partial().openapi('UpdateLocationInput')
+
 const CreateMaterialIssueInput = z.object({
   issueNo: z.string().min(1).openapi({ example: 'MI-2024-001' }),
   date: z.string().optional(),
@@ -334,6 +342,7 @@ registry.register('CreateMaterialReturnedNoteInput', CreateMaterialReturnedNoteI
 registry.register('CreateMaterialRequirementInput', CreateMaterialRequirementInput)
 registry.register('CreateRejectionReturnInput', CreateRejectionReturnInput)
 registry.register('CreatePurchaseInwardInput', CreatePurchaseInwardInput)
+registry.register('CreateLocationInput', CreateLocationInput)
 
 module.exports = {
   CreateOrderRegisterInput, UpdateOrderRegisterInput,
@@ -352,4 +361,5 @@ module.exports = {
   CreateMaterialRequirementInput, UpdateMaterialRequirementInput,
   CreateRejectionReturnInput, UpdateRejectionReturnInput, ReturnPurchaseInwardInput,
   CreatePurchaseInwardInput, UpdatePurchaseInwardInput, InspectPurchaseInwardInput,
+  CreateLocationInput, UpdateLocationInput,
 }

@@ -7,6 +7,7 @@ const { getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire } 
 const { createCachedResource } = require('./crossServiceCache')
 const { setInternalApiKey, getInternalApiConfig, callInternalApi } = require('./internalApiClient')
 const { configurePermissionMiddleware, requirePermission } = require('./requirePermission')
+const { emitEvent, getProducer, createConsumer, disconnectProducer } = require('./kafkaProducer')
 
 // Encryption (AES-256-GCM)
 const { encrypt, decrypt, isEncrypted } = require('./crypto')
@@ -26,10 +27,13 @@ module.exports = {
   sendSuccess, sendError, sendPaginated,
   AppError, NotFoundError, UnauthorizedError, ForbiddenError, ValidationError,
   createSequelizeConnection,
-getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire,
+  getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire,
   createCachedResource,
   setInternalApiKey, getInternalApiConfig, callInternalApi,
   configurePermissionMiddleware, requirePermission,
+
+  // Kafka Producer
+  emitEvent, getProducer, createConsumer, disconnectProducer,
 
   // AES-256-GCM Encryption
   encrypt, decrypt, isEncrypted,

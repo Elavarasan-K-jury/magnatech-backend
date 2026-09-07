@@ -5,10 +5,10 @@ const {
   PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection,
   StockRegister, MaterialIssue, MaterialReturn, MaterialRequirement, RejectionReturn,
   MaterialReturnedNote, OrderRegister,
-  PurchaseInward, PurchaseInwardLine,
+  PurchaseInward, PurchaseInwardLine, Location,
   sequelize,
 } = require('../models')
-const { AppError, NotFoundError, decryptAssociations } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
 
 class MaterialService {
 
@@ -221,6 +221,7 @@ class MaterialService {
     const batch = await this.findBatchById(id)
     await batch.update({ status: 'closed' })
     await BatchEvent.create({ batchId: id, eventType: 'closed', description: `Batch ${batch.batchNumber} closed` })
+    emitEvent('batch.completed', { batchId: batch.id, batchNumber: batch.batchNumber, quantity: batch.quantity, description: batch.description })
     return batch
   }
 
@@ -489,6 +490,7 @@ class MaterialService {
       }
       return PurchaseOrder.findByPk(po.id, { transaction: tx, include: [{ association: 'lines' }, { association: 'termSelections' }] })
     })
+    emitEvent('purchase_order.created', { poId: result.id, poNumber: result.poNumber, supplierName: result.supplierName, totalAmount: result.totalAmount })
     return result
   }
 
@@ -534,7 +536,9 @@ class MaterialService {
     const po = await this._findPOInstance(id)
     if (po.status !== 'draft') throw new AppError(400, 'Only draft POs can be approved')
     await po.update({ status: 'approved' })
-    return this.findPurchaseOrderById(id)
+    const result = await this.findPurchaseOrderById(id)
+    emitEvent('purchase_order.approved', { poId: result.id, poNumber: result.poNumber, supplierName: result.supplierName })
+    return result
   }
 
   async amendPurchaseOrder(id, data) {
@@ -747,7 +751,9 @@ class MaterialService {
   }
 
   async createVendor(data) {
-    return Supplier.create(data)
+    const vendor = await Supplier.create(data)
+    emitEvent('supplier.created', { supplierId: vendor.id, name: vendor.name, code: vendor.code })
+    return vendor
   }
 
   async findVendorById(id) {
@@ -857,6 +863,36 @@ class MaterialService {
   }
 
   /* ─────────── STOCK REGISTER ─────────── */
+
+  async findAllLocations(query) {
+    const { search } = query
+    const where = {}
+    if (search) { where[Op.or] = [{ name: { [Op.iLike]: `%${search}%` } }, { code: { [Op.iLike]: `%${search}%` } }] }
+    const { rows, count } = await Location.findAndCountAll({ where, order: [['name', 'ASC']] })
+    return { data: rows, total: count }
+  }
+
+  async createLocation(data) {
+    return Location.create(data)
+  }
+
+  async findLocationById(id) {
+    const loc = await Location.findByPk(id)
+    if (!loc) throw new NotFoundError('Location')
+    return loc
+  }
+
+  async updateLocation(id, data) {
+    const loc = await this.findLocationById(id)
+    await loc.update(data)
+    return loc
+  }
+
+  async deleteLocation(id) {
+    const loc = await this.findLocationById(id)
+    await loc.destroy()
+    return { id }
+  }
 
   async findAllStockRegister(query) {
     const { search, page = 1, limit = 50 } = query

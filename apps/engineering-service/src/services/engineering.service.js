@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, Product, Part, BOM, EngineeringChangeNote, EngineeringChangeAction, ProcessDetail, ProcessMachineMapping } = require('../models')
-const { AppError, NotFoundError } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, emitEvent } = require('@aerospace/shared-utils')
 
 class EngineeringService {
 
@@ -27,6 +27,7 @@ class EngineeringService {
       { approvalStatus: 'Closed', status: 'Inactive' },
       { where: { productNo: product.productNo, id: { [Op.ne]: product.id }, status: { [Op.ne]: 'Inactive' } } }
     )
+    emitEvent('product.created', { productId: product.id, productNo: product.productNo, name: product.name, revision: product.revision })
     return product
   }
 
@@ -177,7 +178,9 @@ class EngineeringService {
     if (actions && actions.length > 0) {
       await EngineeringChangeAction.bulkCreate(actions.map((a, i) => ({ ...a, ecnId: ecn.id, sequenceNo: i })))
     }
-    return this.findEngineeringChangeNoteById(ecn.id)
+    const result = await this.findEngineeringChangeNoteById(ecn.id)
+    emitEvent('ecn.created', { ecnId: ecn.id, ecnNumber: ecn.ecnNumber, title: ecn.title, productNo: ecn.productNo })
+    return result
   }
 
   async findEngineeringChangeNoteById(id) {
@@ -227,7 +230,9 @@ class EngineeringService {
       approvedBy: userName || userId,
       approvedAt: new Date(),
     })
-    return this.findEngineeringChangeNoteById(id)
+    const result = await this.findEngineeringChangeNoteById(id)
+    emitEvent('ecn.approved', { ecnId: ecn.id, ecnNumber: ecn.ecnNumber, title: ecn.title, approvedBy: userName || userId })
+    return result
   }
 
   async updateEngineeringChangeActionStatus(ecnId, actionId, status, userId) {

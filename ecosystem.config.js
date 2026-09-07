@@ -11,5 +11,6 @@ module.exports = {
     { name: 'quality-service', cwd: './apps/quality-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' } },
     { name: 'settings-service', cwd: './apps/settings-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' } },
     { name: 'training-service', cwd: './apps/training-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' } },
+    { name: 'notification-service', cwd: './apps/notification-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' } },
   ],
 }

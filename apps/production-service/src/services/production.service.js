@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, Batch, Tool } = require('../models')
-const { AppError, NotFoundError } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, emitEvent } = require('@aerospace/shared-utils')
 
 class ProductionService {
 
@@ -42,7 +42,9 @@ class ProductionService {
     if (lines.length > 0) {
       await RouteCardLine.bulkCreate(lines.map((l) => ({ ...l, routeCardId: card.id })))
     }
-    return this.findRouteCardById(card.id)
+    const result = await this.findRouteCardById(card.id)
+    emitEvent('route_card.created', { routeCardId: card.id, routeCardNumber: card.routeCardNumber, productName: card.productName })
+    return result
   }
 
   async findRouteCardById(id) {

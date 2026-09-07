@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord, ExternalTraining } = require('../models')
-const { AppError, NotFoundError, ValidationError, decryptAssociations } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
 
 function generateId(prefix, num) {
   return `${prefix}-${new Date().getFullYear()}-${String(num).padStart(3, '0')}`
@@ -235,6 +235,10 @@ class TrainingService {
           })
         }
       }
+      emitEvent('training.assigned', { assignmentId: assignment.id, assignmentId2: assignment.assignmentId, userId: data.userId, planName: plan?.name })
+    } else {
+      emitEvent('training.assigned', { assignmentId: assignment.id, assignmentId2: assignment.assignmentId, userId: data.userId })
+    }
     } else if (data.trainingItemId) {
       await TrainingRecord.create({
         assignmentId: assignment.id,

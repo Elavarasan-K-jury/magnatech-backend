@@ -31,6 +31,10 @@
     "test:quality": "npm run test --workspace=apps/quality-service",
     "dev:settings": "npm run dev --workspace=apps/settings-service",
     "test:settings": "npm run test --workspace=apps/settings-service",
+    "dev:training": "npm run dev --workspace=apps/training-service",
+    "test:training": "npm run test --workspace=apps/training-service",
+    "dev:notification": "npm run dev --workspace=apps/notification-service",
+    "test:notification": "npm run test --workspace=apps/notification-service",
     "seed:initial": "npm run seed:initial --workspace=apps/auth-service",
     "seed:demo": "npm run seed:demo --workspace=apps/quality-service"
   },

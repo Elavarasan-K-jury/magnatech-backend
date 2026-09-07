@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement } = require('../models')
-const { NotFoundError, AppError } = require('@aerospace/shared-utils')
+const { NotFoundError, AppError, emitEvent } = require('@aerospace/shared-utils')
 
 const FREQ_DAYS = { Daily: 1, Weekly: 7, Monthly: 30, Quarterly: 90, 'Half Year': 180, Yearly: 365 }
 
@@ -159,12 +159,14 @@ class MaintenanceService {
     const pmId = data.pmId || await this.nextPmId()
     const checkpoints = (Array.isArray(data.checkpoints) ? data.checkpoints : [])
       .map((c, i) => ({ id: c.id || `cp-${Date.now()}-${i}`, text: c.text }))
-    return PlannedMaintenance.create({
+    const pm = await PlannedMaintenance.create({
       ...data,
       pmId,
       checkpoints,
       status: data.status || 'Active',
     })
+    emitEvent('planned_maintenance.created', { pmId: pm.id, pmNumber: pm.pmId, machineName: pm.machineName, frequency: pm.frequency })
+    return pm
   }
 
   async findPlannedMaintenanceById(id) {

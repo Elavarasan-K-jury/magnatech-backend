@@ -482,11 +482,16 @@ class QualityService {
     const { indexParts, materialProcesses, characteristics, ...headerData } = data
     const report = await FAIReport.findByPk(id)
     if (!report) throw new NotFoundError('FAI Report')
+    const oldStatus = report.status
     await report.update(headerData)
     if (indexParts !== undefined) { await FAIIndexPart.destroy({ where: { faiReportId: id } }); if (indexParts.length) await FAIIndexPart.bulkCreate(indexParts.map((p) => ({ ...p, faiReportId: id }))) }
     if (materialProcesses !== undefined) { await FAIMaterialProcess.destroy({ where: { faiReportId: id } }); if (materialProcesses.length) await FAIMaterialProcess.bulkCreate(materialProcesses.map((m) => ({ ...m, faiReportId: id }))) }
     if (characteristics !== undefined) { await FAILine.destroy({ where: { faiReportId: id } }); if (characteristics.length) await FAILine.bulkCreate(characteristics.map((c) => ({ ...c, faiReportId: id }))) }
-    return this.findFAIReportById(id)
+    const result = await this.findFAIReportById(id)
+    if (headerData.status && headerData.status !== oldStatus) {
+      try { const { emitEvent } = require('@aerospace/shared-utils'); await emitEvent('quality.fai.status_changed', { reportId: id, faiNo: result.faiNo, oldStatus, newStatus: headerData.status }) } catch {}
+    }
+    return result
   }
 
   async deleteFAIReport(id) {
@@ -937,6 +942,9 @@ class QualityService {
         update.nextDueDate = this.addMonths(plan.lastCalibrationDate, months)
       }
       await plan.update(update)
+      if (update.nextDueDate && update.nextDueDate < new Date().toISOString().slice(0, 10)) {
+        try { const { emitEvent } = require('@aerospace/shared-utils'); await emitEvent('calibration.due', { instrumentId: inst.id, instrumentName: inst.instrumentName, nextDueDate: update.nextDueDate }) } catch {}
+      }
     }
     await invalidateQualityCaches()
     return inst
@@ -1221,8 +1229,13 @@ class QualityService {
 
   async updateNonConformanceReport(id, data) {
     const ncr = await this.findNonConformanceReportById(id)
+    const oldStatus = ncr.status
     await ncr.update(data)
-    return this.findNonConformanceReportById(id)
+    const result = await this.findNonConformanceReportById(id)
+    if (data.status && data.status !== oldStatus) {
+      try { const { emitEvent } = require('@aerospace/shared-utils'); await emitEvent('quality.ncr.status_changed', { ncrId: id, ncNumber: ncr.ncNumber, oldStatus, newStatus: data.status }) } catch {}
+    }
+    return result
   }
 
   async deleteNonConformanceReport(id) {
@@ -1333,7 +1346,20 @@ class QualityService {
     if (Array.isArray(preventiveActions) && preventiveActions.length > 0) {
       await PreventiveAction.bulkCreate(preventiveActions.map((pa) => ({ ...pa, complaintId: complaint.id })))
     }
-    return this.findCustomerComplaintById(complaint.id)
+    const result = await this.findCustomerComplaintById(complaint.id)
+    try {
+      const { emitEvent } = require('@aerospace/shared-utils')
+      await emitEvent('quality.customer_complaint.created', {
+        complaintId: result.id,
+        complaintNumber: result.complaintNumber,
+        customerName: result.customerName,
+        productName: result.productName,
+        severity: result.severity,
+      })
+    } catch (e) {
+      console.warn('Kafka emit failed:', e.message)
+    }
+    return result
   }
 
   async findCustomerComplaintById(id) {
@@ -1521,7 +1547,8 @@ class QualityService {
 
   async updateEightDReport(id, data, meta) {
     const { teamMembers, icaActions, whyRows, correctiveActions, similarProcesses, ...headerData } = data
-    await this.findEightDReportById(id)
+    const existing = await this.findEightDReportById(id)
+    const oldStatus = existing.status
 
     if (headerData.status === 'closed') {
       if (!headerData.allSectionsCompleted) throw new ValidationError('allSectionsCompleted must be true to close the report')
@@ -1552,7 +1579,11 @@ class QualityService {
       if (similarProcesses.length) await EightDSimilarProcess.bulkCreate(similarProcesses.map((s) => ({ ...s, reportId: id })))
     }
 
-    return this.findEightDReportById(id)
+    const result = await this.findEightDReportById(id)
+    if (headerData.status && headerData.status !== oldStatus) {
+      try { const { emitEvent } = require('@aerospace/shared-utils'); await emitEvent('quality.8d.status_changed', { reportId: id, reportNo: result.reportNo, oldStatus, newStatus: headerData.status }) } catch {}
+    }
+    return result
   }
 
   async updateEightDSection(id, data, meta) {

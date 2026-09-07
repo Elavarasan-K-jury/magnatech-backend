@@ -276,6 +276,27 @@ class MaterialController {
 
   /* ─────────── STOCK REGISTER ─────────── */
 
+  async findAllLocations(req, res, next) {
+    try { const result = await materialService.findAllLocations(req.query); sendSuccess(res, result.data, 'Locations fetched') }
+    catch (e) { next(e) }
+  }
+  async createLocation(req, res, next) {
+    try { const result = await materialService.createLocation(req.body, meta(req)); sendSuccess(res, result, 'Location created', 201) }
+    catch (e) { next(e) }
+  }
+  async findLocationById(req, res, next) {
+    try { const result = await materialService.findLocationById(req.params.id); sendSuccess(res, result, 'Location fetched') }
+    catch (e) { next(e) }
+  }
+  async updateLocation(req, res, next) {
+    try { const result = await materialService.updateLocation(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Location updated') }
+    catch (e) { next(e) }
+  }
+  async deleteLocation(req, res, next) {
+    try { await materialService.deleteLocation(req.params.id, meta(req)); sendSuccess(res, null, 'Location deleted') }
+    catch (e) { next(e) }
+  }
+
   async findAllStockRegister(req, res, next) {
     try { const result = await materialService.findAllStockRegister(req.query); sendSuccess(res, result.data, 'Stock register entries fetched') }
     catch (e) { next(e) }

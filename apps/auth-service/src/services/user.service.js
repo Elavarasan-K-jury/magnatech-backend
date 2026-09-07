@@ -1,6 +1,6 @@
 const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog } = require('../models')
 const { Op } = require('sequelize')
-const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
 
 async function invalidateUserPermsCache(userId) {
   if (userId) await redisDel(`perms:${userId}`)
@@ -102,13 +102,15 @@ class UserService {
         canDelete: pa.canDelete || false,
       }))
       await UserPermission.bulkCreate(entries)
-    } else if (!roleHasAllAccess && permissionIds && permissionIds.length > 0) {
+    } else     if (!roleHasAllAccess && permissionIds && permissionIds.length > 0) {
       const perms = await Permission.findAll({ where: { id: permissionIds } })
       const entries = perms.map((p) => ({ userId: user.id, permissionId: p.id, canView: true, canCreate: true, canEdit: true, canDelete: true }))
       await UserPermission.bulkCreate(entries)
     }
 
-    return this.findById(user.id)
+    const result = await this.findById(user.id)
+    emitEvent('auth.user.created', { userId: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, roleId: user.roleId })
+    return result
   }
 
   async update(id, data) {
@@ -132,7 +134,9 @@ class UserService {
     if (data.aboutMe !== undefined) updates.aboutMe = data.aboutMe
 
     await user.update(updates)
-    return this.findById(user.id)
+    const result = await this.findById(user.id)
+    emitEvent('auth.user.updated', { userId: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName })
+    return result
   }
 
   async delete(id) {
