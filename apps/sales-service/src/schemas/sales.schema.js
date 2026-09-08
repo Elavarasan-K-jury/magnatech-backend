@@ -14,18 +14,18 @@ const CreateSalesCustomerInput = z.object({
   customerId: requiredString('CUST-001'),
   contactPerson1: requiredString('John Doe'),
   contactPerson2: z.string().optional().openapi({ example: 'Jane Doe' }),
-  phone1: requiredString('+91-9876543210'),
-  phone2: z.string().optional().openapi({ example: '+91-9876543211' }),
+  phone1: requiredString('+9988776655'),
+  phone2: z.string().optional().openapi({ example: '+9988776655' }),
   email1: z.string().email().optional().openapi({ example: 'john@acme.com' }),
   email2: z.string().email().optional().openapi({ example: 'jane@acme.com' }),
   addressLine1: requiredString('123 Main St'),
   addressLine2: requiredString('Andheri East'),
   addressLine3: z.string().optional().openapi({ example: 'Mumbai' }),
   addressLine4: z.string().optional().openapi({ example: 'Maharashtra' }),
-  gstinNo: requiredString('27AABCU9603R1ZN'),
+  gstinNo: z.string().optional().openapi({ example: '27AABCU9603R1ZN' }),
   panNo: z.string().optional().openapi({ example: 'ABCDE1234F' }),
   isCustomerActive: z.boolean().default(true).openapi({ example: true }),
-  customerSegment: z.enum(['Aerospace', 'General Engineering', 'Automotive']).openapi({ example: 'Aerospace' }),
+  customerSegment: z.string().optional().default('Aerospace').openapi({ example: 'Aerospace' }),
 }).openapi('CreateSalesCustomerInput')
 
 const updateOptionalString = (example) =>
