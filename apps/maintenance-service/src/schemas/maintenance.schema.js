@@ -15,6 +15,7 @@ const CreateMachineInput = z.object({
   status: z.string().min(1).openapi({ example: 'Active' }),
   installationDate: z.string().nullish().openapi({ example: '2024-01-15' }),
   maintenanceTypes: z.array(z.string()).nullish().openapi({ example: ['Monthly', 'Quarterly'] }),
+  specification: z.string().nullish().openapi({ example: 'Max RPM: 12000, Travel: 800x500x400mm' }),
   remarks: z.string().nullish().openapi({ example: 'New machine' }),
 }).openapi('CreateMachineInput')
 

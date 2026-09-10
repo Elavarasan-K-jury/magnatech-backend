@@ -22,6 +22,9 @@ const CreateProductInput = z.object({
   status: z.enum(['Active', 'Inactive']).nullish().openapi({ example: 'Active' }),
   sourceOrderNumber: z.string().nullish().openapi({ example: 'CO-2024-001' }),
   sourceCustomer: z.string().nullish().openapi({ example: 'Acme Corp' }),
+  rmWeight: z.number().nullish().openapi({ example: 10.5 }),
+  finishedGoodsWeight: z.number().nullish().openapi({ example: 8.2 }),
+  scrapWeight: z.number().nullish().openapi({ example: 2.07 }),
 }).openapi('CreateProductInput')
 
 const UpdateProductInput = CreateProductInput.partial().openapi('UpdateProductInput')
@@ -36,9 +39,6 @@ const CreatePartInput = z.object({
   drawingRevision: z.string().nullish().openapi({ example: 'C' }),
   make: z.array(z.string()).nullish().openapi({ example: ['Make', 'Buy'] }),
   manufacturingNo: z.array(z.string()).nullish().openapi({ example: ['MN-001', 'MN-002'] }),
-  rmWeight: z.number().nullish().openapi({ example: 10.5 }),
-  finishedGoodsWeight: z.number().nullish().openapi({ example: 8.2 }),
-  scrapWeight: z.number().nullish().openapi({ example: 2.07 }),
 }).openapi('CreatePartInput')
 
 const UpdatePartInput = CreatePartInput.partial().openapi('UpdatePartInput')

@@ -15,6 +15,7 @@ MachineDetail.init(
     installationDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'installation_date' },
     lastMaintenanceDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'last_maintenance_date' },
     maintenanceTypes: { type: DataTypes.JSON, allowNull: false, defaultValue: [], field: 'maintenance_types' },
+    specification: { type: DataTypes.STRING(500), allowNull: true },
     remarks: { type: DataTypes.STRING, allowNull: true },
   },
   { sequelize, tableName: 'machine_details', paranoid: true }

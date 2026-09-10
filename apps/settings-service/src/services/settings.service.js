@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { SupplierScope, CustomerSegment, NameConfiguration } = require('../models')
+const { SupplierScope, CustomerSegment, NameConfiguration, MachineType } = require('../models')
 const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
 
 class SettingsService {
@@ -80,6 +80,45 @@ class SettingsService {
   async deleteCustomerSegment(id) {
     const segment = await this.findCustomerSegmentById(id)
     await segment.destroy()
+    return { id }
+  }
+
+  /* ─────────── MACHINE TYPE ─────────── */
+
+  async findAllMachineTypes(query) {
+    const { search, isActive, page = 1, limit = 100 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
+    const offset = (page - 1) * limit
+    const { rows, count } = await MachineType.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['name', 'ASC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createMachineType(data) {
+    return MachineType.create(data)
+  }
+
+  async findMachineTypeById(id) {
+    const mt = await MachineType.findByPk(id)
+    if (!mt) throw new NotFoundError('Machine Type')
+    return mt
+  }
+
+  async updateMachineType(id, data) {
+    const mt = await this.findMachineTypeById(id)
+    await mt.update(data)
+    return mt
+  }
+
+  async deleteMachineType(id) {
+    const mt = await this.findMachineTypeById(id)
+    await mt.destroy()
     return { id }
   }
 

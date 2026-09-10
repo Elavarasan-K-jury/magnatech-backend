@@ -21,6 +21,9 @@ Product.init(
     status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'Active', field: 'status' },
     sourceOrderNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'source_order_number' },
     sourceCustomer: { type: DataTypes.STRING(200), allowNull: true, field: 'source_customer' },
+    rmWeight: { type: DataTypes.DECIMAL(10, 3), allowNull: true, field: 'rm_weight' },
+    finishedGoodsWeight: { type: DataTypes.DECIMAL(10, 3), allowNull: true, field: 'finished_goods_weight' },
+    scrapWeight: { type: DataTypes.DECIMAL(10, 3), allowNull: true, field: 'scrap_weight' },
   },
   { sequelize, tableName: 'products', paranoid: true }
 )

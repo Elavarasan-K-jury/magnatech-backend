@@ -14,9 +14,6 @@ Part.init(
     drawingRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'drawing_revision' },
     make: { type: DataTypes.JSON, allowNull: true, field: 'make' },
     manufacturingNo: { type: DataTypes.JSON, allowNull: true, field: 'manufacturing_no' },
-    rmWeight: { type: DataTypes.DECIMAL(10, 3), allowNull: true, field: 'rm_weight' },
-    finishedGoodsWeight: { type: DataTypes.DECIMAL(10, 3), allowNull: true, field: 'finished_goods_weight' },
-    scrapWeight: { type: DataTypes.DECIMAL(10, 3), allowNull: true, field: 'scrap_weight' },
   },
   { sequelize, tableName: 'parts', paranoid: true }
 )

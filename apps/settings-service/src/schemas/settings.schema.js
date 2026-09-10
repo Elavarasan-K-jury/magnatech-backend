@@ -30,8 +30,19 @@ const UpdateNameConfigurationInput = z.object({
   })).openapi('UpdateNameConfigurationInput'),
 }).openapi('UpdateNameConfigurationInput')
 
+const CreateMachineTypeInput = z.object({
+  name: z.string().min(1).openapi({ example: 'CNC' }),
+  description: z.string().optional(),
+  isActive: z.boolean().optional().default(true),
+}).openapi('CreateMachineTypeInput')
+
+const UpdateMachineTypeInput = CreateMachineTypeInput.partial().openapi('UpdateMachineTypeInput')
+
+registry.register('CreateMachineTypeInput', CreateMachineTypeInput)
+
 module.exports = {
   CreateSupplierScopeInput, UpdateSupplierScopeInput,
   CreateCustomerSegmentInput, UpdateCustomerSegmentInput,
+  CreateMachineTypeInput, UpdateMachineTypeInput,
   UpdateNameConfigurationInput,
 }

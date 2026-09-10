@@ -56,6 +56,33 @@ class SettingsController {
     catch (e) { next(e) }
   }
 
+  /* ─────────── MACHINE TYPE ─────────── */
+
+  async findAllMachineTypes(req, res, next) {
+    try { const result = await settingsService.findAllMachineTypes(req.query); sendSuccess(res, result.data, 'Machine types fetched') }
+    catch (e) { next(e) }
+  }
+
+  async createMachineType(req, res, next) {
+    try { const result = await settingsService.createMachineType(req.body); sendSuccess(res, result, 'Machine type created', 201) }
+    catch (e) { next(e) }
+  }
+
+  async findMachineTypeById(req, res, next) {
+    try { const result = await settingsService.findMachineTypeById(req.params.id); sendSuccess(res, result, 'Machine type fetched') }
+    catch (e) { next(e) }
+  }
+
+  async updateMachineType(req, res, next) {
+    try { const result = await settingsService.updateMachineType(req.params.id, req.body); sendSuccess(res, result, 'Machine type updated') }
+    catch (e) { next(e) }
+  }
+
+  async deleteMachineType(req, res, next) {
+    try { await settingsService.deleteMachineType(req.params.id); sendSuccess(res, null, 'Machine type deleted') }
+    catch (e) { next(e) }
+  }
+
   /* ─────────── NAME CONFIGURATION ─────────── */
 
   async findAllNameConfigurations(req, res, next) {
