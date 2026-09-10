@@ -35,8 +35,10 @@ router.get('/users/:id/ips', async (req, res) => {
     }
 
     sendSuccess(res, {
-      userId: user.id,
+      id: user.id,
       email: user.email,
+      firstName: user.firstName,
+      lastName: user.lastName,
       ipRestrictionEnabled: user.ipRestrictionEnabled,
       allowedIps: user.allowedIps || []
     })

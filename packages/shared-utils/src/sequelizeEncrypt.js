@@ -127,6 +127,14 @@ function createEncryptHooks(encryptedFields, modelName) {
     },
 
     /**
+     * After Create hook: decrypt fields so the returned instance is readable
+     * (afterFind does NOT fire on create/save operations)
+     */
+    async afterCreate(instance) {
+      await decryptRecordFields(instance, encryptedFields, modelName)
+    },
+
+    /**
      * Before Update hook: encrypt fields before UPDATE
      * Only encryptes if the encrypted fields actually changed
      */
@@ -138,6 +146,14 @@ function createEncryptHooks(encryptedFields, modelName) {
       if (fieldsToEncrypt.length === 0) return
 
       await encryptRecordFields(instance, fieldsToEncrypt, modelName)
+    },
+
+    /**
+     * After Update hook: decrypt fields so the returned instance is readable
+     * (afterFind does NOT fire on create/save operations)
+     */
+    async afterUpdate(instance) {
+      await decryptRecordFields(instance, encryptedFields, modelName)
     },
 
     /**
@@ -185,7 +201,9 @@ function encryptFields(model, fields, options = {}) {
 
   // Register hooks
   model.addHook('beforeCreate', hooks.beforeCreate)
+  model.addHook('afterCreate', hooks.afterCreate)
   model.addHook('beforeUpdate', hooks.beforeUpdate)
+  model.addHook('afterUpdate', hooks.afterUpdate)
   model.addHook('afterFind', hooks.afterFind)
 
   if (options.bulkCreate !== false) {

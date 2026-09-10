@@ -334,6 +334,7 @@ class UserService {
       avatarUrl: user.avatarUrl || undefined,
       aboutMe: user.aboutMe || undefined,
       lastLoginAt: user.lastLoginAt,
+      ipRestrictionEnabled: user.ipRestrictionEnabled || false,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     }

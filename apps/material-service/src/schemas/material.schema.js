@@ -7,52 +7,52 @@ extendZodWithOpenApi(z)
 const OrderRegisterCustomerRef = z.object({
   id: z.string().uuid(),
   name: z.string(),
-}).passthrough().optional()
+}).passthrough().nullish()
 
 const CreateOrderRegisterInput = z.object({
   orderNumber: z.string().min(1).openapi({ example: 'ORD-2024-001' }),
-  customerId: z.string().uuid().optional().openapi({ example: 'uuid' }),
-  contractRef: z.string().optional().openapi({ example: 'CTR-001' }),
-  description: z.string().optional(),
+  customerId: z.string().uuid().nullish().openapi({ example: 'uuid' }),
+  contractRef: z.string().nullish().openapi({ example: 'CTR-001' }),
+  description: z.string().nullish(),
   quantity: z.number().positive(),
-  unit: z.string().optional(),
-  expectedDate: z.string().optional(),
-  status: z.string().optional().default('pending'),
+  unit: z.string().nullish(),
+  expectedDate: z.string().nullish(),
+  status: z.string().nullish().default('pending'),
 }).openapi('CreateOrderRegisterInput')
 
 const UpdateOrderRegisterInput = CreateOrderRegisterInput.partial().openapi('UpdateOrderRegisterInput')
 
 const MaterialInwardLineInput = z.object({
-  partId: z.string().uuid().optional(),
-  materialCode: z.string().optional(),
+  partId: z.string().uuid().nullish(),
+  materialCode: z.string().nullish(),
   quantity: z.number().positive(),
-  storageRackNo: z.string().optional(),
-  rmPricePerPiece: z.number().positive().optional(),
-  heatCode: z.string().optional(),
+  storageRackNo: z.string().nullish(),
+  rmPricePerPiece: z.number().positive().nullish(),
+  heatCode: z.string().nullish(),
 })
 
 const CreateMaterialInwardInput = z.object({
   challanNo: z.string().min(1).openapi({ example: 'MI-2024-001' }),
-  challanDate: z.string().optional(),
-  customerId: z.string().uuid().optional(),
-  materialType: z.string().optional().openapi({ example: 'Customer Material' }),
-  exciseChallanNo: z.string().optional(),
-  exciseChallanDate: z.string().optional(),
+  challanDate: z.string().nullish(),
+  customerId: z.string().uuid().nullish(),
+  materialType: z.string().nullish().openapi({ example: 'Customer Material' }),
+  exciseChallanNo: z.string().nullish(),
+  exciseChallanDate: z.string().nullish(),
   lines: z.array(MaterialInwardLineInput).min(1),
-  notes: z.string().optional(),
+  notes: z.string().nullish(),
 }).openapi('CreateMaterialInwardInput')
 
 const UpdateMaterialInwardInput = CreateMaterialInwardInput.partial().openapi('UpdateMaterialInwardInput')
 
 const CreateBatchInput = z.object({
   batchNumber: z.string().min(1).openapi({ example: 'BATCH-2024-001' }),
-  materialInwardLineId: z.string().uuid().optional(),
-  description: z.string().optional(),
-  remarks: z.string().optional(),
+  materialInwardLineId: z.string().uuid().nullish(),
+  description: z.string().nullish(),
+  remarks: z.string().nullish(),
   quantity: z.number().positive(),
-  unit: z.string().optional(),
-  alloyType: z.string().optional(),
-  heatNumber: z.string().optional(),
+  unit: z.string().nullish(),
+  alloyType: z.string().nullish(),
+  heatNumber: z.string().nullish(),
 }).openapi('CreateBatchInput')
 
 const UpdateBatchInput = CreateBatchInput.partial().openapi('UpdateBatchInput')
@@ -60,68 +60,68 @@ const UpdateBatchInput = CreateBatchInput.partial().openapi('UpdateBatchInput')
 const SplitBatchInput = z.object({
   childBatchNumber: z.string().min(1),
   childQuantity: z.number().positive(),
-  description: z.string().optional(),
-  remarks: z.string().optional(),
+  description: z.string().nullish(),
+  remarks: z.string().nullish(),
 }).openapi('SplitBatchInput')
 
 const DCLineInput = z.object({
-  sourceChallanLineId: z.string().uuid().optional(),
-  description: z.string().optional(),
+  sourceChallanLineId: z.string().uuid().nullish(),
+  description: z.string().nullish(),
   quantity: z.number().positive(),
-  remarks: z.string().optional(),
+  remarks: z.string().nullish(),
 })
 
 const CreateDeliveryChallanInput = z.object({
   dcNumber: z.string().min(1).openapi({ example: 'DC-2024-001' }),
   direction: z.enum(['to-customer', 'to-supplier']).openapi({ example: 'to-customer' }),
-  customerId: z.string().uuid().optional(),
-  supplierId: z.string().uuid().optional(),
-  dcDate: z.string().optional(),
-  dcType: z.string().optional(),
-  modeOfDispatch: z.string().optional(),
-  customerReference: z.string().optional(),
-  referenceDate: z.string().optional(),
-  generalComment: z.string().optional(),
+  customerId: z.string().uuid().nullish(),
+  supplierId: z.string().uuid().nullish(),
+  dcDate: z.string().nullish(),
+  dcType: z.string().nullish(),
+  modeOfDispatch: z.string().nullish(),
+  customerReference: z.string().nullish(),
+  referenceDate: z.string().nullish(),
+  generalComment: z.string().nullish(),
   lines: z.array(DCLineInput).min(1),
 }).openapi('CreateDeliveryChallanInput')
 
 const UpdateDeliveryChallanInput = z.object({
-  dcNumber: z.string().min(1).optional(),
-  direction: z.enum(['to-customer', 'to-supplier']).optional(),
-  customerId: z.string().uuid().optional(),
-  supplierId: z.string().uuid().optional(),
-  dcDate: z.string().optional(),
-  dcType: z.string().optional(),
-  modeOfDispatch: z.string().optional(),
-  customerReference: z.string().optional(),
-  referenceDate: z.string().optional(),
-  generalComment: z.string().optional(),
-  lines: z.array(DCLineInput).optional(),
+  dcNumber: z.string().min(1).nullish(),
+  direction: z.enum(['to-customer', 'to-supplier']).nullish(),
+  customerId: z.string().uuid().nullish(),
+  supplierId: z.string().uuid().nullish(),
+  dcDate: z.string().nullish(),
+  dcType: z.string().nullish(),
+  modeOfDispatch: z.string().nullish(),
+  customerReference: z.string().nullish(),
+  referenceDate: z.string().nullish(),
+  generalComment: z.string().nullish(),
+  lines: z.array(DCLineInput).nullish(),
 }).openapi('UpdateDeliveryChallanInput')
 
 const POItemInput = z.object({
   partNumber: z.string().min(1).openapi({ example: 'PRT-001' }),
-  description: z.string().optional(),
-  revision: z.string().optional(),
+  description: z.string().nullish(),
+  revision: z.string().nullish(),
   quantity: z.number().positive(),
-  requiredDate: z.string().optional(),
-  note: z.string().optional(),
-  unitPrice: z.number().positive().optional(),
-  discount: z.number().min(0).optional().default(0),
+  requiredDate: z.string().nullish(),
+  note: z.string().nullish(),
+  unitPrice: z.number().positive().nullish(),
+  discount: z.number().min(0).nullish().default(0),
 })
 
 const CreatePurchaseOrderInput = z.object({
   poNumber: z.string().min(1).openapi({ example: 'PO-2024-001' }),
   supplierId: z.string().uuid(),
-  poDate: z.string().optional(),
-  supplierReference: z.string().optional(),
-  supplierReferenceDate: z.string().optional(),
-  currency: z.string().optional().default('Rs'),
-  notes: z.string().optional(),
-  requiredDate: z.string().optional(),
-  notLaterDate: z.string().optional(),
+  poDate: z.string().nullish(),
+  supplierReference: z.string().nullish(),
+  supplierReferenceDate: z.string().nullish(),
+  currency: z.string().nullish().default('Rs'),
+  notes: z.string().nullish(),
+  requiredDate: z.string().nullish(),
+  notLaterDate: z.string().nullish(),
   items: z.array(POItemInput).min(1),
-  termIds: z.array(z.string().uuid()).optional(),
+  termIds: z.array(z.string().uuid()).nullish(),
 }).openapi('CreatePurchaseOrderInput')
 
 const UpdatePurchaseOrderInput = CreatePurchaseOrderInput.partial().openapi('UpdatePurchaseOrderInput')
@@ -129,150 +129,150 @@ const UpdatePurchaseOrderInput = CreatePurchaseOrderInput.partial().openapi('Upd
 const CreateVendorInput = z.object({
   name: z.string().min(1).openapi({ example: 'Acme Supply Co.' }),
   code: z.string().min(1).openapi({ example: 'VEN-001' }),
-  contactPerson: z.string().optional(),
-  email: z.string().email().optional(),
-  phone: z.string().optional(),
-  address: z.string().optional(),
+  contactPerson: z.string().nullish(),
+  email: z.string().email().nullish(),
+  phone: z.string().nullish(),
+  address: z.string().nullish(),
   addressLine1: z.string().min(1).openapi({ example: '123 Industrial Area' }),
   addressLine2: z.string().min(1).openapi({ example: 'Phase 2' }),
-  addressLine3: z.string().optional(),
-  addressLine4: z.string().optional(),
+  addressLine3: z.string().nullish(),
+  addressLine4: z.string().nullish(),
   taxId: z.string().min(1).openapi({ example: '27AABCU9603R1ZN' }),
-  gstDocUrl: z.string().optional().openapi({ example: 'https://.../gst-certificate.pdf' }),
-  panDocUrl: z.string().optional().openapi({ example: 'https://.../pan-card.pdf' }),
-  registrationFormUrl: z.string().optional().openapi({ example: 'https://.../vendor-registration-form.pdf' }),
-  supplierScope: z.string().optional().openapi({ example: 'Raw Material' }),
-  isActive: z.boolean().optional().default(true),
+  gstDocUrl: z.string().nullish().openapi({ example: 'https://.../gst-certificate.pdf' }),
+  panDocUrl: z.string().nullish().openapi({ example: 'https://.../pan-card.pdf' }),
+  registrationFormUrl: z.string().nullish().openapi({ example: 'https://.../vendor-registration-form.pdf' }),
+  supplierScope: z.string().nullish().openapi({ example: 'Raw Material' }),
+  isActive: z.boolean().nullish().default(true),
 }).openapi('CreateVendorInput')
 
 const UpdateVendorInput = CreateVendorInput.partial().openapi('UpdateVendorInput')
 
 const CreateInventoryAllocationInput = z.object({
   batchId: z.string().uuid().openapi({ example: 'uuid' }),
-  workOrderId: z.string().uuid().optional(),
+  workOrderId: z.string().uuid().nullish(),
   allocatedQuantity: z.number().positive(),
-  allocatedTo: z.string().optional(),
-  notes: z.string().optional(),
+  allocatedTo: z.string().nullish(),
+  notes: z.string().nullish(),
 }).openapi('CreateInventoryAllocationInput')
 
 const UpdateInventoryAllocationInput = CreateInventoryAllocationInput.partial().openapi('UpdateInventoryAllocationInput')
 
 const CreatePOTermInput = z.object({
   text: z.string().min(1),
-  isDefault: z.boolean().optional().default(false),
+  isDefault: z.boolean().nullish().default(false),
 }).openapi('CreatePOTermInput')
 
 const UpdatePOTermInput = z.object({
-  text: z.string().min(1).optional(),
-  isDefault: z.boolean().optional(),
-  isActive: z.boolean().optional(),
+  text: z.string().min(1).nullish(),
+  isDefault: z.boolean().nullish(),
+  isActive: z.boolean().nullish(),
 }).openapi('UpdatePOTermInput')
 
 const CreateCustomerInput = z.object({
   name: z.string().min(1),
   code: z.string().min(1),
-  contactPerson: z.string().optional(),
-  email: z.string().email().optional(),
-  phone: z.string().optional(),
-  address: z.string().optional(),
-  taxId: z.string().optional(),
+  contactPerson: z.string().nullish(),
+  email: z.string().email().nullish(),
+  phone: z.string().nullish(),
+  address: z.string().nullish(),
+  taxId: z.string().nullish(),
 }).openapi('CreateCustomerInput')
 
 const CreateStockRegisterInput = z.object({
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
-  description: z.string().optional(),
-  unit: z.string().optional(),
-  locationBin: z.string().optional(),
-  currentStock: z.number().positive().optional().default(0),
-  reorderLevel: z.number().positive().optional(),
+  description: z.string().nullish(),
+  unit: z.string().nullish(),
+  locationBin: z.string().nullish(),
+  currentStock: z.number().positive().nullish().default(0),
+  reorderLevel: z.number().positive().nullish(),
 }).openapi('CreateStockRegisterInput')
 
 const UpdateStockRegisterInput = CreateStockRegisterInput.partial().openapi('UpdateStockRegisterInput')
 
 const CreateLocationInput = z.object({
   name: z.string().min(1).openapi({ example: 'Aisle-01 Rack-A' }),
-  code: z.string().optional(),
-  description: z.string().optional(),
+  code: z.string().nullish(),
+  description: z.string().nullish(),
 }).openapi('CreateLocationInput')
 
 const UpdateLocationInput = CreateLocationInput.partial().openapi('UpdateLocationInput')
 
 const CreateMaterialIssueInput = z.object({
   issueNo: z.string().min(1).openapi({ example: 'MI-2024-001' }),
-  date: z.string().optional(),
+  date: z.string().nullish(),
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
-  description: z.string().optional(),
+  description: z.string().nullish(),
   quantityIssued: z.number().positive(),
-  issuedTo: z.string().optional(),
-  mrNumber: z.string().optional(),
-  mrRequirementId: z.string().uuid().nullable().optional(),
-  remarks: z.string().optional(),
+  issuedTo: z.string().nullish(),
+  mrNumber: z.string().nullish(),
+  mrRequirementId: z.string().uuid().nullable().nullish(),
+  remarks: z.string().nullish(),
 }).openapi('CreateMaterialIssueInput')
 
 const UpdateMaterialIssueInput = CreateMaterialIssueInput.partial().openapi('UpdateMaterialIssueInput')
 
 const CreateMaterialReturnInput = z.object({
   returnNo: z.string().min(1).openapi({ example: 'MRN-2024-001' }),
-  returnNoteNo: z.string().optional(),
-  date: z.string().optional(),
-  issueNo: z.string().optional(),
-  msIssueId: z.string().uuid().nullable().optional(),
-  mrNumber: z.string().optional(),
+  returnNoteNo: z.string().nullish(),
+  date: z.string().nullish(),
+  issueNo: z.string().nullish(),
+  msIssueId: z.string().uuid().nullable().nullish(),
+  mrNumber: z.string().nullish(),
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
-  description: z.string().optional(),
-  quantityIssued: z.number().optional(),
+  description: z.string().nullish(),
+  quantityIssued: z.number().nullish(),
   quantityReturned: z.number().positive(),
-  reason: z.string().optional(),
-  remarks: z.string().optional(),
+  reason: z.string().nullish(),
+  remarks: z.string().nullish(),
 }).openapi('CreateMaterialReturnInput')
 
 const UpdateMaterialReturnInput = CreateMaterialReturnInput.partial().openapi('UpdateMaterialReturnInput')
 
 const CreateMaterialReturnedNoteInput = z.object({
   returnNoteNo: z.string().min(1).openapi({ example: 'MRN-2024-001' }),
-  date: z.string().optional(),
-  mrNumber: z.string().optional(),
-  mrRequirementId: z.string().uuid().nullable().optional(),
-  workOrderBatchNumber: z.string().optional(),
-  productPartNo: z.string().optional(),
+  date: z.string().nullish(),
+  mrNumber: z.string().nullish(),
+  mrRequirementId: z.string().uuid().nullable().nullish(),
+  workOrderBatchNumber: z.string().nullish(),
+  productPartNo: z.string().nullish(),
   componentPartNo: z.string().min(1).openapi({ example: 'COMP-001' }),
-  componentPartName: z.string().optional(),
-  unit: z.string().optional(),
-  quantityRequired: z.number().optional(),
-  quantityIssued: z.number().optional(),
+  componentPartName: z.string().nullish(),
+  unit: z.string().nullish(),
+  quantityRequired: z.number().nullish(),
+  quantityIssued: z.number().nullish(),
   quantityReturned: z.number().positive(),
-  reason: z.string().optional(),
-  remarks: z.string().optional(),
+  reason: z.string().nullish(),
+  remarks: z.string().nullish(),
 }).openapi('CreateMaterialReturnedNoteInput')
 
 const UpdateMaterialReturnedNoteInput = CreateMaterialReturnedNoteInput.partial().openapi('UpdateMaterialReturnedNoteInput')
 
 const CreateMaterialRequirementInput = z.object({
-  mrNumber: z.string().optional(),
-  workOrderId: z.string().optional(),
-  workOrderBatchNumber: z.string().optional(),
-  workOrderDate: z.string().optional(),
-  productPartNo: z.string().optional(),
-  productPartName: z.string().optional(),
+  mrNumber: z.string().nullish(),
+  workOrderId: z.string().nullish(),
+  workOrderBatchNumber: z.string().nullish(),
+  workOrderDate: z.string().nullish(),
+  productPartNo: z.string().nullish(),
+  productPartName: z.string().nullish(),
   componentPartNo: z.string().min(1).openapi({ example: 'COMP-001' }),
-  componentPartName: z.string().optional(),
-  unit: z.string().optional(),
+  componentPartName: z.string().nullish(),
+  unit: z.string().nullish(),
   quantityRequired: z.number().positive().openapi({ example: 2 }),
   quantityTotal: z.number().positive().openapi({ example: 100 }),
-  issuedQuantity: z.number().nonnegative().optional().default(0),
-  status: z.string().optional().default('Open'),
+  issuedQuantity: z.number().nonnegative().nullish().default(0),
+  status: z.string().nullish().default('Open'),
 }).openapi('CreateMaterialRequirementInput')
 
 const UpdateMaterialRequirementInput = CreateMaterialRequirementInput.partial().openapi('UpdateMaterialRequirementInput')
 
 const CreateRejectionReturnInput = z.object({
   rejectionNo: z.string().min(1).openapi({ example: 'RR-2024-001' }),
-  date: z.string().optional(),
+  date: z.string().nullish(),
   supplierName: z.string().min(1),
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
   quantityRejected: z.number().positive(),
-  reason: z.string().optional(),
-  returnStatus: z.string().optional().default('pending'),
+  reason: z.string().nullish(),
+  returnStatus: z.string().nullish().default('pending'),
 }).openapi('CreateRejectionReturnInput')
 
 const UpdateRejectionReturnInput = CreateRejectionReturnInput.partial().openapi('UpdateRejectionReturnInput')
@@ -281,7 +281,7 @@ const ReturnLineInput = z.object({
   purchaseInwardLineId: z.string().uuid(),
   denote: z.string().min(1).openapi({ example: 'RD-001' }),
   quantityReturned: z.number().positive(),
-  reason: z.string().max(500).nullable().optional(),
+  reason: z.string().max(500).nullable().nullish(),
 })
 
 const ReturnPurchaseInwardInput = z.object({
@@ -290,24 +290,24 @@ const ReturnPurchaseInwardInput = z.object({
 }).openapi('ReturnPurchaseInwardInput')
 
 const PurchaseInwardLineInput = z.object({
-  purchaseOrderLineId: z.string().uuid().nullable().optional(),
-  partNumber: z.string().nullable().optional(),
-  description: z.string().nullable().optional(),
-  revision: z.string().nullable().optional(),
-  quantityOrdered: z.number().nonnegative().nullable().optional(),
+  purchaseOrderLineId: z.string().uuid().nullable().nullish(),
+  partNumber: z.string().nullable().nullish(),
+  description: z.string().nullable().nullish(),
+  revision: z.string().nullable().nullish(),
+  quantityOrdered: z.number().nonnegative().nullable().nullish(),
   quantityReceived: z.number().positive(),
-  requiredDate: z.string().nullable().optional(),
+  requiredDate: z.string().nullable().nullish(),
 })
 
 const CreatePurchaseInwardInput = z.object({
   purchaseOrderId: z.string().uuid(),
-  supplierId: z.string().uuid().nullable().optional(),
+  supplierId: z.string().uuid().nullable().nullish(),
   supplierName: z.string().min(1),
   orderNumber: z.string().min(1).openapi({ example: 'PO-2024-001' }),
-  dcReference: z.string().nullable().optional().openapi({ example: 'DC-001' }),
-  dcDate: z.string().nullable().optional(),
-  status: z.string().nullable().optional().default('open'),
-  notes: z.string().nullable().optional(),
+  dcReference: z.string().nullable().nullish().openapi({ example: 'DC-001' }),
+  dcDate: z.string().nullable().nullish(),
+  status: z.string().nullable().nullish().default('open'),
+  notes: z.string().nullable().nullish(),
   lines: z.array(PurchaseInwardLineInput).min(1),
 }).openapi('CreatePurchaseInwardInput')
 
@@ -317,7 +317,7 @@ const InspectionLineInput = z.object({
   purchaseInwardLineId: z.string().uuid(),
   quantityAccepted: z.number().nonnegative(),
   quantityRejected: z.number().nonnegative(),
-  rejectionReason: z.string().max(500).nullable().optional(),
+  rejectionReason: z.string().max(500).nullable().nullish(),
 })
 
 const InspectPurchaseInwardInput = z.object({
