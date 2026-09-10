@@ -71,7 +71,14 @@ const UpdateQuotationLineInput = CreateQuotationLineInput.partial().openapi('Upd
 const CreateCustomerOrderLineInput = z.object({
   productId: z.string().nullish().openapi({ example: 'PRD-001' }),
   productNoName: requiredString('PRD-001 / iPhone'),
+  revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 50 }),
+  price: z.number().min(0).nullish().openapi({ example: 25.00 }),
+  orderQuantity: z.number().min(0).nullish().openapi({ example: 50 }),
+  agreedQuantity: z.number().min(0).nullish().openapi({ example: 45 }),
+  agreedDate: z.string().nullish().openapi({ example: '2024-03-01' }),
+  deliveryDate: z.string().nullish().openapi({ example: '2024-03-15' }),
+  requiredDate: z.string().nullish().openapi({ example: '2024-03-10' }),
 }).openapi('CreateCustomerOrderLineInput')
 
 const UpdateCustomerOrderLineInput = CreateCustomerOrderLineInput.partial().openapi('UpdateCustomerOrderLineInput')

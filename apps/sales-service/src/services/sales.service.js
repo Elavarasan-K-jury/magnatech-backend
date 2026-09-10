@@ -102,6 +102,8 @@ class SalesService {
   async createQuotation(data) {
     const header = data.header || data
     const lines = data.lines || []
+    const existing = await Quotation.findOne({ where: { quotationReference: header.quotationReference } })
+    if (existing) throw new AppError(409, 'Quotation reference already exists')
     const quotation = await Quotation.create({
       ...header,
       partNumberName: header.partNumberName || (lines[0] ? lines[0].productNoName : undefined),
