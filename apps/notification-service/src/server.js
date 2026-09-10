@@ -77,7 +77,7 @@ async function start() {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
 
-    await sequelize.sync({ alter: process.env.NODE_ENV !== 'production' })
+    await sequelize.sync({ alter: true })
     console.log('Database synced')
 
     await seedDefaults()

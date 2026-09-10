@@ -178,6 +178,9 @@ class SettingsService {
     { section: 'Sidebar', key: 'section_engineering', defaultName: 'Engineering / Planning', displayName: 'Engineering / Planning' },
     { section: 'Sidebar', key: 'section_admin', defaultName: 'Administration', displayName: 'Administration' },
     { section: 'Sidebar', key: 'section_settings', defaultName: 'Setting', displayName: 'Setting' },
+    { section: 'System', key: 'security_settings', defaultName: 'Security Settings', displayName: 'Security Settings' },
+    { section: 'System', key: 'performance_monitoring', defaultName: 'Performance Monitoring', displayName: 'Performance Monitoring' },
+    { section: 'System', key: 'storage_configuration', defaultName: 'Storage Configuration', displayName: 'Storage Configuration' },
   ]
 
   async findAllNameConfigurations() {
