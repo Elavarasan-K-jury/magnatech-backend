@@ -236,9 +236,6 @@ class TrainingService {
         }
       }
       emitEvent('training.assigned', { assignmentId: assignment.id, assignmentId2: assignment.assignmentId, userId: data.userId, planName: plan?.name })
-    } else {
-      emitEvent('training.assigned', { assignmentId: assignment.id, assignmentId2: assignment.assignmentId, userId: data.userId })
-    }
     } else if (data.trainingItemId) {
       await TrainingRecord.create({
         assignmentId: assignment.id,

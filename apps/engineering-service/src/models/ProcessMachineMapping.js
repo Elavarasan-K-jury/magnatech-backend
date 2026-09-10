@@ -12,6 +12,7 @@ ProcessMachineMapping.init(
     processDetailId: { type: DataTypes.STRING(100), allowNull: true, field: 'process_detail_id' },
     machineName: { type: DataTypes.STRING(200), allowNull: false, field: 'machine_name' },
     machineId: { type: DataTypes.STRING(100), allowNull: true, field: 'machine_id' },
+    alternativeMachines: { type: DataTypes.JSON, allowNull: true, field: 'alternative_machines' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
   },
   { sequelize, tableName: 'process_machine_mappings', paranoid: true }

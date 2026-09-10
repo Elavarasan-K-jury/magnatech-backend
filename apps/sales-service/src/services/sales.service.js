@@ -58,7 +58,8 @@ class SalesService {
   }
 
   async createCustomer(data) {
-    return SalesCustomer.create(data)
+    const customer = await SalesCustomer.create(data)
+    return this.findCustomerById(customer.id)
   }
 
   async findCustomerById(id) {
@@ -70,7 +71,7 @@ class SalesService {
   async updateCustomer(id, data) {
     const customer = await this.findCustomerById(id)
     await customer.update(data)
-    return customer
+    return this.findCustomerById(id)
   }
 
   async deleteCustomer(id) {

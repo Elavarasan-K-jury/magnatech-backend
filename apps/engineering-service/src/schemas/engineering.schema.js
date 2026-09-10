@@ -34,8 +34,11 @@ const CreatePartInput = z.object({
   revision: z.string().optional().openapi({ example: 'A' }),
   drawingNo: z.string().optional().openapi({ example: 'DW-2001' }),
   drawingRevision: z.string().optional().openapi({ example: 'C' }),
-  make: z.enum(['Make', 'Buy']).optional().openapi({ example: 'Make' }),
-  manufacturing: z.string().optional().openapi({ example: 'CNC Machining' }),
+  make: z.array(z.string()).optional().openapi({ example: ['Make', 'Buy'] }),
+  manufacturingNo: z.array(z.string()).optional().openapi({ example: ['MN-001', 'MN-002'] }),
+  rmWeight: z.number().optional().openapi({ example: 10.5 }),
+  finishedGoodsWeight: z.number().optional().openapi({ example: 8.2 }),
+  scrapWeight: z.number().optional().openapi({ example: 2.07 }),
 }).openapi('CreatePartInput')
 
 const UpdatePartInput = CreatePartInput.partial().openapi('UpdatePartInput')
@@ -120,6 +123,10 @@ const CreateProcessMachineMappingInput = z.object({
   processDetailId: z.string().optional().openapi({ example: 'PROC-001' }),
   machineName: z.string().min(1).openapi({ example: '5-Axis CNC Machine' }),
   machineId: z.string().optional().openapi({ example: 'MCH-001' }),
+  alternativeMachines: z.array(z.object({
+    name: z.string(),
+    id: z.string().optional(),
+  })).max(3).optional().openapi({ example: [{ name: 'Backup CNC', id: 'MCH-002' }] }),
   revision: z.string().optional().openapi({ example: 'A' }),
 }).openapi('CreateProcessMachineMappingInput')
 
