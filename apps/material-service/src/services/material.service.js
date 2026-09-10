@@ -465,7 +465,7 @@ class MaterialService {
     const offset = (page - 1) * limit
     const { rows, count } = await PurchaseOrder.findAndCountAll({
       where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
-      include: [{ association: 'supplier', attributes: ['id', 'name', 'code'] }, { association: 'lines' }],
+      include: [{ association: 'supplier', attributes: ['id', 'name', 'code'] }, { association: 'lines' }, { association: 'termSelections' }],
     })
     await decryptAssociations(rows)
     const data = await Promise.all(rows.map((r) => this._attachDeliveryInfo(r)))

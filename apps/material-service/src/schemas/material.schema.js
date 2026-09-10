@@ -106,8 +106,9 @@ const POItemInput = z.object({
   quantity: z.number().positive(),
   requiredDate: z.string().nullish(),
   note: z.string().nullish(),
-  unitPrice: z.number().positive().nullish(),
+  unitPrice: z.number().min(0).nullish(),
   discount: z.number().min(0).nullish().default(0),
+  taxableAmount: z.number().min(0).nullish(),
 })
 
 const CreatePurchaseOrderInput = z.object({
@@ -120,6 +121,10 @@ const CreatePurchaseOrderInput = z.object({
   notes: z.string().nullish(),
   requiredDate: z.string().nullish(),
   notLaterDate: z.string().nullish(),
+  cgst: z.number().min(0).nullish().default(0),
+  sgst: z.number().min(0).nullish().default(0),
+  igst: z.number().min(0).nullish().default(0),
+  totalPayableAmount: z.number().min(0).nullish().default(0),
   items: z.array(POItemInput).min(1),
   termIds: z.array(z.string().uuid()).nullish(),
 }).openapi('CreatePurchaseOrderInput')

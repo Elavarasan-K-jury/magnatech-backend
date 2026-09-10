@@ -18,6 +18,18 @@ PurchaseOrder.init(
     notLaterDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'not_later_date' },
     status: { type: DataTypes.STRING(20), defaultValue: 'draft', field: 'status' },
     revision: { type: DataTypes.INTEGER, defaultValue: 1 },
+    cgst: { type: DataTypes.DECIMAL(5, 2), allowNull: true, defaultValue: 0 },
+    sgst: { type: DataTypes.DECIMAL(5, 2), allowNull: true, defaultValue: 0 },
+    igst: { type: DataTypes.DECIMAL(5, 2), allowNull: true, defaultValue: 0 },
+    totalPayableAmount: { type: DataTypes.DECIMAL(15, 2), allowNull: true, defaultValue: 0, field: 'total_payable_amount' },
+    selectedTermIds: {
+      type: DataTypes.VIRTUAL,
+      get() {
+        const selections = this.getDataValue('termSelections') || this.get('termSelections')
+        if (!selections || !Array.isArray(selections)) return []
+        return selections.filter((s) => s.isChecked).map((s) => s.termId)
+      },
+    },
   },
   { sequelize, tableName: 'purchase_orders', paranoid: true }
 )

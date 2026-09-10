@@ -11,11 +11,12 @@ PurchaseOrderLine.init(
     partNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'part_number' },
     description: { type: DataTypes.TEXT, allowNull: true },
     revision: { type: DataTypes.STRING(50), allowNull: true },
-    quantity: { type: DataTypes.DECIMAL(15, 4), allowNull: false },
+    quantity: { type: DataTypes.INTEGER, allowNull: false },
     requiredDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'required_date' },
     note: { type: DataTypes.TEXT, allowNull: true },
-    unitPrice: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'unit_price' },
-    discount: { type: DataTypes.DECIMAL(15, 4), allowNull: true, defaultValue: 0 },
+    unitPrice: { type: DataTypes.DECIMAL(15, 2), allowNull: true, field: 'unit_price' },
+    discount: { type: DataTypes.DECIMAL(15, 2), allowNull: true, defaultValue: 0 },
+    taxableAmount: { type: DataTypes.DECIMAL(15, 2), allowNull: true, field: 'taxable_amount' },
   },
   { sequelize, tableName: 'purchase_order_lines', paranoid: true }
 )

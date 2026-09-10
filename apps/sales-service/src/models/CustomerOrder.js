@@ -13,7 +13,7 @@ CustomerOrder.init(
     productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     partNumberName: { type: DataTypes.STRING(200), allowNull: true, field: 'part_number_name' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
-    quantity: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'quantity' },
+    quantity: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity' },
     price: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'price' },
     orderQuantity: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'order_quantity' },
     agreedQuantity: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'agreed_quantity' },
