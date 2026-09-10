@@ -62,6 +62,8 @@ const CreateQuotationLineInput = z.object({
   revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 100 }),
   price: z.number().positive().nullish().openapi({ example: 2500.00 }),
+  leadTime: z.string().nullish().openapi({ example: '4 weeks' }),
+  orderReceived: z.boolean().default(false).openapi({ example: false }),
 }).openapi('CreateQuotationLineInput')
 
 const UpdateQuotationLineInput = CreateQuotationLineInput.partial().openapi('UpdateQuotationLineInput')
@@ -79,8 +81,6 @@ const SaveQuotationInput = z.object({
     quotationReference: z.string().min(1).openapi({ example: 'QTN-2024-001' }),
     date: z.string().nullish().openapi({ example: '2024-01-15' }),
     customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
-    leadTime: z.string().nullish().openapi({ example: '4 weeks' }),
-    orderReceived: z.boolean().default(false).openapi({ example: false }),
   }),
   lines: z.array(CreateQuotationLineInput).nullish(),
 }).openapi('SaveQuotationInput')

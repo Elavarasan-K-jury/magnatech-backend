@@ -10,7 +10,9 @@ QuotationLine.init(
     productNoName: { type: DataTypes.STRING(200), allowNull: false, field: 'product_no_name' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     quantity: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity' },
-    price: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'price' },
+    price: { type: DataTypes.DECIMAL(15, 2), allowNull: true, field: 'price' },
+    leadTime: { type: DataTypes.STRING(100), allowNull: true, field: 'lead_time' },
+    orderReceived: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'order_received' },
   },
   { sequelize, tableName: 'quotation_lines', paranoid: true }
 )
