@@ -430,13 +430,20 @@ class QualityService {
   async nextFaiNo() {
     const year = new Date().getFullYear()
     const prefix = `FAI-${year}-`
-    const last = await FAIReport.findOne({ where: { faiNo: { [Op.like]: `${prefix}%` } }, order: [['faiNo', 'DESC']] })
-    let seq = 1
-    if (last) {
-      const match = last.faiNo.match(/(\d+)$/)
-      if (match) seq = parseInt(match[1], 10) + 1
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const last = await FAIReport.findOne({ where: { faiNo: { [Op.like]: `${prefix}%` } }, order: [['faiNo', 'DESC']], paranoid: false })
+      let seq = 1
+      if (last) {
+        const match = last.faiNo.match(/(\d+)$/)
+        if (match) seq = parseInt(match[1], 10) + 1 + attempt
+      } else {
+        seq = 1 + attempt
+      }
+      const candidate = `${prefix}${String(seq).padStart(4, '0')}`
+      const exists = await FAIReport.findOne({ where: { faiNo: candidate }, paranoid: false })
+      if (!exists) return candidate
     }
-    return `${prefix}${String(seq).padStart(4, '0')}`
+    return `${prefix}${String(Date.now()).slice(-4)}`
   }
 
   async getBomIndexParts(productId) {

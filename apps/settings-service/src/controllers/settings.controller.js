@@ -99,6 +99,18 @@ class SettingsController {
     try { const result = await settingsService.resetNameConfigurations(); sendSuccess(res, result, 'Name configurations reset to defaults') }
     catch (e) { next(e) }
   }
+
+  /* ─────────── COMPANY ─────────── */
+
+  async getCompany(req, res, next) {
+    try { const result = await settingsService.getCompany(); sendSuccess(res, result, 'Company details fetched') }
+    catch (e) { next(e) }
+  }
+
+  async updateCompany(req, res, next) {
+    try { const result = await settingsService.updateCompany(req.body); sendSuccess(res, result, 'Company details updated') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { SettingsController, settingsController: new SettingsController() }

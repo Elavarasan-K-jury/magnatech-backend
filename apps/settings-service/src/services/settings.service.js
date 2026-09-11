@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { SupplierScope, CustomerSegment, NameConfiguration, MachineType } = require('../models')
+const { SupplierScope, CustomerSegment, NameConfiguration, MachineType, Company } = require('../models')
 const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
 
 class SettingsService {
@@ -209,6 +209,22 @@ class SettingsService {
       }
     }
     return this.findAllNameConfigurations()
+  }
+
+  /* ─────────── COMPANY ─────────── */
+
+  async getCompany() {
+    const company = await Company.findOne()
+    if (!company) {
+      return await Company.create({})
+    }
+    return company
+  }
+
+  async updateCompany(data) {
+    const company = await this.getCompany()
+    await company.update(data)
+    return company
   }
 }
 

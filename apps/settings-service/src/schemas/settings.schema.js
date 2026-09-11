@@ -40,9 +40,22 @@ const UpdateMachineTypeInput = CreateMachineTypeInput.partial().openapi('UpdateM
 
 registry.register('CreateMachineTypeInput', CreateMachineTypeInput)
 
+const UpdateCompanyInput = z.object({
+  name: z.string().nullish(),
+  address: z.string().nullish(),
+  pincode: z.string().nullish(),
+  state: z.string().nullish(),
+  country: z.string().nullish(),
+  logoUrl: z.string().nullish(),
+  gstNumber: z.string().nullish(),
+  email: z.string().nullish(),
+  phone: z.string().nullish(),
+}).openapi('UpdateCompanyInput')
+
 module.exports = {
   CreateSupplierScopeInput, UpdateSupplierScopeInput,
   CreateCustomerSegmentInput, UpdateCustomerSegmentInput,
   CreateMachineTypeInput, UpdateMachineTypeInput,
   UpdateNameConfigurationInput,
+  UpdateCompanyInput,
 }

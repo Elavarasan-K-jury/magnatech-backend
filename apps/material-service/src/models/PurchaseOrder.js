@@ -22,6 +22,17 @@ PurchaseOrder.init(
     sgst: { type: DataTypes.DECIMAL(5, 2), allowNull: true, defaultValue: 0 },
     igst: { type: DataTypes.DECIMAL(5, 2), allowNull: true, defaultValue: 0 },
     totalPayableAmount: { type: DataTypes.DECIMAL(15, 2), allowNull: true, defaultValue: 0, field: 'total_payable_amount' },
+    sameBillingShipping: { type: DataTypes.BOOLEAN, allowNull: true, defaultValue: true, field: 'same_billing_shipping' },
+    shippingAddressLine1: { type: DataTypes.TEXT, allowNull: true, field: 'shipping_address_line1' },
+    shippingAddressLine2: { type: DataTypes.TEXT, allowNull: true, field: 'shipping_address_line2' },
+    shippingAddressLine3: { type: DataTypes.TEXT, allowNull: true, field: 'shipping_address_line3' },
+    shippingAddressLine4: { type: DataTypes.TEXT, allowNull: true, field: 'shipping_address_line4' },
+    shippingState: { type: DataTypes.STRING(100), allowNull: true, field: 'shipping_state' },
+    shippingStateCode: { type: DataTypes.STRING(10), allowNull: true, field: 'shipping_state_code' },
+    shippingGstin: { type: DataTypes.STRING(20), allowNull: true, field: 'shipping_gstin' },
+    deliveryNote: { type: DataTypes.TEXT, allowNull: true, field: 'delivery_note' },
+    transportMode: { type: DataTypes.STRING(100), allowNull: true, field: 'transport_mode' },
+    paymentTerms: { type: DataTypes.STRING(200), allowNull: true, field: 'payment_terms' },
     selectedTermIds: {
       type: DataTypes.VIRTUAL,
       get() {

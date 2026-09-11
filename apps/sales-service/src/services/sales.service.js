@@ -349,11 +349,12 @@ class SalesService {
 
   async updateWorkOrder(id, data) {
     const workOrder = await this.findWorkOrderById(id)
-    if (data.quantity != null) {
+    const quantityChanged = data.quantity != null && Number(data.quantity) !== Number(workOrder.quantity)
+    if (quantityChanged) {
       await this.assertWorkOrderQuantity(data.customerOrderId || workOrder.customerOrderId, data.quantity, workOrder.id, data.partNumberName || workOrder.partNumberName)
     }
     await workOrder.update(data)
-    return workOrder
+    return this.findWorkOrderById(id)
   }
 
   async deleteWorkOrder(id) {
