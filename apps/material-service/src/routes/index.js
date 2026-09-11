@@ -24,6 +24,8 @@ const materialReturnedNoteRoutes = require('./material-returned-note.routes')
 const materialRequirementRoutes = require('./material-requirement.routes')
 const rejectionReturnRoutes = require('./rejection-return.routes')
 const purchaseInwardRoutes = require('./purchase-inward.routes')
+const { Customer, Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTermSelection, MaterialInward, MaterialInwardLine, DeliveryChallan, DeliveryChallanLine, Batch, BatchEvent, PurchaseInward, PurchaseInwardLine, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, OrderRegister } = require('../models')
+const { Op } = require('sequelize')
 
 const router = Router()
 router.use('/health', healthRoutes)
@@ -50,5 +52,51 @@ router.use('/material-requirements', materialRequirementRoutes)
 router.use('/rejection-returns', rejectionReturnRoutes)
 router.use('/purchase-inward', purchaseInwardRoutes)
 router.get('/stats', authenticate, requirePermission('MATERIAL_PO_MANAGE'), materialController.getStats)
+
+const depMap = {
+  customer: [
+    { model: 'OrderRegister', desc: 'Order Registers', check: async (id) => OrderRegister.count({ where: { customerId: id }, paranoid: false }) },
+    { model: 'MaterialInward', desc: 'Material Inwards', check: async (id) => MaterialInward.count({ where: { customerId: id }, paranoid: false }) },
+    { model: 'DeliveryChallan', desc: 'Delivery Challans', check: async (id) => DeliveryChallan.count({ where: { customerId: id }, paranoid: false }) },
+  ],
+  supplier: [
+    { model: 'PurchaseOrder', desc: 'Purchase Orders', check: async (id) => PurchaseOrder.count({ where: { supplierId: id }, paranoid: false }) },
+    { model: 'DeliveryChallan', desc: 'Delivery Challans', check: async (id) => DeliveryChallan.count({ where: { supplierId: id }, paranoid: false }) },
+  ],
+  purchaseorder: [
+    { model: 'PurchaseOrderLine', desc: 'PO Line Items', check: async (id) => PurchaseOrderLine.count({ where: { purchaseOrderId: id }, paranoid: false }) },
+    { model: 'PurchaseOrderTermSelection', desc: 'PO Term Selections', check: async (id) => PurchaseOrderTermSelection.count({ where: { purchaseOrderId: id }, paranoid: false }) },
+    { model: 'PurchaseInward', desc: 'Purchase Inwards', check: async (id) => PurchaseInward.count({ where: { purchaseOrderId: id }, paranoid: false }) },
+  ],
+  materialinward: [
+    { model: 'MaterialInwardLine', desc: 'Inward Lines', check: async (id) => MaterialInwardLine.count({ where: { materialInwardId: id }, paranoid: false }) },
+  ],
+  batch: [
+    { model: 'BatchEvent', desc: 'Batch Events', check: async (id) => BatchEvent.count({ where: { batchId: id }, paranoid: false }) },
+    { model: 'Batch (children)', desc: 'Child Batches', check: async (id) => Batch.count({ where: { parentBatchId: id }, paranoid: false }) },
+  ],
+  deliverychallan: [
+    { model: 'DeliveryChallanLine', desc: 'Challan Lines', check: async (id) => DeliveryChallanLine.count({ where: { deliveryChallanId: id }, paranoid: false }) },
+  ],
+  purchaseinward: [
+    { model: 'PurchaseInwardLine', desc: 'Inward Lines', check: async (id) => PurchaseInwardLine.count({ where: { purchaseInwardId: id }, paranoid: false }) },
+  ],
+  materialrequirement: [
+    { model: 'MaterialIssue', desc: 'Material Issues', check: async (id) => MaterialIssue.count({ where: { mrRequirementId: id }, paranoid: false }) },
+    { model: 'MaterialReturnedNote', desc: 'Material Returned Notes', check: async (id) => MaterialReturnedNote.count({ where: { mrRequirementId: id }, paranoid: false }) },
+  ],
+}
+
+router.get('/check-dependencies/:model/:id', authenticate, async (req, res) => {
+  try {
+    const { model, id } = req.params
+    const checks = depMap[model.toLowerCase()]
+    if (!checks) return res.json({ success: true, data: { dependencies: [] } })
+    const results = await Promise.all(checks.map(async (d) => ({ model: d.model, description: d.desc, count: await d.check(id) })))
+    res.json({ success: true, data: { dependencies: results } })
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message })
+  }
+})
 
 module.exports = router
