@@ -8,10 +8,21 @@ class SalesService {
   async triggerProductApproval(data) {
     const { partNumberName, revision, customerName, orderNumber } = data
     if (!partNumberName) return
-    const [productNo, ...rest] = String(partNumberName).split('/')
-    const name = rest.join('/').trim() || productNo.trim()
-    if (!productNo || !productNo.trim()) return
-    const cleanProductNo = productNo.trim()
+    const raw = String(partNumberName).trim()
+    let productNo, name
+    if (raw.includes(' - ')) {
+      const idx = raw.indexOf(' - ')
+      productNo = raw.substring(0, idx).trim()
+      name = raw.substring(idx + 3).trim()
+    } else if (raw.includes('/')) {
+      const [pn, ...rest] = raw.split('/')
+      productNo = pn.trim()
+      name = rest.join('/').trim()
+    } else {
+      productNo = raw
+      name = raw
+    }
+    if (!productNo) return
     const cleanRevision = (revision || '').trim()
     try {
       const token = signToken(
@@ -24,10 +35,10 @@ class SalesService {
         Authorization: `Bearer ${token}`,
       }
       const engPort = process.env.ENGINEERING_SERVICE_PORT || '4006'
-      const searchRes = await fetch(`http://localhost:${engPort}/api/products?search=${encodeURIComponent(cleanProductNo)}&limit=50`, { headers })
+      const searchRes = await fetch(`http://localhost:${engPort}/api/products?search=${encodeURIComponent(productNo)}&limit=50`, { headers })
       if (searchRes.ok) {
         const searchData = await searchRes.json()
-        const existingProducts = (searchData.data || []).filter((p) => p.productNo === cleanProductNo)
+        const existingProducts = (searchData.data || []).filter((p) => p.productNo === productNo)
         const revisionExists = existingProducts.some((p) => (p.revision || '').toLowerCase() === cleanRevision.toLowerCase())
         if (revisionExists) return
         const baseProduct = existingProducts[0]
@@ -35,7 +46,7 @@ class SalesService {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            productNo: cleanProductNo,
+            productNo,
             name: baseProduct ? baseProduct.name : name,
             revision: cleanRevision || undefined,
             drawingNo: baseProduct ? baseProduct.drawingNo : undefined,
