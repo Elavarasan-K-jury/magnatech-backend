@@ -7,6 +7,7 @@ QuotationLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     quotationId: { type: DataTypes.UUID, allowNull: false, field: 'quotation_id' },
+    productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     productNoName: { type: DataTypes.STRING(200), allowNull: false, field: 'product_no_name' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     quantity: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity' },

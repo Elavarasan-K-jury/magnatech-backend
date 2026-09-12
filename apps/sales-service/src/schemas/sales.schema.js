@@ -58,6 +58,7 @@ const UpdateQuotationInput = CreateQuotationInput.partial().openapi('UpdateQuota
 /* ─────────── QUOTATION SAVE (header + lines) ─────────── */
 
 const CreateQuotationLineInput = z.object({
+  productId: z.string().nullish().openapi({ example: 'PRD-001' }),
   productNoName: requiredString('PRD-001 / iPhone'),
   revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 100 }),
