@@ -6,34 +6,49 @@ const { salesServiceConfig } = require('@aerospace/config')
 class SalesService {
 
   async triggerProductApproval(data) {
-    const { partNumberName, revision, customerName } = data
+    const { partNumberName, revision, customerName, orderNumber } = data
     if (!partNumberName) return
     const [productNo, ...rest] = String(partNumberName).split('/')
     const name = rest.join('/').trim() || productNo.trim()
     if (!productNo || !productNo.trim()) return
+    const cleanProductNo = productNo.trim()
+    const cleanRevision = (revision || '').trim()
     try {
       const token = signToken(
-        { id: 'system', email: 'system@internal', roleSlug: 'admin', permissions: ['ENGINEERING_PRODUCT_CREATE'] },
+        { id: 'system', email: 'system@internal', roleSlug: 'admin', permissions: ['ALL_ACCESS'] },
         salesServiceConfig.jwt.secret,
         '5m'
       )
-      await fetch(`http://localhost:${process.env.ENGINEERING_SERVICE_PORT || '4006'}/api/products`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          productNo: productNo.trim(),
-          name,
-          revision: revision || '',
-          sourceOrderNumber: data.orderNumber || '',
-          sourceCustomer: customerName || '',
-          approvalStatus: 'Pending',
-        }),
-      })
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      }
+      const engPort = process.env.ENGINEERING_SERVICE_PORT || '4006'
+      const searchRes = await fetch(`http://localhost:${engPort}/api/products?search=${encodeURIComponent(cleanProductNo)}&limit=50`, { headers })
+      if (searchRes.ok) {
+        const searchData = await searchRes.json()
+        const existingProducts = (searchData.data || []).filter((p) => p.productNo === cleanProductNo)
+        const revisionExists = existingProducts.some((p) => (p.revision || '').toLowerCase() === cleanRevision.toLowerCase())
+        if (revisionExists) return
+        const baseProduct = existingProducts[0]
+        await fetch(`http://localhost:${engPort}/api/products`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            productNo: cleanProductNo,
+            name: baseProduct ? baseProduct.name : name,
+            revision: cleanRevision || undefined,
+            drawingNo: baseProduct ? baseProduct.drawingNo : undefined,
+            drawingRevision: baseProduct ? baseProduct.drawingRevision : undefined,
+            approvalStatus: 'Pending',
+            status: 'Active',
+            sourceOrderNumber: orderNumber || '',
+            sourceCustomer: customerName || '',
+          }),
+        })
+      }
     } catch (error) {
-      console.warn('Trigger product approval failed:', error.message)
+      console.warn('Auto-create revision failed:', error.message)
     }
   }
 
@@ -113,6 +128,14 @@ class SalesService {
     })
     if (lines.length) {
       await QuotationLine.bulkCreate(lines.map((line) => ({ ...line, quotationId: quotation.id })))
+    }
+    for (const line of lines) {
+      await this.triggerProductApproval({
+        partNumberName: line.productNoName,
+        revision: line.revision,
+        customerName: header.customerName,
+        orderNumber: header.quotationReference,
+      })
     }
     const result = await this.findQuotationById(quotation.id)
     emitEvent('quotation.created', {
