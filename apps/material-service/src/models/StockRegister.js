@@ -10,5 +10,7 @@ StockRegister.init({
   currentStock: { type: DataTypes.DECIMAL(15, 4), defaultValue: 0, field: 'current_stock' },
   reorderLevel: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'reorder_level' },
   lastUpdated: { type: DataTypes.DATE, allowNull: true, field: 'last_updated' },
+  make: { type: DataTypes.STRING(200), allowNull: true },
+  manufacturer: { type: DataTypes.STRING(200), allowNull: true },
 }, { sequelize, tableName: 'stock_register', paranoid: true })
 module.exports = StockRegister

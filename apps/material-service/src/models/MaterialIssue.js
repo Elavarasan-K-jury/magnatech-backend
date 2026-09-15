@@ -15,6 +15,8 @@ MaterialIssue.init({
   mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },
   mrRequirementId: { type: DataTypes.UUID, allowNull: true, field: 'mr_requirement_id' },
   remarks: { type: DataTypes.STRING(500), allowNull: true, field: 'remarks' },
+  make: { type: DataTypes.STRING(200), allowNull: true },
+  manufacturer: { type: DataTypes.STRING(200), allowNull: true },
 }, { sequelize, tableName: 'material_issues', paranoid: true })
 
 encryptFields(MaterialIssue, ['description', 'issuedTo', 'remarks'])

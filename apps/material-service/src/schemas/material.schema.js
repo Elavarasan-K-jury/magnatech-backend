@@ -203,6 +203,8 @@ const CreateStockRegisterInput = z.object({
   locationBin: z.string().nullish(),
   currentStock: z.number().positive().nullish().default(0),
   reorderLevel: z.number().positive().nullish(),
+  make: z.string().nullish(),
+  manufacturer: z.string().nullish(),
 }).openapi('CreateStockRegisterInput')
 
 const UpdateStockRegisterInput = CreateStockRegisterInput.partial().openapi('UpdateStockRegisterInput')
@@ -225,6 +227,8 @@ const CreateMaterialIssueInput = z.object({
   mrNumber: z.string().nullish(),
   mrRequirementId: z.string().uuid().nullable().nullish(),
   remarks: z.string().nullish(),
+  make: z.string().nullish(),
+  manufacturer: z.string().nullish(),
 }).openapi('CreateMaterialIssueInput')
 
 const UpdateMaterialIssueInput = CreateMaterialIssueInput.partial().openapi('UpdateMaterialIssueInput')
@@ -242,6 +246,8 @@ const CreateMaterialReturnInput = z.object({
   quantityReturned: z.number().positive(),
   reason: z.string().nullish(),
   remarks: z.string().nullish(),
+  make: z.string().nullish(),
+  manufacturer: z.string().nullish(),
 }).openapi('CreateMaterialReturnInput')
 
 const UpdateMaterialReturnInput = CreateMaterialReturnInput.partial().openapi('UpdateMaterialReturnInput')

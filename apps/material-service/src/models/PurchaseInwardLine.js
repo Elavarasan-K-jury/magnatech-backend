@@ -23,6 +23,8 @@ PurchaseInwardLine.init(
     quantityReturned: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'quantity_returned' },
     returnDenote: { type: DataTypes.STRING(100), allowNull: true, field: 'return_denote' },
     returnedAt: { type: DataTypes.DATE, allowNull: true, field: 'returned_at' },
+    make: { type: DataTypes.STRING(200), allowNull: true },
+    manufacturer: { type: DataTypes.STRING(200), allowNull: true },
   },
   { sequelize, tableName: 'purchase_inward_lines', paranoid: true }
 )

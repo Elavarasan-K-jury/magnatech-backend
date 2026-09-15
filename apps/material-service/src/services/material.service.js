@@ -620,6 +620,8 @@ class MaterialService {
         if (line.quantityOrdered == null) line.quantityOrdered = poLine.quantity
         if (!line.description) line.description = poLine.description
         if (!line.revision) line.revision = poLine.revision
+        if (!line.make) line.make = poLine.make
+        if (!line.manufacturer) line.manufacturer = poLine.manufacturer
       }
     }
     return line
@@ -671,8 +673,8 @@ class MaterialService {
         }, { transaction: tx })
         if (accepted > 0) {
           const [entry] = await StockRegister.findOrCreate({
-            where: { partNumber: line.partNumber || '' },
-            defaults: { partNumber: line.partNumber || '', description: line.description, currentStock: 0 },
+            where: { partNumber: line.partNumber || '', make: line.make || null, manufacturer: line.manufacturer || null },
+            defaults: { partNumber: line.partNumber || '', description: line.description, currentStock: 0, make: line.make || null, manufacturer: line.manufacturer || null },
             transaction: tx,
           })
           const newStock = (Number(entry.currentStock) || 0) + accepted
@@ -899,7 +901,7 @@ class MaterialService {
   async findAllStockRegister(query) {
     const { search, page = 1, limit = 50 } = query
     const where = {}
-    if (search) { where[Op.or] = [{ partNumber: { [Op.iLike]: `%${search}%` } }, { description: { [Op.iLike]: `%${search}%` } }] }
+    if (search) { where[Op.or] = [{ partNumber: { [Op.iLike]: `%${search}%` } }, { description: { [Op.iLike]: `%${search}%` } }, { make: { [Op.iLike]: `%${search}%` } }, { manufacturer: { [Op.iLike]: `%${search}%` } }] }
     const offset = (page - 1) * limit
     const { rows, count } = await StockRegister.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['partNumber', 'ASC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
@@ -953,17 +955,20 @@ class MaterialService {
     return requirement
   }
 
-  async applyStockDelta(partNumber, description, delta, tx) {
+  async applyStockDelta(partNumber, description, delta, tx, extra = {}) {
     if (!partNumber) return null
+    const where = { partNumber }
+    if (extra.make) where.make = extra.make
+    if (extra.manufacturer) where.manufacturer = extra.manufacturer
     const [entry] = await StockRegister.findOrCreate({
-      where: { partNumber },
-      defaults: { partNumber, description: description || '', currentStock: 0 },
+      where,
+      defaults: { partNumber, description: description || '', currentStock: 0, make: extra.make || null, manufacturer: extra.manufacturer || null },
       transaction: tx,
     })
     const current = Number(entry.currentStock) || 0
     const next = current + delta
     if (next < 0) {
-      throw new AppError(400, `Insufficient stock for ${partNumber}: available ${current}, required ${-delta}`)
+      throw new AppError(400, `Insufficient stock for ${partNumber}${extra.make ? ' (' + extra.make + ')' : ''}: available ${current}, required ${-delta}`)
     }
     await entry.update({ currentStock: next, lastUpdated: new Date() }, { transaction: tx })
     return entry
@@ -973,7 +978,7 @@ class MaterialService {
     const issue = await sequelize.transaction(async (tx) => {
       const created = await MaterialIssue.create(data, { transaction: tx })
       const qty = Number(created.quantityIssued) || 0
-      if (qty > 0) await this.applyStockDelta(created.partNumber, created.description, -qty, tx)
+      if (qty > 0) await this.applyStockDelta(created.partNumber, created.description, -qty, tx, { make: created.make, manufacturer: created.manufacturer })
       if (data.mrRequirementId) {
         const requirement = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
         if (requirement) {
@@ -999,7 +1004,7 @@ class MaterialService {
     await sequelize.transaction(async (tx) => {
       await issue.update(data, { transaction: tx })
       const newQty = data.quantityIssued != null ? Number(data.quantityIssued) : oldQty
-      if (newQty !== oldQty) await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx)
+      if (newQty !== oldQty) await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
       if (data.mrRequirementId) {
         const requirement = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
         if (requirement) {
@@ -1017,7 +1022,7 @@ class MaterialService {
     const qty = Number(issue.quantityIssued) || 0
     await sequelize.transaction(async (tx) => {
       await issue.destroy({ transaction: tx })
-      if (qty > 0) await this.applyStockDelta(issue.partNumber, issue.description, qty, tx)
+      if (qty > 0) await this.applyStockDelta(issue.partNumber, issue.description, qty, tx, { make: issue.make, manufacturer: issue.manufacturer })
       if (issue.mrRequirementId) {
         const requirement = await MaterialRequirement.findByPk(issue.mrRequirementId, { transaction: tx })
         if (requirement) {
@@ -1050,7 +1055,7 @@ class MaterialService {
     return sequelize.transaction(async (tx) => {
       const ret = await MaterialReturn.create(data, { transaction: tx })
       const qty = Number(ret.quantityReturned) || 0
-      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, qty, tx)
+      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (data.msIssueId) {
         const issue = await MaterialIssue.findByPk(data.msIssueId, { transaction: tx })
         if (issue) {
@@ -1074,7 +1079,7 @@ class MaterialService {
     return sequelize.transaction(async (tx) => {
       await ret.update(data, { transaction: tx })
       const newQty = data.quantityReturned != null ? Number(data.quantityReturned) : oldQty
-      if (newQty !== oldQty) await this.applyStockDelta(ret.partNumber, ret.description, newQty - oldQty, tx)
+      if (newQty !== oldQty) await this.applyStockDelta(ret.partNumber, ret.description, newQty - oldQty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (data.msIssueId) {
         const issue = await MaterialIssue.findByPk(data.msIssueId, { transaction: tx })
         if (issue) {
@@ -1091,7 +1096,7 @@ class MaterialService {
     const qty = Number(ret.quantityReturned) || 0
     return sequelize.transaction(async (tx) => {
       await ret.destroy({ transaction: tx })
-      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, -qty, tx)
+      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, -qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (ret.msIssueId) {
         const issue = await MaterialIssue.findByPk(ret.msIssueId, { transaction: tx })
         if (issue) {

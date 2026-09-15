@@ -17,6 +17,8 @@ MaterialReturn.init({
   quantityReturned: { type: DataTypes.DECIMAL(15, 4), allowNull: false, field: 'quantity_returned' },
   reason: { type: DataTypes.STRING(500), allowNull: true, field: 'reason' },
   remarks: { type: DataTypes.STRING(500), allowNull: true, field: 'remarks' },
+  make: { type: DataTypes.STRING(200), allowNull: true },
+  manufacturer: { type: DataTypes.STRING(200), allowNull: true },
 }, { sequelize, tableName: 'material_returns', paranoid: true })
 
 encryptFields(MaterialReturn, ['description', 'reason', 'remarks'])
