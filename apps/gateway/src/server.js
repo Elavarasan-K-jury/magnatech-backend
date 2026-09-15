@@ -16,7 +16,11 @@ const app = express()
 app.set('trust proxy', 1)
 
 app.use(cors())
-app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }))
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: false,
+  frameguard: false,
+}))
 app.use(morgan('dev'))
 
 const redisClient = getRedisClient(config.redis?.url)
