@@ -600,6 +600,7 @@ class MaterialService {
 
   async createPurchaseInward(data) {
     const { lines, ...header } = data
+    if (header.dcDate === '' || header.dcDate === undefined) header.dcDate = null
     const result = await sequelize.transaction(async (tx) => {
       const inward = await PurchaseInward.create(header, { transaction: tx })
       if (lines && lines.length) {
@@ -613,16 +614,21 @@ class MaterialService {
 
   async linkInwardLine(l, purchaseOrderId, purchaseInwardId) {
     const line = { ...l, purchaseInwardId }
-    if (!line.purchaseOrderLineId && line.partNumber && purchaseOrderId) {
-      const poLine = await PurchaseOrderLine.findOne({ where: { purchaseOrderId, partNumber: line.partNumber } })
-      if (poLine) {
-        line.purchaseOrderLineId = poLine.id
-        if (line.quantityOrdered == null) line.quantityOrdered = poLine.quantity
-        if (!line.description) line.description = poLine.description
-        if (!line.revision) line.revision = poLine.revision
-        if (!line.make) line.make = poLine.make
-        if (!line.manufacturer) line.manufacturer = poLine.manufacturer
-      }
+    if (line.requiredDate === '' || line.requiredDate === undefined) line.requiredDate = null
+    if (line.dcDate === '' || line.dcDate === undefined) line.dcDate = null
+    let poLine = null
+    if (line.purchaseOrderLineId) {
+      poLine = await PurchaseOrderLine.findByPk(line.purchaseOrderLineId)
+    } else if (line.partNumber && purchaseOrderId) {
+      poLine = await PurchaseOrderLine.findOne({ where: { purchaseOrderId, partNumber: line.partNumber } })
+      if (poLine) line.purchaseOrderLineId = poLine.id
+    }
+    if (poLine) {
+      if (line.quantityOrdered == null) line.quantityOrdered = poLine.quantity
+      if (!line.description) line.description = poLine.description
+      if (!line.revision) line.revision = poLine.revision
+      if (!line.make) line.make = poLine.make
+      if (!line.manufacturer) line.manufacturer = poLine.manufacturer
     }
     return line
   }
