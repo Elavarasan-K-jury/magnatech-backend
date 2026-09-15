@@ -17,6 +17,8 @@ PurchaseOrderLine.init(
     unitPrice: { type: DataTypes.DECIMAL(15, 2), allowNull: true, field: 'unit_price' },
     discount: { type: DataTypes.DECIMAL(15, 2), allowNull: true, defaultValue: 0 },
     taxableAmount: { type: DataTypes.DECIMAL(15, 2), allowNull: true, field: 'taxable_amount' },
+    make: { type: DataTypes.STRING(200), allowNull: true },
+    manufacturer: { type: DataTypes.STRING(200), allowNull: true },
   },
   { sequelize, tableName: 'purchase_order_lines', paranoid: true }
 )

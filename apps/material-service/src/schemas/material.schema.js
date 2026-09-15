@@ -109,6 +109,8 @@ const POItemInput = z.object({
   unitPrice: z.number().min(0).nullish(),
   discount: z.number().min(0).nullish().default(0),
   taxableAmount: z.number().min(0).nullish(),
+  make: z.string().nullish(),
+  manufacturer: z.string().nullish(),
 })
 
 const CreatePurchaseOrderInput = z.object({
