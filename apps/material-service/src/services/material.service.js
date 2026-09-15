@@ -468,7 +468,10 @@ class MaterialService {
       include: [{ association: 'supplier', attributes: ['id', 'name', 'code'] }, { association: 'lines' }, { association: 'termSelections' }],
     })
     await decryptAssociations(rows)
-    const data = await Promise.all(rows.map((r) => this._attachDeliveryInfo(r)))
+    const data = []
+    for (const r of rows) {
+      try { data.push(await this._attachDeliveryInfo(r)) } catch (e) { data.push({ ...r.toJSON(), deliveryStatus: 'open' }) }
+    }
     return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
