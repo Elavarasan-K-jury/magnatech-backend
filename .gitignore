@@ -33,3 +33,4 @@ coverage/
 .idea/
 *.swp
 *.swo
+apps/file-service/uploads/

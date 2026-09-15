@@ -488,7 +488,9 @@ class MaterialService {
         const selections = termIds.map((termId) => ({ purchaseOrderId: po.id, termId, isChecked: true }))
         await PurchaseOrderTermSelection.bulkCreate(selections, { transaction: tx })
       }
-      return PurchaseOrder.findByPk(po.id, { transaction: tx, include: [{ association: 'lines' }, { association: 'termSelections' }] })
+      const loaded = await PurchaseOrder.findByPk(po.id, { transaction: tx, include: [{ association: 'lines' }, { association: 'termSelections' }] })
+      await decryptAssociations(loaded)
+      return loaded
     })
     emitEvent('purchase_order.created', { poId: result.id, poNumber: result.poNumber, supplierName: result.supplierName, totalAmount: result.totalAmount })
     return result

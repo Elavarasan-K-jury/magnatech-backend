@@ -2,6 +2,8 @@ const path = require('path')
 const fs = require('fs').promises
 const { existsSync, mkdirSync } = require('fs')
 
+const GATEWAY_URL = process.env.GATEWAY_URL || 'http://localhost:4000'
+
 class LocalProvider {
   constructor(config) {
     const serviceRoot = path.resolve(__dirname, '../../../../')
@@ -24,7 +26,7 @@ class LocalProvider {
   }
 
   getUrl(key) {
-    return `${this.baseUrl}/${key}`
+    return `${GATEWAY_URL}/api/v1/uploads/${key}`
   }
 
   async delete(key) {
