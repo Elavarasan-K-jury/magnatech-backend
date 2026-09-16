@@ -204,10 +204,10 @@ class ProductionService {
     }
     const target = await this.batchTargetFor(data.routeCardNo)
     if (target != null) {
-      const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo: data.routeCardNo, operationDetail: data.operationDetail } })) || 0
+      const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo: data.routeCardNo } })) || 0
       const remaining = target - produced
       if (data.quantityProduced > remaining) {
-        throw new AppError(400, `Quantity produced (${data.quantityProduced}) exceeds the remaining batch target (${remaining}) for ${data.operationDetail}. Max ${remaining} allowed.`)
+        throw new AppError(400, `Quantity produced (${data.quantityProduced}) exceeds the remaining batch target (${remaining}). Max ${remaining} allowed.`)
       }
     }
     const logNo = data.logNo || await this.nextLogNo(data.date)
@@ -225,14 +225,16 @@ class ProductionService {
   }
 
   async syncProcessStatus(entry) {
-    const { routeCardNo, operationDetail } = entry
+    const { routeCardNo } = entry
     const rc = await RouteCard.findOne({ where: { routeCardNo } })
     if (!rc) return
-    const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo, operationDetail } })) || 0
+    const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo } })) || 0
     const target = await this.batchTargetFor(routeCardNo)
-    const status = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
-    await RouteCardLine.update({ status }, { where: { routeCardId: rc.id, operationDetail } })
     const lines = await RouteCardLine.findAll({ where: { routeCardId: rc.id } })
+    for (const line of lines) {
+      const lineStatus = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
+      await line.update({ status: lineStatus })
+    }
     const headerStatus = lines.length > 0 && lines.every((l) => l.status === 'Completed')
       ? 'Completed'
       : lines.some((l) => l.status === 'In Progress')
@@ -242,8 +244,8 @@ class ProductionService {
           : 'Pending'
     await RouteCard.update({ status: headerStatus }, { where: { id: rc.id } })
     await MachineSchedule.update(
-      { status },
-      { where: { workOrderBatchNumber: rc.workOrderBatchNumber || null, operationDetail: operationDetail || '' } }
+      { status: headerStatus },
+      { where: { workOrderBatchNumber: rc.workOrderBatchNumber || null } }
     )
   }
 
