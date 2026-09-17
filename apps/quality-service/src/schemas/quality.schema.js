@@ -12,6 +12,7 @@ const CreateQualityPlanLineInput = z.object({
   dimnDesc: z.string().nullish().openapi({ example: 'Outer Diameter' }),
   characteristic: z.string().min(1).openapi({ example: 'Diameter' }),
   basicDimn: z.string().nullish().openapi({ example: '25.40' }),
+  unit: z.string().nullish().openapi({ example: 'mm' }),
   tolLower: z.string().nullish().openapi({ example: '-0.05' }),
   tolUpper: z.string().nullish().openapi({ example: '+0.05' }),
   instrumentRequired: z.string().nullish().openapi({ example: 'Vernier Caliper' }),

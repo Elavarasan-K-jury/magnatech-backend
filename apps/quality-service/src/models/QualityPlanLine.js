@@ -15,6 +15,7 @@ QualityPlanLine.init(
     dimnDesc: { type: DataTypes.TEXT, allowNull: true, field: 'dimn_desc' },
     characteristic: { type: DataTypes.STRING(200), allowNull: false, field: 'characteristic' },
     basicDimn: { type: DataTypes.STRING(50), allowNull: true, field: 'basic_dimn' },
+    unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     tolLower: { type: DataTypes.STRING(50), allowNull: true, field: 'tol_lower' },
     tolUpper: { type: DataTypes.STRING(50), allowNull: true, field: 'tol_upper' },
     instrumentRequired: { type: DataTypes.STRING(200), allowNull: true, field: 'instrument_required' },
