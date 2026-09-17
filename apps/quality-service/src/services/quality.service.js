@@ -149,7 +149,8 @@ class QualityService {
     const plan = await QualityPlan.findByPk(id)
     if (!plan) throw new NotFoundError('Quality Plan')
     const lines = await QualityPlanLine.findAll({ where: { qualityPlanId: id } })
-    return { ...plan.toJSON(), lines }
+    const json = plan.toJSON()
+    return { ...json, lines, lineCount: lines.length }
   }
 
   async updateQualityPlan(id, data) {
