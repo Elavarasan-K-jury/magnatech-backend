@@ -6,7 +6,7 @@ class NotificationPreference extends Model {}
 NotificationPreference.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    eventKey: { type: DataTypes.STRING(100), allowNull: false, unique: true, field: 'event_key' },
+    eventKey: { type: DataTypes.STRING(100), allowNull: false, field: 'event_key' },
     label: { type: DataTypes.STRING(200), allowNull: false },
     category: { type: DataTypes.STRING(100), allowNull: false, defaultValue: 'general' },
     isEnabled: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_enabled' },
@@ -15,7 +15,7 @@ NotificationPreference.init(
     subjectTemplate: { type: DataTypes.STRING(500), allowNull: true, field: 'subject_template' },
     description: { type: DataTypes.TEXT, allowNull: true },
   },
-  { sequelize, tableName: 'notification_preferences', paranoid: true }
+  { sequelize, tableName: 'notification_preferences', paranoid: true, indexes: [{ unique: true, fields: ['event_key'] }] }
 )
 
 module.exports = NotificationPreference

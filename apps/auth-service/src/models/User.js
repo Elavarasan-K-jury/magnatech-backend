@@ -7,11 +7,11 @@ class User extends Model {}
 User.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    email: { type: DataTypes.STRING(500), allowNull: false, unique: true },
+    email: { type: DataTypes.STRING(500), allowNull: false },
     passwordHash: { type: DataTypes.STRING(255), allowNull: false, field: 'password_hash' },
     firstName: { type: DataTypes.STRING(500), allowNull: false, field: 'first_name' },
     lastName: { type: DataTypes.STRING(500), allowNull: false, field: 'last_name' },
-    employeeCode: { type: DataTypes.STRING(500), allowNull: true, field: 'employee_code', unique: true },
+    employeeCode: { type: DataTypes.STRING(500), allowNull: true, field: 'employee_code' },
     departmentId: { type: DataTypes.UUID, allowNull: false, field: 'department_id' },
     roleId: { type: DataTypes.UUID, allowNull: false, field: 'role_id' },
     isActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_active' },
@@ -25,7 +25,7 @@ User.init(
     allowedIps: { type: DataTypes.JSONB, allowNull: true, defaultValue: [], field: 'allowed_ips' },
     ipRestrictionEnabled: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'ip_restriction_enabled' },
   },
-  { sequelize, tableName: 'users', paranoid: true }
+  { sequelize, tableName: 'users', paranoid: true, indexes: [{ unique: true, fields: ['email'] }, { unique: true, fields: ['employee_code'] }] }
 )
 
 // AES-256-GCM encryption for PII fields

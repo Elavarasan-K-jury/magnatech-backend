@@ -6,7 +6,7 @@ class TrainingAssignment extends Model {}
 TrainingAssignment.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    assignmentId: { type: DataTypes.STRING(50), allowNull: false, unique: true, field: 'assignment_id' },
+    assignmentId: { type: DataTypes.STRING(50), allowNull: false, field: 'assignment_id' },
     trainingPlanId: { type: DataTypes.UUID, allowNull: true, field: 'training_plan_id' },
     trainingItemId: { type: DataTypes.UUID, allowNull: true, field: 'training_item_id' },
     userId: { type: DataTypes.UUID, allowNull: false, field: 'user_id' },
@@ -24,7 +24,7 @@ TrainingAssignment.init(
     completedByTrainer: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'completed_by_trainer' },
     trainerName: { type: DataTypes.STRING(200), allowNull: true, field: 'trainer_name' },
   },
-  { sequelize, tableName: 'training_assignments', paranoid: true }
+  { sequelize, tableName: 'training_assignments', paranoid: true, indexes: [{ unique: true, fields: ['assignment_id'] }] }
 )
 
 module.exports = TrainingAssignment

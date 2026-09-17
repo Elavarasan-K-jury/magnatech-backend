@@ -8,7 +8,7 @@ Supplier.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     name: { type: DataTypes.STRING(500), allowNull: false },
-    code: { type: DataTypes.STRING(50), allowNull: false, unique: true },
+    code: { type: DataTypes.STRING(50), allowNull: false },
     contactPerson: { type: DataTypes.STRING(500), allowNull: true, field: 'contact_person' },
     email: { type: DataTypes.STRING(500), allowNull: true },
     phone: { type: DataTypes.STRING(500), allowNull: true },
@@ -24,7 +24,7 @@ Supplier.init(
     isActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_active' },
     supplierScope: { type: DataTypes.STRING(100), allowNull: true, field: 'supplier_scope' },
   },
-  { sequelize, tableName: 'suppliers', paranoid: true }
+  { sequelize, tableName: 'suppliers', paranoid: true, indexes: [{ unique: true, fields: ['code'] }] }
 )
 
 // AES-256-GCM encryption for PII fields

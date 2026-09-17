@@ -6,7 +6,7 @@ class TrainingPlan extends Model {}
 TrainingPlan.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    planId: { type: DataTypes.STRING(50), allowNull: false, unique: true, field: 'plan_id' },
+    planId: { type: DataTypes.STRING(50), allowNull: false, field: 'plan_id' },
     name: { type: DataTypes.STRING(300), allowNull: false, field: 'name' },
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     categoryId: { type: DataTypes.UUID, allowNull: true, field: 'category_id' },
@@ -16,7 +16,7 @@ TrainingPlan.init(
     createdBy: { type: DataTypes.UUID, allowNull: true, field: 'created_by' },
     updatedBy: { type: DataTypes.UUID, allowNull: true, field: 'updated_by' },
   },
-  { sequelize, tableName: 'training_plans', paranoid: true }
+  { sequelize, tableName: 'training_plans', paranoid: true, indexes: [{ unique: true, fields: ['plan_id'] }] }
 )
 
 module.exports = TrainingPlan
