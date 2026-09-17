@@ -120,6 +120,7 @@ const CreatePurchaseOrderInput = z.object({
   supplierReference: z.string().nullish(),
   supplierReferenceDate: z.string().nullish(),
   currency: z.string().nullish().default('Rs'),
+  status: z.enum(['draft', 'approved']).nullish().default('draft'),
   notes: z.string().nullish(),
   requiredDate: z.string().nullish(),
   notLaterDate: z.string().nullish(),
