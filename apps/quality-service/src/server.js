@@ -37,8 +37,12 @@ async function start() {
     // Sync tables one at a time to avoid max_locks_per_transaction error
     const models = Object.values(sequelize.models)
     for (let i = 0; i < models.length; i++) {
-      await models[i].sync({ alter: true })
-      console.log(`Synced ${i + 1}/${models.length}: ${models[i].name}`)
+      try {
+        await models[i].sync({ alter: true })
+        console.log(`Synced ${i + 1}/${models.length}: ${models[i].name}`)
+      } catch (err) {
+        console.warn(`WARN: Could not sync ${models[i].name}: ${err.message}`)
+      }
     }
     console.log('Database synced')
 
