@@ -34,13 +34,11 @@ async function start() {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
 
-    // Sync tables in small batches to avoid max_locks_per_transaction error
+    // Sync tables one at a time to avoid max_locks_per_transaction error
     const models = Object.values(sequelize.models)
-    const batchSize = 5
-    for (let i = 0; i < models.length; i += batchSize) {
-      const batch = models.slice(i, i + batchSize)
-      await Promise.all(batch.map(m => m.sync({ alter: true })))
-      console.log(`Synced batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(models.length / batchSize)}`)
+    for (let i = 0; i < models.length; i++) {
+      await models[i].sync({ alter: true })
+      console.log(`Synced ${i + 1}/${models.length}: ${models[i].name}`)
     }
     console.log('Database synced')
 
