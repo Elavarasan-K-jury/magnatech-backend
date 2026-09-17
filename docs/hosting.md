@@ -177,24 +177,42 @@ Expected: 12 services all `online`.
 
 ## 6. Seed Initial Data
 
-### Seed Roles, Permissions & Admin User
+All seed commands run from `backend/` directory.
+
+### Seed Everything (Fresh Install)
 
 ```bash
 cd backend
-node apps/auth-service/src/utils/seed.js
+npm run seed:auth
 ```
 
 Creates:
-- Default roles (System Admin, QA Inspector, Procurement Officer, Shop Floor Supervisor, Program Manager)
+- 6 departments
+- 6 roles (System Admin, QA Inspector, Procurement Officer, etc.)
 - 200+ CRUD permissions across all modules
+- Default role-permission mappings
 - Admin user: `sanjay.m@jurysoft.com` / `SuperAdmin@123`
+- Sample users (alice, bob, carol, dave, eve)
 
-### Seed Permissions Only (if roles already exist)
+### Seed Commands Reference
+
+| Command | What it does |
+|---------|-------------|
+| `npm run seed:auth` | Full seed — departments, roles, permissions, users |
+| `npm run seed:permissions` | CRUD permissions only (idempotent, safe to re-run) |
+| `npm run seed:initial` | Initial data seed |
+| `npm run seed:demo` | Demo data for Quality module |
+
+### Seed Permissions Only
+
+If roles/users already exist and you just need CRUD permissions:
 
 ```bash
 cd backend
-node -e "require('./apps/auth-service/src/utils/seed-permissions').seedPermissions()"
+npm run seed:permissions
 ```
+
+Idempotent — safe to run multiple times. Uses `findOrCreate`.
 
 ### Seed Demo Data (Quality module)
 
@@ -300,7 +318,7 @@ psql -U postgres -c "CREATE DATABASE aerospace_erp;"
 
 # 6. Seed data
 cd ../aerospace_backend
-node apps/auth-service/src/utils/seed.js
+npm run seed:auth
 
 # 7. Start backend
 bash start-services.sh

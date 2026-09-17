@@ -1,5 +1,6 @@
 const { sequelize, Department, Role, Permission, RolePermission, User } = require('../models')
 const { hashPassword } = require('@aerospace/shared-utils')
+const { seedPermissions } = require('./seed-permissions')
 
 const DEPARTMENTS = [
   { name: 'Engineering', slug: 'engineering', description: 'Engineering department' },
@@ -244,6 +245,9 @@ async function seed() {
   console.log(`  Permissions: ${PERMISSIONS.length}`)
   console.log(`  Users: ${1 + SAMPLE_USERS.length}`)
   console.log(`  Super Admin: sanjay.m@jurysoft.com / OTP: 282828`)
+  console.log('')
+  console.log('Seeding CRUD permissions for all modules...')
+  await seedPermissions()
 }
 
 if (require.main === module) {
