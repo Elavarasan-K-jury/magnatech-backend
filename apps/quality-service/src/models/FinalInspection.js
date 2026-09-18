@@ -20,6 +20,7 @@ FinalInspection.init(
     customerName: { type: DataTypes.STRING, allowNull: true, field: 'customer_name' },
     orderNumber: { type: DataTypes.STRING, allowNull: true, field: 'order_number' },
     result: { type: DataTypes.STRING, allowNull: false, field: 'result' },
+    revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'Draft', field: 'status' },
   },
   { sequelize, tableName: 'final_inspections', paranoid: true }

@@ -81,6 +81,7 @@ const CreateInprocessInspectionInput = z.object({
   customerName: z.string().nullish().openapi({ example: 'Acme Corp' }),
   orderNumber: z.string().nullish().openapi({ example: 'WO-2024-001' }),
   result: z.string().nullish().openapi({ example: 'Accepted' }),
+  revision: z.string().nullish().openapi({ example: 'A' }),
   status: z.enum(['Draft', 'Completed']).nullish().openapi({ example: 'Draft' }),
   lines: z.array(CreateInspectionReadingInput).nullish(),
 }).openapi('CreateInprocessInspectionInput')
@@ -104,6 +105,7 @@ const CreateFinalInspectionInput = z.object({
   customerName: z.string().nullish().openapi({ example: 'Acme Corp' }),
   orderNumber: z.string().nullish().openapi({ example: 'WO-2024-001' }),
   result: z.string().nullish().openapi({ example: 'Pass' }),
+  revision: z.string().nullish().openapi({ example: 'A' }),
   status: z.enum(['Draft', 'Completed']).nullish().openapi({ example: 'Draft' }),
   lines: z.array(CreateInspectionReadingInput).nullish(),
 }).openapi('CreateFinalInspectionInput')
