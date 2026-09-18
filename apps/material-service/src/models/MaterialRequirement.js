@@ -9,6 +9,7 @@ MaterialRequirement.init(
     mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },
     workOrderId: { type: DataTypes.UUID, allowNull: true, field: 'work_order_id' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },
+    batchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'batch_number' },
     workOrderDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'work_order_date' },
     productPartNo: { type: DataTypes.STRING(100), allowNull: true, field: 'product_part_no' },
     productPartName: { type: DataTypes.STRING(200), allowNull: true, field: 'product_part_name' },

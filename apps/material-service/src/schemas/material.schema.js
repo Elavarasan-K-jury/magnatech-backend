@@ -276,6 +276,7 @@ const CreateMaterialRequirementInput = z.object({
   mrNumber: z.string().nullish(),
   workOrderId: z.string().nullish(),
   workOrderBatchNumber: z.string().nullish(),
+  batchNumber: z.string().nullish(),
   workOrderDate: z.string().nullish(),
   productPartNo: z.string().nullish(),
   productPartName: z.string().nullish(),
