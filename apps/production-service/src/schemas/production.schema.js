@@ -137,6 +137,7 @@ const CreateBatchInput = z.object({
   committedDate: z.string().nullish().openapi({ example: '2026-08-30' }),
   processId: z.string().nullish().openapi({ example: '8eec828d-aca8-4e4b-9fd6-b1ac6a0b71c3' }),
   processName: z.string().nullish().openapi({ example: 'Rough Milling' }),
+  revision: z.string().nullish().openapi({ example: 'A' }),
 }).openapi('CreateBatchInput')
 
 const UpdateBatchInput = CreateBatchInput.partial().openapi('UpdateBatchInput')

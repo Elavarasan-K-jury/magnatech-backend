@@ -21,6 +21,7 @@ Batch.init(
     committedDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'committed_date' },
     processId: { type: DataTypes.STRING(100), allowNull: true, field: 'process_id' },
     processName: { type: DataTypes.STRING(200), allowNull: true, field: 'process_name' },
+    revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
   },
   { sequelize, tableName: 'production_batches', paranoid: true }
 )
