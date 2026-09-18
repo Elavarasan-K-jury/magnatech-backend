@@ -23,8 +23,8 @@ async function invalidateQualityCaches() {
 
 function readingResult(line, actual) {
   const basic = parseFloat(line.basicDimn)
-  const lower = parseFloat(line.tolLower)
-  const upper = parseFloat(line.tolUpper)
+  const lower = Math.abs(parseFloat(line.tolLower))
+  const upper = Math.abs(parseFloat(line.tolUpper))
   const val = parseFloat(actual)
   if ([basic, lower, upper, val].some((n) => Number.isNaN(n))) return 'Pass'
   return val < basic - lower || val > basic + upper ? 'Fail' : 'Pass'
