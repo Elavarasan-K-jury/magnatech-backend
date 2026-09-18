@@ -1184,12 +1184,42 @@ class MaterialService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
+  /* ─────────── MATERIAL REQUISITION ─────────── */
+
+  async nextMrId() {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const [[companyRow]] = await sequelize.query(`SELECT name FROM companies WHERE deleted_at IS NULL ORDER BY created_at ASC LIMIT 1`)
+    let code = 'XX'
+    if (companyRow?.name) {
+      const words = companyRow.name.trim().split(/\s+/)
+      code = words.length === 1
+        ? words[0].slice(0, 2).toUpperCase()
+        : words.map(w => w[0]).join('').toUpperCase().slice(0, 2)
+    }
+    const prefix = `MR-${code}-${today}-`
+    const last = await MaterialRequirement.findOne({
+      where: { mrNumber: { [Op.like]: `${prefix}%` } },
+      order: [['mrNumber', 'DESC']],
+      paranoid: false,
+    })
+    let seq = 1
+    if (last?.mrNumber) {
+      const match = last.mrNumber.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
+    }
+    return `${prefix}${String(seq).padStart(3, '0')}`
+  }
+
   async createMaterialRequirement(data) {
     return MaterialRequirement.create(data)
   }
 
   async createMaterialRequirements(data) {
     const rows = Array.isArray(data) ? data : [data]
+    if (rows.length > 0 && rows[0].mrNumber) {
+      const existing = await MaterialRequirement.findOne({ where: { mrNumber: rows[0].mrNumber } })
+      if (existing) throw new AppError(409, `MR Number "${rows[0].mrNumber}" already exists`)
+    }
     const created = []
     for (const row of rows) {
       created.push(await MaterialRequirement.create(row))

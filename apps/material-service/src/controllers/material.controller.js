@@ -389,6 +389,10 @@ class MaterialController {
 
   /* ─────────── MATERIAL REQUIREMENTS ─────────── */
 
+  async getNextMrId(req, res, next) {
+    try { const result = await materialService.nextMrId(); sendSuccess(res, { mrNumber: result }, 'Next MR ID fetched') }
+    catch (e) { next(e) }
+  }
   async findAllMaterialRequirements(req, res, next) {
     try { const result = await materialService.findAllMaterialRequirements(req.query); sendSuccess(res, result.data, 'Material requirements fetched') }
     catch (e) { next(e) }
