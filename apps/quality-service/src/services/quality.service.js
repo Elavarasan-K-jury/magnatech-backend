@@ -27,7 +27,7 @@ function readingResult(line, actual) {
   const upper = parseFloat(line.tolUpper)
   const val = parseFloat(actual)
   if ([basic, lower, upper, val].some((n) => Number.isNaN(n))) return 'Pass'
-  return val < basic + lower || val > basic + upper ? 'Fail' : 'Pass'
+  return val < basic - lower || val > basic + upper ? 'Fail' : 'Pass'
 }
 
 function assertSamplesTested(plan, lines) {
