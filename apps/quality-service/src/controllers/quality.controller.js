@@ -359,6 +359,37 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     try { const result = await qualityService.getStats(req.query); sendSuccess(res, result, 'Quality stats fetched') }
     catch (e) { next(e) }
   }
+
+  /* ─────────── FG CREDIT ─────────── */
+
+  async getNextFgCreditNo(req, res, next) {
+    try { const fgCreditNo = await qualityService.nextFgCreditNo(); sendSuccess(res, { fgCreditNo }, 'Next FG credit number generated') }
+    catch (e) { next(e) }
+  }
+  async findAllFGCredits(req, res, next) {
+    try { const result = await qualityService.findAllFGCredits(req.query); sendSuccess(res, result.data, 'FG credits fetched') }
+    catch (e) { next(e) }
+  }
+  async createFGCredit(req, res, next) {
+    try { const result = await qualityService.createFGCredit(req.body); sendSuccess(res, result, 'FG credit created', 201) }
+    catch (e) { next(e) }
+  }
+  async findFGCreditById(req, res, next) {
+    try { const result = await qualityService.findFGCreditById(req.params.id); sendSuccess(res, result, 'FG credit fetched') }
+    catch (e) { next(e) }
+  }
+  async updateFGCredit(req, res, next) {
+    try { const result = await qualityService.updateFGCredit(req.params.id, req.body); sendSuccess(res, result, 'FG credit updated') }
+    catch (e) { next(e) }
+  }
+  async deleteFGCredit(req, res, next) {
+    try { await qualityService.deleteFGCredit(req.params.id); sendSuccess(res, null, 'FG credit deleted') }
+    catch (e) { next(e) }
+  }
+  async creditFromFinalInspection(req, res, next) {
+    try { const result = await qualityService.creditFromFinalInspection(req.params.inspectionId); sendSuccess(res, result, 'FG credit created from final inspection', 201) }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { QualityController, qualityController: new QualityController() }

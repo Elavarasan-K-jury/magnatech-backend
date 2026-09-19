@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess } = require('../models')
+const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess, FGCredit } = require('../models')
 const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
@@ -1866,6 +1866,94 @@ class QualityService {
     }
 
     doc.end()
+  }
+
+  /* ═══════════════════════ FG CREDIT ═══════════════════════ */
+
+  async nextFgCreditNo() {
+    const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+    const prefix = `FGC-${today}-`
+    const last = await FGCredit.findOne({ where: { fgCreditNo: { [Op.like]: `${prefix}%` } }, order: [['fgCreditNo', 'DESC']], paranoid: false })
+    let seq = 1
+    if (last?.fgCreditNo) {
+      const match = last.fgCreditNo.match(/(\d+)$/)
+      if (match) seq = parseInt(match[1], 10) + 1
+    }
+    return `${prefix}${String(seq).padStart(3, '0')}`
+  }
+
+  async findAllFGCredits(query) {
+    const { search, status, page = 1, limit = 100 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { fgCreditNo: { [Op.iLike]: `%${search}%` } },
+        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { partNumberName: { [Op.iLike]: `%${search}%` } },
+        { workOrderBatchNumber: { [Op.iLike]: `%${search}%` } },
+        { customerName: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (status) where.status = status
+    const offset = (page - 1) * limit
+    const { rows, count } = await FGCredit.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createFGCredit(data) {
+    const fgCreditNo = data.fgCreditNo || await this.nextFgCreditNo()
+    const record = await FGCredit.create({ ...data, fgCreditNo })
+    return record
+  }
+
+  async findFGCreditById(id) {
+    const record = await FGCredit.findByPk(id)
+    if (!record) throw new NotFoundError('FG Credit record not found')
+    return record
+  }
+
+  async updateFGCredit(id, data) {
+    const record = await this.findFGCreditById(id)
+    await record.update(data)
+    return record
+  }
+
+  async deleteFGCredit(id) {
+    const record = await this.findFGCreditById(id)
+    await record.destroy()
+    return record
+  }
+
+  async creditFromFinalInspection(finalInspectionId) {
+    const inspection = await FinalInspection.findByPk(finalInspectionId)
+    if (!inspection) throw new NotFoundError('Final inspection not found')
+    if (inspection.result !== 'Accepted') throw new ValidationError('Only accepted final inspections can be credited to FG')
+    const qtyAccepted = Number(inspection.quantityAccepted) || 0
+    if (qtyAccepted <= 0) throw new ValidationError('No accepted quantity to credit')
+
+    const fgCreditNo = await this.nextFgCreditNo()
+    const record = await FGCredit.create({
+      fgCreditNo,
+      date: new Date().toISOString().slice(0, 10),
+      finalInspectionId: inspection.id,
+      inspectionNo: inspection.inspectionNo,
+      workOrderBatchNumber: inspection.workOrderBatchNumber,
+      workOrderId: inspection.workOrderId,
+      partNumber: inspection.partNumber,
+      partNumberName: inspection.partNumberName || null,
+      revision: inspection.revision || null,
+      customerName: inspection.customerName || null,
+      orderNumber: inspection.orderNumber || null,
+      quantityInspected: Number(inspection.quantityInspected) || 0,
+      quantityAccepted: qtyAccepted,
+      quantityRejected: Number(inspection.quantityRejected) || 0,
+      quantityCredited: qtyAccepted,
+      unit: 'Nos',
+      result: inspection.result,
+      inspectedBy: inspection.inspectedBy || null,
+      status: 'Credited',
+    })
+    return record
   }
 }
 

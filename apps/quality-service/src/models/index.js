@@ -24,6 +24,7 @@ const EightDIcaAction = require('./EightDIcaAction')
 const EightDWhyRow = require('./EightDWhyRow')
 const EightDCorrectiveAction = require('./EightDCorrectiveAction')
 const EightDSimilarProcess = require('./EightDSimilarProcess')
+const FGCredit = require('./FGCredit')
 
 module.exports = {
   QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection,
@@ -31,6 +32,7 @@ module.exports = {
   InspectionReading,
   NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction,
   EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess,
+  FGCredit,
   sequelize,
 }
 module.exports.default = sequelize
