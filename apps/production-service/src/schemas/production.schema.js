@@ -87,6 +87,7 @@ const UpdateMachineScheduleInput = CreateMachineScheduleInput.partial().openapi(
 const CreateLogEntryInput = z.object({
   logNo: z.string().nullish().openapi({ example: 'LOG-20260315-001' }),
   date: z.string().nullish().openapi({ example: '2024-03-15' }),
+  endDate: z.string().nullish().openapi({ example: '2024-03-16' }),
   routeCardNo: z.string().min(1).openapi({ example: 'RC-2024-001' }),
   operationDetail: z.string().nullish().openapi({ example: 'CNC Turning' }),
   machine: z.string().nullish().openapi({ example: 'CNC-01' }),
