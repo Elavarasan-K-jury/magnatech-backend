@@ -26,6 +26,7 @@ const CreateQualityPlanInput = z.object({
   processId: z.string().nullish().openapi({ example: 'PD-001' }),
   processName: z.string().nullish().openapi({ example: 'CNC Turning' }),
   samplesRequired: z.number().int().nonnegative().nullish().openapi({ example: 5 }),
+  finalInspection: z.boolean().nullish().openapi({ example: false }),
   lines: z.array(CreateQualityPlanLineInput).nullish(),
 }).openapi('CreateQualityPlanInput')
 

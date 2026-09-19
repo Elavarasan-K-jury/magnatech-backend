@@ -13,6 +13,7 @@ QualityPlan.init(
     processId: { type: DataTypes.STRING(100), allowNull: true, field: 'process_id' },
     processName: { type: DataTypes.STRING(200), allowNull: true, field: 'process_name' },
     samplesRequired: { type: DataTypes.INTEGER, allowNull: true, defaultValue: null, field: 'samples_required' },
+    finalInspection: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'final_inspection' },
   },
   { sequelize, tableName: 'quality_plans', paranoid: true }
 )
