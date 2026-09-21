@@ -202,7 +202,7 @@ const CreateStockRegisterInput = z.object({
   description: z.string().nullish(),
   unit: z.string().nullish(),
   locationBin: z.string().nullish(),
-  currentStock: z.number().positive().nullish().default(0),
+  currentStock: z.number().nullish(),
   reorderLevel: z.number().positive().nullish(),
   make: z.string().nullish(),
   manufacturer: z.string().nullish(),

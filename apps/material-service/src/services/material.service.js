@@ -917,6 +917,7 @@ class MaterialService {
   }
 
   async createStockRegister(data) {
+    if (data.currentStock == null) data.currentStock = 0
     const entry = await StockRegister.create(data)
     return entry
   }
@@ -929,6 +930,7 @@ class MaterialService {
 
   async updateStockRegister(id, data) {
     const entry = await this.findStockRegisterById(id)
+    delete data.currentStock
     await entry.update(data)
     return entry
   }
