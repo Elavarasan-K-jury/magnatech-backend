@@ -608,11 +608,41 @@ class MaterialService {
       const inward = await PurchaseInward.create(header, { transaction: tx })
       if (lines && lines.length) {
         const lineData = await Promise.all(lines.map((l) => this.linkInwardLine(l, header.purchaseOrderId, inward.id)))
+        await this.validateOverReceiving(lineData, inward.id, tx)
         await PurchaseInwardLine.bulkCreate(lineData, { transaction: tx })
       }
       return PurchaseInward.findByPk(inward.id, { transaction: tx, include: [{ association: 'lines' }] })
     })
     return result
+  }
+
+  async validateOverReceiving(lineData, excludeInwardId, tx) {
+    const poLineIds = lineData.filter((l) => l.purchaseOrderLineId).map((l) => l.purchaseOrderLineId)
+    if (!poLineIds.length) return
+    const agg = await sequelize.query(
+      `SELECT pil.purchase_order_line_id AS "lineId", COALESCE(SUM(pil.quantity_received), 0) AS received
+       FROM purchase_inward_lines pil
+       JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
+       WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL
+       AND pi.id != :excludeId
+       GROUP BY pil.purchase_order_line_id`,
+      { replacements: { lineIds: poLineIds, excludeId: excludeInwardId || '00000000-0000-0000-0000-000000000000' }, type: sequelize.QueryTypes.SELECT, transaction: tx }
+    )
+    const receivedMap = {}
+    agg.forEach((a) => { receivedMap[a.lineId] = parseFloat(a.received) })
+    for (const line of lineData) {
+      if (!line.purchaseOrderLineId) continue
+      const already = receivedMap[line.purchaseOrderLineId] || 0
+      const receiving = Number(line.quantityReceived) || 0
+      const poLine = await PurchaseOrderLine.findByPk(line.purchaseOrderLineId, { transaction: tx })
+      if (poLine) {
+        const ordered = parseFloat(poLine.quantity)
+        if (already + receiving > ordered) {
+          const partNo = line.partNumber || poLine.partNumber || 'unknown'
+          throw new AppError(400, `Over-receiving not allowed for ${partNo}: ordered ${ordered}, already received ${already}, trying to receive ${receiving}`)
+        }
+      }
+    }
   }
 
   async linkInwardLine(l, purchaseOrderId, purchaseInwardId) {
@@ -646,6 +676,7 @@ class MaterialService {
       if (lines && lines.length) {
         await PurchaseInwardLine.destroy({ where: { purchaseInwardId: id }, transaction: tx })
         const lineData = await Promise.all(lines.map((l) => this.linkInwardLine(l, poId, id)))
+        await this.validateOverReceiving(lineData, id, tx)
         await PurchaseInwardLine.bulkCreate(lineData, { transaction: tx })
       }
     })
