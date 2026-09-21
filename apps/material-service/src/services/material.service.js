@@ -990,7 +990,7 @@ class MaterialService {
 
   async syncRequirementStatus(requirement, tx) {
     const issued = Number(requirement.issuedQuantity) || 0
-    const required = Number(requirement.quantityRequired) || 0
+    const required = Number(requirement.quantityTotal) || Number(requirement.quantityRequired) || 0
     await requirement.update({
       status: issued >= required ? 'Issued' : issued > 0 ? 'Partial' : 'Open',
     }, tx ? { transaction: tx } : undefined)
