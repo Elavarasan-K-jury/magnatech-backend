@@ -204,10 +204,13 @@ class ProductionService {
     }
     const target = await this.batchTargetFor(data.routeCardNo)
     if (target != null) {
-      const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo: data.routeCardNo } })) || 0
+      const entries = await LogEntry.findAll({ where: { routeCardNo: data.routeCardNo } })
+      const produced = entries
+        .filter((e) => e.operationDetail === data.operationDetail)
+        .reduce((sum, e) => sum + (e.quantityProduced || 0), 0)
       const remaining = target - produced
       if (data.quantityProduced > remaining) {
-        throw new AppError(400, `Quantity produced (${data.quantityProduced}) exceeds the remaining batch target (${remaining}). Max ${remaining} allowed.`)
+        throw new AppError(400, `Quantity produced (${data.quantityProduced}) exceeds the remaining batch target for this operation (${remaining}). Max ${remaining} allowed.`)
       }
     }
     const logNo = data.logNo || await this.nextLogNo(data.date)
@@ -229,9 +232,12 @@ class ProductionService {
     const rc = await RouteCard.findOne({ where: { routeCardNo } })
     if (!rc) return
     const target = await this.batchTargetFor(routeCardNo)
+    const allEntries = await LogEntry.findAll({ where: { routeCardNo } })
     const lines = await RouteCardLine.findAll({ where: { routeCardId: rc.id } })
     for (const line of lines) {
-      const produced = (await LogEntry.sum('quantityProduced', { where: { routeCardNo, operationDetail: line.operationDetail } })) || 0
+      const produced = allEntries
+        .filter((e) => e.operationDetail === line.operationDetail)
+        .reduce((sum, e) => sum + (e.quantityProduced || 0), 0)
       const lineStatus = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
       await line.update({ status: lineStatus })
     }
