@@ -12,7 +12,7 @@ router.post('/', requirePermission('PURCHASE_INWARD_CREATE'), validateZod(Create
 router.get('/:id', requirePermission('PURCHASE_INWARD_VIEW'), cacheMiddleware('material:purchase-inwards', 120), materialController.findPurchaseInwardById)
 router.put('/:id', requirePermission('PURCHASE_INWARD_EDIT'), validateZod(UpdatePurchaseInwardInput), invalidateCache('material:purchase-inwards'), materialController.updatePurchaseInward)
 router.delete('/:id', requirePermission('PURCHASE_INWARD_DELETE'), invalidateCache('material:purchase-inwards'), materialController.deletePurchaseInward)
-router.patch('/:id/inspection', requirePermission('QUALITY_INCOMING_INSPECTION_EDIT'), validateZod(InspectPurchaseInwardInput), invalidateCache('material:purchase-inwards'), materialController.inspectPurchaseInward)
+router.patch('/:id/inspection', requirePermission('QUALITY_INCOMING_INSPECTION_EDIT'), validateZod(InspectPurchaseInwardInput), invalidateCache('material:purchase-inwards'), invalidateCache('material:stock-register'), materialController.inspectPurchaseInward)
 router.post('/:id/return', requirePermission('REJECTION_RETURNS_CREATE'), validateZod(ReturnPurchaseInwardInput), invalidateCache('material:purchase-inwards'), materialController.returnPurchaseInward)
 
 module.exports = router

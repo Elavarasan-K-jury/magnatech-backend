@@ -694,8 +694,11 @@ class MaterialService {
     if (!inward.lines || !inward.lines.length) throw new AppError(400, 'No lines on this inward')
     await sequelize.transaction(async (tx) => {
       for (const item of data.lines) {
-        const line = inward.lines.find((l) => l.id === item.purchaseInwardLineId)
-        if (!line) throw new NotFoundError('Purchase Inward Line')
+        const line = await PurchaseInwardLine.findByPk(item.purchaseInwardLineId, {
+          transaction: tx,
+          lock: tx.LOCK.UPDATE,
+        })
+        if (!line || line.purchaseInwardId !== id) throw new NotFoundError('Purchase Inward Line')
         const received = Number(line.quantityReceived) || 0
         const accepted = Number(item.quantityAccepted) || 0
         const rejected = Number(item.quantityRejected) || 0
@@ -703,6 +706,8 @@ class MaterialService {
           throw new AppError(400, `Accepted + rejected (${accepted + rejected}) cannot exceed received (${received})`)
         }
         const status = rejected === 0 ? 'passed' : accepted === 0 ? 'rejected' : 'partial'
+        const prevAccepted = Number(line.quantityAccepted) || 0
+        const stockDelta = accepted - prevAccepted
         await line.update({
           inspectionStatus: status,
           quantityAccepted: accepted,
@@ -711,13 +716,16 @@ class MaterialService {
           inspectedBy: data.inspectedBy,
           inspectedAt: new Date(),
         }, { transaction: tx })
-        if (accepted > 0) {
+        if (stockDelta !== 0) {
           const [entry] = await StockRegister.findOrCreate({
             where: { partNumber: line.partNumber || '', make: line.make || null, manufacturer: line.manufacturer || null },
             defaults: { partNumber: line.partNumber || '', description: line.description, currentStock: 0, make: line.make || null, manufacturer: line.manufacturer || null },
             transaction: tx,
           })
-          const newStock = (Number(entry.currentStock) || 0) + accepted
+          const newStock = (Number(entry.currentStock) || 0) + stockDelta
+          if (newStock < 0) {
+            throw new AppError(400, `Insufficient stock for ${line.partNumber || 'part'} to apply inspection correction`)
+          }
           await entry.update({ currentStock: newStock, lastUpdated: new Date() }, { transaction: tx })
         }
       }
