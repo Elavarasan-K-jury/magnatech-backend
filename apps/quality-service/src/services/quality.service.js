@@ -135,9 +135,23 @@ class QualityService {
     return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
+  async resolveFinalInspectionFromProcess(processId) {
+    if (!processId) return null
+    try {
+      const [rows] = await sequelize.query(
+        'SELECT is_final_inspection AS "isFinalInspection" FROM process_details WHERE id = :id AND deleted_at IS NULL',
+        { replacements: { id: processId } }
+      )
+      if (rows && rows.length) return rows[0].isFinalInspection === true
+    } catch { /* process_details may not exist yet */ }
+    return null
+  }
+
   async createQualityPlan(data) {
     const { lines = [], ...headerData } = data
     if (!headerData.planId) headerData.planId = await this.nextPlanId()
+    const fromProcess = await this.resolveFinalInspectionFromProcess(headerData.processId)
+    if (fromProcess === true) headerData.finalInspection = true
     const plan = await QualityPlan.create(headerData)
     if (lines.length) {
       await QualityPlanLine.bulkCreate(lines.map((l) => ({ ...l, qualityPlanId: plan.id })))
@@ -157,6 +171,10 @@ class QualityService {
     const { lines, ...headerData } = data
     const plan = await QualityPlan.findByPk(id)
     if (!plan) throw new NotFoundError('Quality Plan')
+    if (headerData.processId !== undefined) {
+      const fromProcess = await this.resolveFinalInspectionFromProcess(headerData.processId ?? plan.processId)
+      if (fromProcess === true) headerData.finalInspection = true
+    }
     await plan.update(headerData)
     if (lines) {
       await QualityPlanLine.destroy({ where: { qualityPlanId: id } })

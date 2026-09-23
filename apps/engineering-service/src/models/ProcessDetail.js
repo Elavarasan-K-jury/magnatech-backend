@@ -24,6 +24,7 @@ ProcessDetail.init(
     programNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'program_number' },
     setupTime: { type: DataTypes.STRING(50), allowNull: true, field: 'setup_time' },
     machineTime: { type: DataTypes.STRING(50), allowNull: true, field: 'machine_time' },
+    isFinalInspection: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'is_final_inspection' },
   },
   { sequelize, tableName: 'process_details', paranoid: true }
 )

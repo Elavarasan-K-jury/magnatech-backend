@@ -50,6 +50,7 @@ const CreateRouteCardLineInput = z.object({
   nonConformingQty: numericField.openapi({ example: 5 }),
   nonConformingRemarks: z.string().nullish().openapi({ example: 'Dimensional variation' }),
   status: z.string().default('Pending').openapi({ example: 'Completed' }),
+  isFinalInspection: z.boolean().nullish().openapi({ example: false }),
 }).openapi('CreateRouteCardLineInput')
 
 const UpdateRouteCardLineInput = CreateRouteCardLineInput.partial().openapi('UpdateRouteCardLineInput')

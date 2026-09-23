@@ -38,6 +38,7 @@ class ProductionService {
   async createRouteCard(data) {
     const header = data.header || data
     const lines = data.lines || []
+    this.assertSingleFinalLine(lines)
     const cardContext = {
       routeCardNo: header.routeCardNo || null,
       batchId: header.batchId || null,
@@ -76,6 +77,7 @@ class ProductionService {
           return merged
         })
       : existing
+    this.assertSingleFinalLine(effectiveLines)
     await this.assertCompletionGate(card, effectiveLines, headerData.status, { validateCompletedLines: !!incomingLines, transitioningOnly: true })
     await RouteCard.update(headerData, { where: { id } })
     if (incomingLines) {
@@ -121,6 +123,10 @@ class ProductionService {
   }
 
   async createRouteCardLine(data) {
+    if (data.isFinalInspection && data.routeCardId) {
+      const existingFinal = await RouteCardLine.findOne({ where: { routeCardId: data.routeCardId, isFinalInspection: true } })
+      if (existingFinal) throw new AppError(400, 'Only one final inspection process is allowed per route card.')
+    }
     return RouteCardLine.create(data)
   }
 
@@ -132,11 +138,23 @@ class ProductionService {
 
   async updateRouteCardLine(id, data) {
     const line = await this.findRouteCardLineById(id)
+    if (data.isFinalInspection) {
+      const existingFinal = await RouteCardLine.findOne({ where: { routeCardId: line.routeCardId, id: { [Op.ne]: id }, isFinalInspection: true } })
+      if (existingFinal) throw new AppError(400, 'Only one final inspection process is allowed per route card.')
+    }
     const transitioningToCompleted = data.status === 'Completed' && line.status !== 'Completed'
     if (transitioningToCompleted) {
       const rc = await RouteCard.findByPk(line.routeCardId)
       const effective = { ...(line.toJSON ? line.toJSON() : line), ...data }
-      await this.assertLineReady(rc, effective, `Operation "${effective.operationDetail || line.operationDetail || `#${line.sequenceNo}`}"`)
+      let allLines = null
+      if (effective.isFinalInspection) {
+        const siblings = await RouteCardLine.findAll({ where: { routeCardId: line.routeCardId } })
+        allLines = siblings.map((l) => {
+          const json = l.toJSON ? l.toJSON() : l
+          return l.id === id ? { ...json, ...data } : json
+        })
+      }
+      await this.assertLineReady(rc, effective, `Operation "${effective.operationDetail || line.operationDetail || `#${line.sequenceNo}`}"`, allLines)
     }
     await line.update(data)
     return line
@@ -181,6 +199,37 @@ class ProductionService {
     return Number(rows?.[0]?.cnt || 0)
   }
 
+  async countFinalTestedSerials(rc) {
+    if (!rc || !rc.workOrderBatchNumber) return 0
+    const sql = `
+      SELECT COUNT(DISTINCT r.serial_number)::int AS cnt
+      FROM inspection_readings r
+      INNER JOIN final_inspections f ON f.inspection_no = r.inspection_no
+      WHERE r.deleted_at IS NULL
+        AND f.deleted_at IS NULL
+        AND r.inspection_type = 'Final'
+        AND f.work_order_batch_number = :batchNumber
+    `
+    const [rows] = await sequelize.query(sql, { replacements: { batchNumber: rc.workOrderBatchNumber } })
+    return Number(rows?.[0]?.cnt || 0)
+  }
+
+  assertSingleFinalLine(lines) {
+    const finals = (lines || []).filter((l) => l && l.isFinalInspection)
+    if (finals.length > 1) {
+      throw new AppError(400, 'Only one final inspection process is allowed per route card.')
+    }
+  }
+
+  assertFinalUnlocked(line, allLines, label) {
+    if (!line.isFinalInspection) return
+    const pending = (allLines || []).filter((l) => !l.isFinalInspection && (l.status || 'Pending') !== 'Completed')
+    if (pending.length > 0) {
+      const names = pending.map((l) => `"${l.operationDetail || `#${l.sequenceNo}`}"`).join(', ')
+      throw new AppError(400, `Complete all other processes before final inspection process "${line.operationDetail || label}". Pending: ${names}.`)
+    }
+  }
+
   assertQtyReady(line, label) {
     const accRaw = line.acceptedQty
     const rejRaw = line.rejectedQty
@@ -207,12 +256,17 @@ class ProductionService {
     }
   }
 
-  async assertLineReady(rc, line, label) {
+  async assertLineReady(rc, line, label, allLines = null) {
     if (!line || line.status !== 'Completed') return
+    if (line.isFinalInspection) this.assertFinalUnlocked(line, allLines || [], label)
     this.assertQtyReady(line, label)
-    const tested = await this.countTestedSerials(rc, line.operationDetail)
+    const tested = line.isFinalInspection
+      ? await this.countFinalTestedSerials(rc)
+      : await this.countTestedSerials(rc, line.operationDetail)
     if (tested < 1) {
-      throw new AppError(400, `${label}: Complete in-process inspection or test at least one serial number for this process and batch before marking status Completed.`)
+      throw new AppError(400, line.isFinalInspection
+        ? `${label}: Please complete final inspection and test at least one serial number for this process and batch before marking status Completed.`
+        : `${label}: Complete in-process inspection or test at least one serial number for this process and batch before marking status Completed.`)
     }
   }
 
@@ -243,7 +297,7 @@ class ProductionService {
       const key = line.id || `${line.sequenceNo}-${line.operationDetail}`
       if (seen.has(key)) continue
       seen.add(key)
-      await this.assertLineReady(rc, line, `Process "${line.operationDetail || `#${line.sequenceNo}`}"`)
+      await this.assertLineReady(rc, line, `Process "${line.operationDetail || `#${line.sequenceNo}`}"`, list)
     }
   }
 
@@ -365,7 +419,11 @@ class ProductionService {
       const produced = allEntries
         .filter((e) => e.operationDetail === line.operationDetail)
         .reduce((sum, e) => sum + (e.quantityProduced || 0), 0)
-      const lineStatus = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
+      let lineStatus = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
+      if (line.isFinalInspection) {
+        if (line.status === 'Completed') continue
+        if (lineStatus === 'Completed') lineStatus = 'In Progress'
+      }
       await line.update({ status: lineStatus })
     }
     const headerStatus = lines.length > 0 && lines.every((l) => l.status === 'Completed')

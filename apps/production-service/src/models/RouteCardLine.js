@@ -27,6 +27,7 @@ RouteCardLine.init(
     nonConformingQty: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'non_conforming_qty' },
     nonConformingRemarks: { type: DataTypes.TEXT, allowNull: true, field: 'non_conforming_remarks' },
     status: { type: DataTypes.STRING(50), defaultValue: 'Pending', field: 'status' },
+    isFinalInspection: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'is_final_inspection' },
   },
   { sequelize, tableName: 'route_card_lines', paranoid: true }
 )
