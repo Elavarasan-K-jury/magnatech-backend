@@ -437,22 +437,30 @@ class TrainingService {
         { name: { [Op.iLike]: `%${search}%` } },
         { description: { [Op.iLike]: `%${search}%` } },
         { category: { [Op.iLike]: `%${search}%` } },
+        { eligibility: { [Op.iLike]: `%${search}%` } },
+        { basicSkill: { [Op.iLike]: `%${search}%` } },
       ]
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await Competency.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['name', 'ASC']] })
+    const { rows, count } = await Competency.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['createdAt', 'ASC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createCompetency(data) {
-    const active = await Competency.findOne({ where: { name: data.name } })
-    if (active) throw new ValidationError('A competency with this name already exists')
-    const deleted = await Competency.findOne({ where: { name: data.name }, paranoid: false })
-    if (deleted) {
-      await deleted.restore()
-      await deleted.update(data)
-      return deleted
+    if (data.roleId) {
+      const existingRole = await Competency.findOne({ where: { roleId: data.roleId } })
+      if (existingRole) throw new ValidationError('A competency for this role already exists')
+    }
+    if (data.name) {
+      const active = await Competency.findOne({ where: { name: data.name } })
+      if (active) throw new ValidationError('A competency with this name already exists')
+      const deleted = await Competency.findOne({ where: { name: data.name }, paranoid: false })
+      if (deleted) {
+        await deleted.restore()
+        await deleted.update(data)
+        return deleted
+      }
     }
     return Competency.create(data)
   }
@@ -468,6 +476,10 @@ class TrainingService {
     if (data.name && data.name !== record.name) {
       const existing = await Competency.findOne({ where: { name: data.name, id: { [Op.ne]: id } } })
       if (existing) throw new ValidationError('A competency with this name already exists')
+    }
+    if (data.roleId !== undefined && data.roleId !== record.roleId && data.roleId) {
+      const existingRole = await Competency.findOne({ where: { roleId: data.roleId, id: { [Op.ne]: id } } })
+      if (existingRole) throw new ValidationError('A competency for this role already exists')
     }
     await record.update(data)
     return record

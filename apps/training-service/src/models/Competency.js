@@ -6,7 +6,7 @@ class Competency extends Model {}
 Competency.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
-    name: { type: DataTypes.STRING(200), allowNull: false, field: 'name' },
+    name: { type: DataTypes.STRING(200), allowNull: true, field: 'name' },
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     category: { type: DataTypes.STRING(100), allowNull: true, field: 'category' },
     roleId: { type: DataTypes.UUID, allowNull: true, field: 'role_id' },

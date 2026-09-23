@@ -156,7 +156,7 @@ const UpdateSkillMatrixInput = CreateSkillMatrixInput.partial().openapi('UpdateS
 /* ─────────── COMPETENCY ─────────── */
 
 const CreateCompetencyInput = z.object({
-  name: z.string().min(1).openapi({ example: 'CNC Programming' }),
+  name: z.string().nullish().openapi({ example: 'CNC Programming' }),
   description: z.string().nullish(),
   category: z.string().nullish().openapi({ example: 'Technical' }),
   roleId: z.string().uuid().nullish().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
