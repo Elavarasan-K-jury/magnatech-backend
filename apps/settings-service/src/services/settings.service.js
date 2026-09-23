@@ -164,7 +164,7 @@ class SettingsService {
     { section: 'Training', key: 'training_assignments', defaultName: 'Assign Training', displayName: 'Assign Training' },
     { section: 'Training', key: 'skill_matrix', defaultName: 'Skill Matrix', displayName: 'Skill Matrix' },
     { section: 'Training', key: 'competency', defaultName: 'Competency', displayName: 'Competency' },
-    { section: 'Settings', key: 'skill_matrix_fields', defaultName: 'Skill Matrix Fields', displayName: 'Skill Matrix Fields' },
+    { section: 'Settings', key: 'skill_matrix_fields', defaultName: 'Matrix Skills', displayName: 'Matrix Skills' },
     { section: 'Engineering', key: 'product_detail', defaultName: 'Product Detail', displayName: 'Product Detail' },
     { section: 'Engineering', key: 'raw_material', defaultName: 'Raw Material Details', displayName: 'Raw Material Details' },
     { section: 'Engineering', key: 'bom', defaultName: 'BOM', displayName: 'BOM' },
