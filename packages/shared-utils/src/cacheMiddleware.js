@@ -29,10 +29,15 @@ const MAX_CACHE_SIZE = 10000
 function buildCacheKey(prefix, req) {
   const parts = [prefix]
 
+  // Add full path so /users/:id, /:id/permissions, /:id/permission-actions don't collide
+  if (req.path) {
+    parts.push(req.path.replace(/^\//, '').replace(/\//g, ':'))
+  }
+
   // Add route params
   if (req.params) {
     for (const [key, value] of Object.entries(req.params)) {
-      if (value) parts.push(value)
+      if (value) parts.push(`${key}=${value}`)
     }
   }
 
