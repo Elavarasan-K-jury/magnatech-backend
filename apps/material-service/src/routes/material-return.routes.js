@@ -8,9 +8,9 @@ const router = Router()
 router.use(authenticate)
 
 router.get('/', requirePermission('MATERIAL_RETURNS_VIEW'), cacheMiddleware('material:material-returns', 60), materialController.findAllMaterialReturns)
-router.post('/', requirePermission('MATERIAL_RETURNS_CREATE'), validateZod(CreateMaterialReturnInput), invalidateCache('material:material-returns'), materialController.createMaterialReturn)
+router.post('/', requirePermission('MATERIAL_RETURNS_CREATE'), validateZod(CreateMaterialReturnInput), invalidateCache('material:material-returns'), invalidateCache('material:stock-register'), materialController.createMaterialReturn)
 router.get('/:id', requirePermission('MATERIAL_RETURNS_VIEW'), cacheMiddleware('material:material-returns', 120), materialController.findMaterialReturnById)
-router.put('/:id', requirePermission('MATERIAL_RETURNS_EDIT'), validateZod(UpdateMaterialReturnInput), invalidateCache('material:material-returns'), materialController.updateMaterialReturn)
-router.delete('/:id', requirePermission('MATERIAL_RETURNS_DELETE'), invalidateCache('material:material-returns'), materialController.deleteMaterialReturn)
+router.put('/:id', requirePermission('MATERIAL_RETURNS_EDIT'), validateZod(UpdateMaterialReturnInput), invalidateCache('material:material-returns'), invalidateCache('material:stock-register'), materialController.updateMaterialReturn)
+router.delete('/:id', requirePermission('MATERIAL_RETURNS_DELETE'), invalidateCache('material:material-returns'), invalidateCache('material:stock-register'), materialController.deleteMaterialReturn)
 
 module.exports = router

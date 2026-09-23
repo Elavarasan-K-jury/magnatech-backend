@@ -221,7 +221,12 @@ class QualityService {
       assertSamplesTested(plan, lines)
       const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
       const readings = await saveReadings(headerData.inspectionNo, 'Incoming', lines, { planId: plan.id, planLines })
-      headerData.result = readings.some((r) => r.result === 'Fail') ? 'Rejected' : 'Accepted'
+      const rejectedQty = Number(headerData.quantityRejected) || 0
+      headerData.result = readings.some((r) => r.result === 'Fail')
+        ? 'Rejected'
+        : rejectedQty > 0
+          ? 'Accepted with Deviation'
+          : 'Accepted'
     }
     const insp = await IncomingInspection.create(headerData)
     // Auto-create NCR if inspection failed
@@ -246,7 +251,12 @@ class QualityService {
       assertSamplesTested(plan, lines)
       const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
       const readings = await saveReadings(insp.inspectionNo, 'Incoming', lines, { planId: plan.id, planLines })
-      headerData.result = readings.some((r) => r.result === 'Fail') ? 'Rejected' : 'Accepted'
+      const rejectedQty = Number(headerData.quantityRejected) || 0
+      headerData.result = readings.some((r) => r.result === 'Fail')
+        ? 'Rejected'
+        : rejectedQty > 0
+          ? 'Accepted with Deviation'
+          : 'Accepted'
     } else if (lines && !lines.length) {
       await InspectionReading.destroy({ where: { inspectionNo: insp.inspectionNo, inspectionType: 'Incoming' }, force: true })
     }
