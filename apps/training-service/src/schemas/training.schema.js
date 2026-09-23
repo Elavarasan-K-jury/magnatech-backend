@@ -147,6 +147,7 @@ const CreateSkillMatrixInput = z.object({
   employeeName: z.string().min(1).openapi({ example: 'John Doe' }),
   department: z.string().nullish().openapi({ example: 'Manufacturing' }),
   level: z.string().nullish().openapi({ example: 'L2' }),
+  role: z.string().nullish().openapi({ example: 'Shop Floor Supervisor' }),
   data: z.record(z.union([z.string(), z.number()])).nullish().openapi({ example: { 'Skill Level': 4 } }),
   remarks: z.string().nullish(),
 }).openapi('CreateSkillMatrixInput')

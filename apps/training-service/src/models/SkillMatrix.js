@@ -11,6 +11,7 @@ SkillMatrix.init(
     employeeName: { type: DataTypes.STRING(200), allowNull: false, field: 'employee_name' },
     department: { type: DataTypes.STRING(200), allowNull: true, field: 'department' },
     level: { type: DataTypes.STRING(100), allowNull: true, field: 'level' },
+    role: { type: DataTypes.STRING(100), allowNull: true, field: 'role' },
     data: { type: DataTypes.JSONB, allowNull: false, defaultValue: {}, field: 'data' },
     remarks: { type: DataTypes.TEXT, allowNull: true, field: 'remarks' },
   },
