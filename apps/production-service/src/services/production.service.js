@@ -38,6 +38,12 @@ class ProductionService {
   async createRouteCard(data) {
     const header = data.header || data
     const lines = data.lines || []
+    const cardContext = {
+      routeCardNo: header.routeCardNo || null,
+      batchId: header.batchId || null,
+      workOrderBatchNumber: header.workOrderBatchNumber || null,
+    }
+    await this.assertCompletionGate(cardContext, lines, header.status, { validateCompletedLines: true })
     const card = await RouteCard.create(header)
     if (lines.length > 0) {
       await RouteCardLine.bulkCreate(lines.map((l) => ({ ...l, routeCardId: card.id })))
@@ -56,15 +62,26 @@ class ProductionService {
   }
 
   async updateRouteCard(id, data) {
-    await this.findRouteCardById(id)
+    const card = await this.findRouteCardById(id)
     const header = data.header || data
     const { lines, ...headerData } = header
+    const existing = (card.lines || []).map((l) => (l && typeof l.toJSON === 'function' ? l.toJSON() : l))
+    const existingById = new Map(existing.map((l) => [l.id, l]))
+    const incomingLines = data.lines || null
+    const effectiveLines = incomingLines
+      ? incomingLines.map((l, idx) => {
+          const prev = l.id ? existingById.get(l.id) : null
+          const merged = prev ? { ...prev, ...l } : { sequenceNo: idx + 1, ...l }
+          if (prev) merged._prevStatus = prev.status || 'Pending'
+          return merged
+        })
+      : existing
+    await this.assertCompletionGate(card, effectiveLines, headerData.status, { validateCompletedLines: !!incomingLines, transitioningOnly: true })
     await RouteCard.update(headerData, { where: { id } })
-    if (data.lines) {
-      const existing = await RouteCardLine.findAll({ where: { routeCardId: id } })
+    if (incomingLines) {
       const existingIds = new Set(existing.map((l) => l.id))
       const keepIds = []
-      for (const l of data.lines) {
+      for (const l of incomingLines) {
         const { id: lineId, ...rest } = l
         if (lineId && existingIds.has(lineId)) {
           keepIds.push(lineId)
@@ -115,6 +132,12 @@ class ProductionService {
 
   async updateRouteCardLine(id, data) {
     const line = await this.findRouteCardLineById(id)
+    const transitioningToCompleted = data.status === 'Completed' && line.status !== 'Completed'
+    if (transitioningToCompleted) {
+      const rc = await RouteCard.findByPk(line.routeCardId)
+      const effective = { ...(line.toJSON ? line.toJSON() : line), ...data }
+      await this.assertLineReady(rc, effective, `Operation "${effective.operationDetail || line.operationDetail || `#${line.sequenceNo}`}"`)
+    }
     await line.update(data)
     return line
   }
@@ -123,6 +146,105 @@ class ProductionService {
     const line = await this.findRouteCardLineById(id)
     await line.destroy()
     return { id }
+  }
+
+  /* ─────────── COMPLETION VALIDATION ─────────── */
+
+  async countTestedSerials(rc, operationDetail) {
+    if (!operationDetail) return 0
+    const replacements = { operationDetail }
+    const idClauses = []
+    if (rc && rc.routeCardNo) {
+      idClauses.push('i.route_card_no = :routeCardNo')
+      replacements.routeCardNo = rc.routeCardNo
+    }
+    if (rc && rc.batchId) {
+      idClauses.push('i.batch_id = :batchId')
+      replacements.batchId = String(rc.batchId)
+    }
+    if (rc && rc.workOrderBatchNumber) {
+      idClauses.push('i.batch_number = :batchNumber')
+      replacements.batchNumber = rc.workOrderBatchNumber
+    }
+    if (idClauses.length === 0) return 0
+    const sql = `
+      SELECT COUNT(DISTINCT r.serial_number)::int AS cnt
+      FROM inspection_readings r
+      INNER JOIN inprocess_inspections i ON i.inspection_no = r.inspection_no
+      WHERE r.deleted_at IS NULL
+        AND i.deleted_at IS NULL
+        AND r.inspection_type = 'In-process'
+        AND i.operation_detail = :operationDetail
+        AND (${idClauses.join(' OR ')})
+    `
+    const [rows] = await sequelize.query(sql, { replacements })
+    return Number(rows?.[0]?.cnt || 0)
+  }
+
+  assertQtyReady(line, label) {
+    const accRaw = line.acceptedQty
+    const rejRaw = line.rejectedQty
+    const accMissing = accRaw === null || accRaw === undefined || accRaw === ''
+    const rejMissing = rejRaw === null || rejRaw === undefined || rejRaw === ''
+    if (accMissing || rejMissing) {
+      const missing = accMissing && rejMissing
+        ? 'Accepted Quantity and Rejected Quantity are required'
+        : accMissing
+          ? 'Accepted Quantity is required'
+          : 'Rejected Quantity is required'
+      throw new AppError(400, `${label}: ${missing} before marking this process as Completed.`)
+    }
+    const acc = Number(accRaw)
+    const rej = Number(rejRaw)
+    if (!Number.isFinite(acc) || acc < 0) {
+      throw new AppError(400, `${label}: Accepted Quantity must be a non-negative number.`)
+    }
+    if (!Number.isFinite(rej) || rej < 0) {
+      throw new AppError(400, `${label}: Rejected Quantity must be a non-negative number.`)
+    }
+    if (rej > 0 && !(line.rejectionRemarks && String(line.rejectionRemarks).trim())) {
+      throw new AppError(400, `${label}: Rejection Remarks is required when Rejected Quantity is more than 0.`)
+    }
+  }
+
+  async assertLineReady(rc, line, label) {
+    if (!line || line.status !== 'Completed') return
+    this.assertQtyReady(line, label)
+    const tested = await this.countTestedSerials(rc, line.operationDetail)
+    if (tested < 1) {
+      throw new AppError(400, `${label}: Complete in-process inspection or test at least one serial number for this process and batch before marking status Completed.`)
+    }
+  }
+
+  async assertCompletionGate(rc, effectiveLines, headerStatus, options = {}) {
+    const list = Array.isArray(effectiveLines) ? effectiveLines : []
+    const headerCompleting = headerStatus === 'Completed'
+    if (headerCompleting) {
+      if (list.length === 0) {
+        throw new AppError(400, 'Route card cannot be marked Completed without any processes.')
+      }
+      for (const line of list) {
+        if (line.status !== 'Completed') {
+          throw new AppError(400, `Route card cannot be marked Completed while process "${line.operationDetail || `#${line.sequenceNo}`}" is ${line.status || 'Pending'}. All processes must be Completed first.`)
+        }
+      }
+    }
+    const candidates = list.filter((line) => {
+      if (line.status !== 'Completed') return false
+      if (headerCompleting) return true
+      if (!options.validateCompletedLines) return false
+      if (options.transitioningOnly) {
+        return !line._prevStatus || line._prevStatus !== 'Completed'
+      }
+      return true
+    })
+    const seen = new Set()
+    for (const line of candidates) {
+      const key = line.id || `${line.sequenceNo}-${line.operationDetail}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      await this.assertLineReady(rc, line, `Process "${line.operationDetail || `#${line.sequenceNo}`}"`)
+    }
   }
 
   /* ─────────── MACHINE SCHEDULE ─────────── */

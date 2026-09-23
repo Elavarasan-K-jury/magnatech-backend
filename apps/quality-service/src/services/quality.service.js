@@ -248,7 +248,7 @@ class QualityService {
   /* ─────────── INPROCESS INSPECTION ─────────── */
 
   async findAllInprocessInspections(query) {
-    const { search, routeCardNo, result, page = 1, limit = 50 } = query
+    const { search, routeCardNo, batchId, operationDetail, result, page = 1, limit = 50 } = query
     const where = {}
     if (search) {
       where[Op.or] = [
@@ -258,6 +258,8 @@ class QualityService {
       ]
     }
     if (routeCardNo) where.routeCardNo = { [Op.iLike]: `%${routeCardNo}%` }
+    if (batchId) where.batchId = batchId
+    if (operationDetail) where.operationDetail = operationDetail
     if (result) where.result = result
     const offset = (page - 1) * limit
     const { rows, count } = await InprocessInspection.findAndCountAll({
