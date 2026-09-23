@@ -398,8 +398,14 @@ class TrainingService {
   }
 
   async createSkillMatrix(data) {
-    const existing = await SkillMatrix.findOne({ where: { employeeId: data.employeeId }, paranoid: false })
-    if (existing) throw new ValidationError('A skill matrix already exists for this employee')
+    const active = await SkillMatrix.findOne({ where: { employeeId: data.employeeId } })
+    if (active) throw new ValidationError('A skill matrix already exists for this employee')
+    const deleted = await SkillMatrix.findOne({ where: { employeeId: data.employeeId }, paranoid: false })
+    if (deleted) {
+      await deleted.restore()
+      await deleted.update(data)
+      return deleted
+    }
     return SkillMatrix.create(data)
   }
 
@@ -440,8 +446,14 @@ class TrainingService {
   }
 
   async createCompetency(data) {
-    const existing = await Competency.findOne({ where: { name: data.name }, paranoid: false })
-    if (existing) throw new ValidationError('A competency with this name already exists')
+    const active = await Competency.findOne({ where: { name: data.name } })
+    if (active) throw new ValidationError('A competency with this name already exists')
+    const deleted = await Competency.findOne({ where: { name: data.name }, paranoid: false })
+    if (deleted) {
+      await deleted.restore()
+      await deleted.update(data)
+      return deleted
+    }
     return Competency.create(data)
   }
 
@@ -453,8 +465,8 @@ class TrainingService {
 
   async updateCompetency(id, data) {
     const record = await this.findCompetencyById(id)
-    if (data.name) {
-      const existing = await Competency.findOne({ where: { name: data.name, id: { [Op.ne]: id } }, paranoid: false })
+    if (data.name && data.name !== record.name) {
+      const existing = await Competency.findOne({ where: { name: data.name, id: { [Op.ne]: id } } })
       if (existing) throw new ValidationError('A competency with this name already exists')
     }
     await record.update(data)
