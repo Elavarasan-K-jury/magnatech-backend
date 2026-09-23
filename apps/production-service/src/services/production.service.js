@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, Batch, Tool } = require('../models')
-const { AppError, NotFoundError, emitEvent } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, emitEvent, cacheInvalidatePattern } = require('@aerospace/shared-utils')
 
 class ProductionService {
 
@@ -216,6 +216,11 @@ class ProductionService {
     const logNo = data.logNo || await this.nextLogNo(data.date)
     const entry = await LogEntry.create({ ...data, logNo })
     await this.syncProcessStatus(entry)
+    await Promise.all([
+      cacheInvalidatePattern('production:machine-schedules'),
+      cacheInvalidatePattern('production:route-cards'),
+      cacheInvalidatePattern('production:route-card-lines'),
+    ])
     return entry
   }
 
@@ -294,6 +299,12 @@ class ProductionService {
   async deleteLogEntry(id) {
     const entry = await this.findLogEntryById(id)
     await entry.destroy()
+    await this.syncProcessStatus({ routeCardNo: entry.routeCardNo })
+    await Promise.all([
+      cacheInvalidatePattern('production:machine-schedules'),
+      cacheInvalidatePattern('production:route-cards'),
+      cacheInvalidatePattern('production:route-card-lines'),
+    ])
     return { id }
   }
 
