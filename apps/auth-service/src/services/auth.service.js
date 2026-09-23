@@ -415,6 +415,7 @@ class AuthService {
       firstName: user.firstName,
       lastName: user.lastName,
       employeeCode: user.employeeCode,
+      level: user.level || undefined,
       departmentId: user.departmentId,
       department: user.department || undefined,
       roleId: user.roleId,

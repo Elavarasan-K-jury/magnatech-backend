@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { SupplierScope, CustomerSegment, NameConfiguration, MachineType, Company } = require('../models')
+const { SupplierScope, CustomerSegment, NameConfiguration, MachineType, Company, SkillMatrixField } = require('../models')
 const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
 
 class SettingsService {
@@ -162,6 +162,9 @@ class SettingsService {
     { section: 'Training', key: 'training_items', defaultName: 'Training Items', displayName: 'Training Items' },
     { section: 'Training', key: 'training_plans', defaultName: 'Training Plans', displayName: 'Training Plans' },
     { section: 'Training', key: 'training_assignments', defaultName: 'Assign Training', displayName: 'Assign Training' },
+    { section: 'Training', key: 'skill_matrix', defaultName: 'Skill Matrix', displayName: 'Skill Matrix' },
+    { section: 'Training', key: 'competency', defaultName: 'Competency', displayName: 'Competency' },
+    { section: 'Settings', key: 'skill_matrix_fields', defaultName: 'Skill Matrix Fields', displayName: 'Skill Matrix Fields' },
     { section: 'Engineering', key: 'product_detail', defaultName: 'Product Detail', displayName: 'Product Detail' },
     { section: 'Engineering', key: 'raw_material', defaultName: 'Raw Material Details', displayName: 'Raw Material Details' },
     { section: 'Engineering', key: 'bom', defaultName: 'BOM', displayName: 'BOM' },
@@ -184,10 +187,16 @@ class SettingsService {
   ]
 
   async findAllNameConfigurations() {
-    const rows = await NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
+    let rows = await NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
     if (rows.length === 0) {
       await NameConfiguration.bulkCreate(this.DEFAULT_NAMES)
-      return NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
+      rows = await NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
+    }
+    const existing = new Set(rows.map((r) => r.key))
+    const missing = this.DEFAULT_NAMES.filter((d) => !existing.has(d.key))
+    if (missing.length > 0) {
+      await NameConfiguration.bulkCreate(missing)
+      rows = await NameConfiguration.findAll({ order: [['section', 'ASC'], ['key', 'ASC']] })
     }
     return rows
   }
@@ -225,6 +234,50 @@ class SettingsService {
     const company = await this.getCompany()
     await company.update(data)
     return company
+  }
+
+  /* ─────────── SKILL MATRIX FIELDS ─────────── */
+
+  async findAllSkillMatrixFields(query) {
+    const { search, isActive, page = 1, limit = 100 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
+    const offset = (page - 1) * limit
+    const { rows, count } = await SkillMatrixField.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['name', 'ASC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createSkillMatrixField(data) {
+    const existing = await SkillMatrixField.findOne({ where: { name: data.name }, paranoid: false })
+    if (existing) throw new ValidationError('A skill matrix field with this name already exists')
+    return SkillMatrixField.create(data)
+  }
+
+  async findSkillMatrixFieldById(id) {
+    const field = await SkillMatrixField.findByPk(id)
+    if (!field) throw new NotFoundError('Skill Matrix Field')
+    return field
+  }
+
+  async updateSkillMatrixField(id, data) {
+    const field = await this.findSkillMatrixFieldById(id)
+    if (data.name) {
+      const existing = await SkillMatrixField.findOne({ where: { name: data.name, id: { [Op.ne]: id } }, paranoid: false })
+      if (existing) throw new ValidationError('A skill matrix field with this name already exists')
+    }
+    await field.update(data)
+    return field
+  }
+
+  async deleteSkillMatrixField(id) {
+    const field = await this.findSkillMatrixFieldById(id)
+    await field.destroy()
+    return { id }
   }
 }
 

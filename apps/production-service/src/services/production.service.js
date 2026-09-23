@@ -228,7 +228,7 @@ class ProductionService {
   }
 
   async syncProcessStatus(entry) {
-    const { routeCardNo, operationDetail, machine } = entry
+    const { routeCardNo } = entry
     const rc = await RouteCard.findOne({ where: { routeCardNo } })
     if (!rc) return
     const target = await this.batchTargetFor(routeCardNo)
@@ -249,10 +249,18 @@ class ProductionService {
           ? 'On Hold'
           : 'Pending'
     await RouteCard.update({ status: headerStatus }, { where: { id: rc.id } })
-    const scheduleWhere = { workOrderBatchNumber: rc.workOrderBatchNumber || null }
-    if (operationDetail) scheduleWhere.operationDetail = operationDetail
-    if (machine) scheduleWhere.machineName = machine
-    await MachineSchedule.update({ status: headerStatus }, { where: scheduleWhere })
+    const allSchedules = await MachineSchedule.findAll({ where: { workOrderBatchNumber: rc.workOrderBatchNumber || null } })
+    for (const schedule of allSchedules) {
+      const matchingLine = lines.find((l) => l.operationDetail === schedule.operationDetail)
+      if (matchingLine) {
+        const machineStatus = matchingLine.status === 'Completed' ? 'Completed'
+          : matchingLine.status === 'In Progress' ? 'In Progress'
+            : 'Scheduled'
+        if (schedule.status !== machineStatus) {
+          await schedule.update({ status: machineStatus })
+        }
+      }
+    }
   }
 
   async findLogEntryById(id) {

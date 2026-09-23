@@ -111,6 +111,33 @@ class SettingsController {
     try { const result = await settingsService.updateCompany(req.body); sendSuccess(res, result, 'Company details updated') }
     catch (e) { next(e) }
   }
+
+  /* ─────────── SKILL MATRIX FIELDS ─────────── */
+
+  async findAllSkillMatrixFields(req, res, next) {
+    try { const result = await settingsService.findAllSkillMatrixFields(req.query); sendSuccess(res, result.data, 'Skill matrix fields fetched') }
+    catch (e) { next(e) }
+  }
+
+  async createSkillMatrixField(req, res, next) {
+    try { const result = await settingsService.createSkillMatrixField(req.body); sendSuccess(res, result, 'Skill matrix field created', 201) }
+    catch (e) { next(e) }
+  }
+
+  async findSkillMatrixFieldById(req, res, next) {
+    try { const result = await settingsService.findSkillMatrixFieldById(req.params.id); sendSuccess(res, result, 'Skill matrix field fetched') }
+    catch (e) { next(e) }
+  }
+
+  async updateSkillMatrixField(req, res, next) {
+    try { const result = await settingsService.updateSkillMatrixField(req.params.id, req.body); sendSuccess(res, result, 'Skill matrix field updated') }
+    catch (e) { next(e) }
+  }
+
+  async deleteSkillMatrixField(req, res, next) {
+    try { await settingsService.deleteSkillMatrixField(req.params.id); sendSuccess(res, null, 'Skill matrix field deleted') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { SettingsController, settingsController: new SettingsController() }

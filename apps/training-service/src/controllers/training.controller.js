@@ -179,6 +179,80 @@ class TrainingController {
       sendSuccess(res, result, 'Training stats fetched')
     } catch (e) { next(e) }
   }
+
+  /* ─────────── SKILL MATRIX ─────────── */
+
+  async findAllSkillMatrices(req, res, next) {
+    try {
+      const result = await trainingService.findAllSkillMatrices(req.query)
+      sendSuccess(res, result.data, 'Skill matrices fetched')
+    } catch (e) { next(e) }
+  }
+
+  async createSkillMatrix(req, res, next) {
+    try {
+      const result = await trainingService.createSkillMatrix(req.body)
+      sendSuccess(res, result, 'Skill matrix created', 201)
+    } catch (e) { next(e) }
+  }
+
+  async findSkillMatrixById(req, res, next) {
+    try {
+      const result = await trainingService.findSkillMatrixById(req.params.id)
+      sendSuccess(res, result, 'Skill matrix fetched')
+    } catch (e) { next(e) }
+  }
+
+  async updateSkillMatrix(req, res, next) {
+    try {
+      const result = await trainingService.updateSkillMatrix(req.params.id, req.body)
+      sendSuccess(res, result, 'Skill matrix updated')
+    } catch (e) { next(e) }
+  }
+
+  async deleteSkillMatrix(req, res, next) {
+    try {
+      await trainingService.deleteSkillMatrix(req.params.id)
+      sendSuccess(res, null, 'Skill matrix deleted')
+    } catch (e) { next(e) }
+  }
+
+  /* ─────────── COMPETENCY ─────────── */
+
+  async findAllCompetencies(req, res, next) {
+    try {
+      const result = await trainingService.findAllCompetencies(req.query)
+      sendSuccess(res, result.data, 'Competencies fetched')
+    } catch (e) { next(e) }
+  }
+
+  async createCompetency(req, res, next) {
+    try {
+      const result = await trainingService.createCompetency(req.body)
+      sendSuccess(res, result, 'Competency created', 201)
+    } catch (e) { next(e) }
+  }
+
+  async findCompetencyById(req, res, next) {
+    try {
+      const result = await trainingService.findCompetencyById(req.params.id)
+      sendSuccess(res, result, 'Competency fetched')
+    } catch (e) { next(e) }
+  }
+
+  async updateCompetency(req, res, next) {
+    try {
+      const result = await trainingService.updateCompetency(req.params.id, req.body)
+      sendSuccess(res, result, 'Competency updated')
+    } catch (e) { next(e) }
+  }
+
+  async deleteCompetency(req, res, next) {
+    try {
+      await trainingService.deleteCompetency(req.params.id)
+      sendSuccess(res, null, 'Competency deleted')
+    } catch (e) { next(e) }
+  }
 }
 
 module.exports = { TrainingController, trainingController: new TrainingController() }

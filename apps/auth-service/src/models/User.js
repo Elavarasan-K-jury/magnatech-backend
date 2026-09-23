@@ -12,6 +12,7 @@ User.init(
     firstName: { type: DataTypes.STRING(500), allowNull: false, field: 'first_name' },
     lastName: { type: DataTypes.STRING(500), allowNull: false, field: 'last_name' },
     employeeCode: { type: DataTypes.STRING(500), allowNull: true, field: 'employee_code' },
+    level: { type: DataTypes.STRING(100), allowNull: true, field: 'level' },
     departmentId: { type: DataTypes.UUID, allowNull: false, field: 'department_id' },
     roleId: { type: DataTypes.UUID, allowNull: false, field: 'role_id' },
     isActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_active' },

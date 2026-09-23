@@ -127,6 +127,7 @@ class UserService {
     if (data.lastName !== undefined) updates.lastName = data.lastName
     if (data.email !== undefined) updates.email = data.email
     if (data.employeeCode !== undefined) updates.employeeCode = data.employeeCode
+    if (data.level !== undefined) updates.level = data.level
     if (data.departmentId !== undefined) updates.departmentId = data.departmentId
     if (data.roleId !== undefined) updates.roleId = data.roleId
     if (data.dateOfBirth !== undefined) updates.dateOfBirth = data.dateOfBirth
@@ -324,6 +325,7 @@ class UserService {
       firstName: user.firstName,
       lastName: user.lastName,
       employeeCode: user.employeeCode,
+      level: user.level || undefined,
       departmentId: user.departmentId,
       department: user.department || undefined,
       roleId: user.roleId,

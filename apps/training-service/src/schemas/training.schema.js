@@ -139,6 +139,32 @@ const CreateExternalTrainingInput = z.object({
 
 const UpdateExternalTrainingInput = CreateExternalTrainingInput.partial().openapi('UpdateExternalTrainingInput')
 
+/* ─────────── SKILL MATRIX ─────────── */
+
+const CreateSkillMatrixInput = z.object({
+  employeeId: z.string().uuid().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
+  employeeCode: z.string().nullish().openapi({ example: 'EMP-001' }),
+  employeeName: z.string().min(1).openapi({ example: 'John Doe' }),
+  department: z.string().nullish().openapi({ example: 'Manufacturing' }),
+  level: z.string().nullish().openapi({ example: 'L2' }),
+  data: z.record(z.union([z.string(), z.number()])).nullish().openapi({ example: { 'Skill Level': 4 } }),
+  remarks: z.string().nullish(),
+}).openapi('CreateSkillMatrixInput')
+
+const UpdateSkillMatrixInput = CreateSkillMatrixInput.partial().openapi('UpdateSkillMatrixInput')
+
+/* ─────────── COMPETENCY ─────────── */
+
+const CreateCompetencyInput = z.object({
+  name: z.string().min(1).openapi({ example: 'CNC Programming' }),
+  description: z.string().nullish(),
+  category: z.string().nullish().openapi({ example: 'Technical' }),
+  sortOrder: z.number().int().nonnegative().nullish(),
+  isActive: z.boolean().nullish(),
+}).openapi('CreateCompetencyInput')
+
+const UpdateCompetencyInput = CreateCompetencyInput.partial().openapi('UpdateCompetencyInput')
+
 module.exports = {
   CreateTrainingCategoryInput, UpdateTrainingCategoryInput,
   CreateTrainingItemInput, UpdateTrainingItemInput,
@@ -146,4 +172,6 @@ module.exports = {
   CreateTrainingAssignmentInput, UpdateTrainingAssignmentInput,
   UpdateTrainingRecordInput,
   CreateExternalTrainingInput, UpdateExternalTrainingInput,
+  CreateSkillMatrixInput, UpdateSkillMatrixInput,
+  CreateCompetencyInput, UpdateCompetencyInput,
 }

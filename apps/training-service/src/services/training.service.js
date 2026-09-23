@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord, ExternalTraining } = require('../models')
+const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord, ExternalTraining, SkillMatrix, Competency } = require('../models')
 const { AppError, NotFoundError, ValidationError, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
 
 function generateId(prefix, num) {
@@ -374,6 +374,95 @@ class TrainingService {
 
   async deleteExternalTraining(id) {
     const record = await this.findExternalTrainingById(id)
+    await record.destroy()
+    return { id }
+  }
+
+  /* ─────────── SKILL MATRIX ─────────── */
+
+  async findAllSkillMatrices(query) {
+    const { search, department, level, page = 1, limit = 50 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { employeeName: { [Op.iLike]: `%${search}%` } },
+        { employeeCode: { [Op.iLike]: `%${search}%` } },
+        { department: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (department) where.department = department
+    if (level) where.level = level
+    const offset = (page - 1) * limit
+    const { rows, count } = await SkillMatrix.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['employeeName', 'ASC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createSkillMatrix(data) {
+    const existing = await SkillMatrix.findOne({ where: { employeeId: data.employeeId }, paranoid: false })
+    if (existing) throw new ValidationError('A skill matrix already exists for this employee')
+    return SkillMatrix.create(data)
+  }
+
+  async findSkillMatrixById(id) {
+    const record = await SkillMatrix.findByPk(id)
+    if (!record) throw new NotFoundError('Skill Matrix')
+    return record
+  }
+
+  async updateSkillMatrix(id, data) {
+    const record = await this.findSkillMatrixById(id)
+    await record.update(data)
+    return record
+  }
+
+  async deleteSkillMatrix(id) {
+    const record = await this.findSkillMatrixById(id)
+    await record.destroy()
+    return { id }
+  }
+
+  /* ─────────── COMPETENCY ─────────── */
+
+  async findAllCompetencies(query) {
+    const { search, isActive, page = 1, limit = 100 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { description: { [Op.iLike]: `%${search}%` } },
+        { category: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
+    const offset = (page - 1) * limit
+    const { rows, count } = await Competency.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['name', 'ASC']] })
+    return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async createCompetency(data) {
+    const existing = await Competency.findOne({ where: { name: data.name }, paranoid: false })
+    if (existing) throw new ValidationError('A competency with this name already exists')
+    return Competency.create(data)
+  }
+
+  async findCompetencyById(id) {
+    const record = await Competency.findByPk(id)
+    if (!record) throw new NotFoundError('Competency')
+    return record
+  }
+
+  async updateCompetency(id, data) {
+    const record = await this.findCompetencyById(id)
+    if (data.name) {
+      const existing = await Competency.findOne({ where: { name: data.name, id: { [Op.ne]: id } }, paranoid: false })
+      if (existing) throw new ValidationError('A competency with this name already exists')
+    }
+    await record.update(data)
+    return record
+  }
+
+  async deleteCompetency(id) {
+    const record = await this.findCompetencyById(id)
     await record.destroy()
     return { id }
   }

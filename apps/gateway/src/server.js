@@ -247,7 +247,7 @@ async function start() {
 
     app.use(errorHandler)
 
-    app.listen(config.port, () => {
+    app.listen(config.port, '0.0.0.0', () => {
       console.log(`Gateway running on port ${config.port}`)
       console.log(`Combined Swagger docs: http://localhost:${config.port}/api-docs`)
       console.log(`Proxied services: ${proxyRoutes.map(r => `${r.prefix}→${r.target}`).join(', ')}`)

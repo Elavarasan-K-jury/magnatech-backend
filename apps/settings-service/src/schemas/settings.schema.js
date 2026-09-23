@@ -52,10 +52,20 @@ const UpdateCompanyInput = z.object({
   phone: z.string().nullish(),
 }).openapi('UpdateCompanyInput')
 
+const CreateSkillMatrixFieldInput = z.object({
+  name: z.string().min(1).openapi({ example: 'Skill Level' }),
+  fieldType: z.enum(['number', 'text']).nullish().openapi({ example: 'number' }),
+  sortOrder: z.number().int().nonnegative().nullish().openapi({ example: 0 }),
+  isActive: z.boolean().nullish().openapi({ example: true }),
+}).openapi('CreateSkillMatrixFieldInput')
+
+const UpdateSkillMatrixFieldInput = CreateSkillMatrixFieldInput.partial().openapi('UpdateSkillMatrixFieldInput')
+
 module.exports = {
   CreateSupplierScopeInput, UpdateSupplierScopeInput,
   CreateCustomerSegmentInput, UpdateCustomerSegmentInput,
   CreateMachineTypeInput, UpdateMachineTypeInput,
   UpdateNameConfigurationInput,
   UpdateCompanyInput,
+  CreateSkillMatrixFieldInput, UpdateSkillMatrixFieldInput,
 }
