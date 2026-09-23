@@ -159,6 +159,9 @@ const CreateCompetencyInput = z.object({
   name: z.string().min(1).openapi({ example: 'CNC Programming' }),
   description: z.string().nullish(),
   category: z.string().nullish().openapi({ example: 'Technical' }),
+  roleId: z.string().uuid().nullish().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
+  eligibility: z.string().nullish().openapi({ example: 'Minimum 2 years CNC experience' }),
+  basicSkill: z.string().nullish().openapi({ example: 'Blueprint reading, G-code basics' }),
   sortOrder: z.number().int().nonnegative().nullish(),
   isActive: z.boolean().nullish(),
 }).openapi('CreateCompetencyInput')
