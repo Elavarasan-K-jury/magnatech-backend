@@ -203,6 +203,17 @@ for (const route of proxyRoutes) {
       changeOrigin: true,
       pathFilter: pathStartsWith(route.prefix),
       pathRewrite: route.pathRewrite,
+      on: {
+        error: (err, _req, res) => {
+          if (res && !res.headersSent && typeof res.writeHead === 'function') {
+            res.writeHead(503, { 'Content-Type': 'application/json' })
+            res.end(JSON.stringify({
+              success: false,
+              message: 'Service is temporarily unavailable. Please try again shortly.',
+            }))
+          }
+        },
+      },
     })
   )
 }

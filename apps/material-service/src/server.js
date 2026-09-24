@@ -29,13 +29,42 @@ console.log(`Swagger paths: ${Object.keys(swaggerSpec.paths).length}`)
 
 app.use(errorHandler)
 
+async function ensureMrUniqueIndex() {
+  try {
+    await sequelize.query(`
+      DELETE FROM material_requirements a
+      USING material_requirements b
+      WHERE a.deleted_at IS NULL
+        AND b.deleted_at IS NULL
+        AND a.mr_number IS NOT NULL
+        AND a.mr_number = b.mr_number
+        AND a.component_part_no = b.component_part_no
+        AND a.ctid > b.ctid
+    `)
+    await sequelize.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS "uq_mr_component"
+      ON "material_requirements" ("mr_number", "component_part_no")
+      WHERE "mr_number" IS NOT NULL
+    `)
+    console.log('uq_mr_component index ready')
+  } catch (err) {
+    console.warn('uq_mr_component index skipped (non-fatal):', err?.message || err)
+  }
+}
+
 async function start() {
   try {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
 
-    await sequelize.sync({ alter: true })
-    console.log('Database synced')
+    try {
+      await sequelize.sync({ alter: true })
+      console.log('Database synced')
+    } catch (err) {
+      console.error('Database sync failed (continuing):', err?.message || err)
+    }
+
+    await ensureMrUniqueIndex()
 
     app.listen(config.port, () => {
       console.log(`Material service running on port ${config.port}`)

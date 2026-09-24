@@ -1,4 +1,4 @@
-const { DataTypes, Model, Op } = require('sequelize')
+const { DataTypes, Model } = require('sequelize')
 const sequelize = require('../config/database')
 
 class MaterialRequirement extends Model {}
@@ -25,14 +25,6 @@ MaterialRequirement.init(
     sequelize,
     tableName: 'material_requirements',
     paranoid: true,
-    indexes: [
-      {
-        unique: true,
-        fields: ['mr_number', 'component_part_no'],
-        where: { mr_number: { [Op.ne]: null } },
-        name: 'uq_mr_component',
-      },
-    ],
   }
 )
 
