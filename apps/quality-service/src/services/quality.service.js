@@ -259,7 +259,7 @@ class QualityService {
       const qa = await this.maybeDecryptValue(row.qaBy)
       if (op && qa && String(qa).trim()) qaDone.add(norm(op))
     }
-    const missingQa = lines.filter((l) => !l.operationDetail || !qaDone.has(norm(l.operationDetail)))
+    const missingQa = nonFinal.filter((l) => !l.operationDetail || !qaDone.has(norm(l.operationDetail)))
     if (missingQa.length) {
       const names = missingQa.map((l) => `"${l.operationDetail || 'unknown'}"`).join(', ')
       throw new ValidationError(`QA is not submitted on the log entries for: ${names}. Submit QA under Production → Log Entry.`)
@@ -514,14 +514,21 @@ class QualityService {
     const { lines, ...headerData } = data
     await this.assertFinalInspectionRouteCardGate(headerData)
     await this.assertSerialsNotTestedInInprocess(headerData.qpRef, headerData.workOrderBatchNumber || null, lines)
+    let derived = null
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
       if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(headerData.inspectionNo, "Final", lines, { planId: plan.id, planLines })
-      Object.assign(headerData, derivedHeader(readings, "Final"))
+      derived = derivedHeader(readings, "Final")
     }
+    if (derived) headerData.quantityInspected = derived.quantityInspected
+    applyManualQty(headerData, derived)
+    if (headerData.quantityInspected == null) {
+      headerData.quantityInspected = Number(headerData.quantityAccepted || 0) + Number(headerData.quantityRejected || 0)
+    }
+    if (!headerData.result) headerData.result = 'Accepted'
     const insp = await FinalInspection.create(headerData)
     // Auto-create NCR if inspection failed
     await this.maybeCreateNCRFromFinalInspection(insp)
@@ -543,16 +550,19 @@ class QualityService {
       await this.assertFinalInspectionRouteCardGate({ ...insp.toJSON(), ...headerData })
     }
     await this.assertSerialsNotTestedInInprocess(headerData.qpRef || insp.qpRef, headerData.workOrderBatchNumber || insp.workOrderBatchNumber || null, lines)
+    let derived = null
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
       if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(insp.inspectionNo, "Final", lines, { planId: plan.id, planLines })
-      Object.assign(headerData, derivedHeader(readings, "Final"))
+      derived = derivedHeader(readings, "Final")
     } else if ((headerData.status ?? insp.status) === 'Completed') {
       await assertStoredReadingsComplete(insp.inspectionNo, 'Final', insp.qpRef)
     }
+    if (derived) headerData.quantityInspected = derived.quantityInspected
+    applyManualQty(headerData, derived)
     await insp.update(headerData)
     // Auto-create NCR if inspection failed
     await this.maybeCreateNCRFromFinalInspection(insp)
