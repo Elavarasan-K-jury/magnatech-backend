@@ -272,11 +272,18 @@ class EngineeringService {
     }
     if (productId) where.productId = { [Op.iLike]: `%${productId}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await ProcessDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['productNumber', 'ASC']] })
+    const { rows, count } = await ProcessDetail.findAndCountAll({
+      where, offset, limit: parseInt(limit),
+      order: [['productNumber', 'ASC'], ['sequenceNo', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+    })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createProcessDetail(data) {
+    if (data.sequenceNo == null) {
+      const maxSeq = await ProcessDetail.max('sequenceNo', { where: { productId: data.productId } })
+      data.sequenceNo = (Number(maxSeq) || 0) + 1
+    }
     return ProcessDetail.create(data)
   }
 
@@ -313,7 +320,10 @@ class EngineeringService {
     if (productId) where.productId = { [Op.iLike]: `%${productId}%` }
     if (machineName) where.machineName = { [Op.iLike]: `%${machineName}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await ProcessMachineMapping.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['productNumber', 'ASC']] })
+    const { rows, count } = await ProcessMachineMapping.findAndCountAll({
+      where, offset, limit: parseInt(limit),
+      order: [['productNumber', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+    })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 

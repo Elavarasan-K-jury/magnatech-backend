@@ -323,7 +323,38 @@ class SalesService {
     }
   }
 
+  _extractProductNo(partNumberName) {
+    const raw = String(partNumberName || '').trim()
+    if (!raw) return ''
+    if (raw.includes(' - ')) return raw.substring(0, raw.indexOf(' - ')).trim()
+    if (raw.includes('/')) return raw.split('/')[0].trim()
+    return raw
+  }
+
+  async assertNoPendingEcn(partNumberName) {
+    const productNo = this._extractProductNo(partNumberName)
+    if (!productNo) return
+    const [rows] = await sequelize.query(
+      `SELECT ecn_no FROM engineering_change_notes
+       WHERE deleted_at IS NULL
+         AND LOWER(COALESCE(approval_status, 'Pending')) <> 'approved'
+         AND (
+           product_no ILIKE :productNo
+           OR product_id = :productNo
+           OR part_number ILIKE :productNo
+         )
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      { replacements: { productNo } }
+    )
+    if (rows && rows.length > 0) {
+      const ecnNo = rows[0].ecn_no || 'ECN'
+      throw new AppError(409, `ECN is pending for product ${productNo} (${ecnNo}). Approve the ECN before creating a work order.`)
+    }
+  }
+
   async createWorkOrder(data) {
+    await this.assertNoPendingEcn(data.partNumberName)
     await this.assertWorkOrderQuantity(data.customerOrderId, data.quantity, undefined, data.partNumberName)
     const order = await WorkOrder.create(data)
     if (data.customerOrderNumber) {
@@ -338,7 +369,7 @@ class SalesService {
   }
 
   async triggerMaterialRequirements(workOrder) {
-    const { partNumberName, quantity, workOrderBatchNumber, workOrderDate } = workOrder
+    const { id: workOrderId, partNumberName, quantity, workOrderBatchNumber, workOrderDate } = workOrder
     if (!partNumberName || !quantity) return
     const [productNo] = String(partNumberName).split('/')
     if (!productNo || !productNo.trim()) return
@@ -352,12 +383,20 @@ class SalesService {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       }
+      const existingRes = await fetch(
+        `http://localhost:${process.env.MATERIAL_SERVICE_PORT || '4004'}/api/material-requirements?workOrderId=${encodeURIComponent(workOrderId)}&limit=5`,
+        { headers }
+      )
+      if (existingRes.ok) {
+        const existing = await existingRes.json()
+        if (Array.isArray(existing.data) && existing.data.length > 0) return
+      }
       const bomRes = await fetch(`http://localhost:${process.env.ENGINEERING_SERVICE_PORT || '4006'}/api/boms?productPartNo=${encodeURIComponent(productNo.trim())}`, { headers })
       if (!bomRes.ok) return
       const { data: boms } = await bomRes.json()
       if (!Array.isArray(boms) || boms.length === 0) return
       const requirements = boms.map((bom) => ({
-        workOrderId: workOrder.id,
+        workOrderId,
         workOrderBatchNumber: workOrderBatchNumber || '',
         workOrderDate: workOrderDate || workOrder.date || null,
         productPartNo: productNo.trim(),
@@ -370,11 +409,15 @@ class SalesService {
         issuedQuantity: 0,
         status: 'Open',
       }))
-      await fetch(`http://localhost:${process.env.MATERIAL_SERVICE_PORT || '4004'}/api/material-requirements/bulk`, {
+      const bulkRes = await fetch(`http://localhost:${process.env.MATERIAL_SERVICE_PORT || '4004'}/api/material-requirements/bulk`, {
         method: 'POST',
         headers,
         body: JSON.stringify(requirements),
       })
+      if (!bulkRes.ok) {
+        const body = await bulkRes.json().catch(() => ({}))
+        if (bulkRes.status !== 409) console.warn('Material requirements bulk create failed:', body.message || bulkRes.status)
+      }
     } catch (error) {
       console.warn('Trigger material requirements failed:', error.message)
     }
@@ -388,6 +431,10 @@ class SalesService {
 
   async updateWorkOrder(id, data) {
     const workOrder = await this.findWorkOrderById(id)
+    const productChanged = data.partNumberName != null && data.partNumberName !== workOrder.partNumberName
+    if (productChanged) {
+      await this.assertNoPendingEcn(data.partNumberName)
+    }
     const quantityChanged = data.quantity != null && Number(data.quantity) !== Number(workOrder.quantity)
     if (quantityChanged) {
       await this.assertWorkOrderQuantity(data.customerOrderId || workOrder.customerOrderId, data.quantity, workOrder.id, data.partNumberName || workOrder.partNumberName)

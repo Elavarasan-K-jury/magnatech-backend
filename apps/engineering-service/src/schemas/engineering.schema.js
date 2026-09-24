@@ -95,6 +95,7 @@ const UpdateActionStatusInput = z.object({
 const CreateProcessDetailInput = z.object({
   productId: z.string().min(1).openapi({ example: 'PROD-001' }),
   productNumber: z.string().nullish().openapi({ example: 'PROD-001' }),
+  sequenceNo: z.coerce.number().int().min(1).nullish().openapi({ example: 1 }),
   operationDetail: z.string().min(1).openapi({ example: 'CNC Milling - Rough Cut' }),
   description: z.string().nullish().openapi({ example: 'Rough cut on billet' }),
   revision: z.string().nullish().openapi({ example: 'A' }),

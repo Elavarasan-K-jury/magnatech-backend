@@ -1252,19 +1252,165 @@ class MaterialService {
   }
 
   async createMaterialRequirement(data) {
-    return MaterialRequirement.create(data)
+    const rows = Array.isArray(data) ? data : [data]
+    return this.createMaterialRequirements(rows)
   }
 
   async createMaterialRequirements(data) {
     const rows = Array.isArray(data) ? data : [data]
-    if (rows.length > 0 && rows[0].mrNumber) {
-      const existing = await MaterialRequirement.findOne({ where: { mrNumber: rows[0].mrNumber } })
-      if (existing) throw new AppError(409, `MR Number "${rows[0].mrNumber}" already exists`)
-    }
-    const created = []
+    if (rows.length === 0) return []
+
+    let mrNumber = rows[0].mrNumber || null
+    const workOrderId = rows[0].workOrderId || null
+    const batchKey = rows[0].workOrderBatchNumber || null
+    const productPartNo = rows[0].productPartNo || null
+
+    const seen = new Set()
+    let uniqueRows = []
     for (const row of rows) {
-      created.push(await MaterialRequirement.create(row))
+      const part = (row.componentPartNo || '').trim()
+      if (!part) continue
+      const key = part.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      uniqueRows.push(row)
     }
+    if (uniqueRows.length === 0) return []
+
+    if (batchKey && productPartNo) {
+      const existingForBatch = await MaterialRequirement.findAll({
+        where: { workOrderBatchNumber: batchKey, productPartNo },
+        order: [['createdAt', 'ASC']],
+      })
+      if (existingForBatch.length > 0) {
+        const existingWithMr = existingForBatch.find((r) => r.mrNumber)
+        if (mrNumber && existingWithMr && existingWithMr.mrNumber !== mrNumber) {
+          throw new AppError(409, `Material requisition ${existingWithMr.mrNumber} already exists for batch ${batchKey}`)
+        }
+        if (!mrNumber && existingWithMr) {
+          throw new AppError(409, `Material requisition ${existingWithMr.mrNumber} already exists for batch ${batchKey}`)
+        }
+
+        const existingByPart = new Map(
+          existingForBatch.map((r) => [String(r.componentPartNo).toLowerCase(), r])
+        )
+        const toCreate = []
+        const toUpdate = []
+        for (const row of uniqueRows) {
+          const hit = existingByPart.get(String(row.componentPartNo).toLowerCase())
+          if (hit) toUpdate.push({ hit, row })
+          else toCreate.push(row)
+        }
+
+        if (mrNumber && existingForBatch.every((r) => !r.mrNumber)) {
+          return sequelize.transaction(async (tx) => {
+            const locked = await MaterialRequirement.findOne({
+              where: { mrNumber },
+              lock: tx.LOCK.UPDATE,
+              transaction: tx,
+            })
+            if (locked) throw new AppError(409, `MR Number "${mrNumber}" already exists`)
+            const updated = []
+            for (const { hit, row } of toUpdate) {
+              await hit.update({
+                mrNumber,
+                workOrderId: row.workOrderId ?? hit.workOrderId,
+                workOrderDate: row.workOrderDate ?? hit.workOrderDate,
+                batchNumber: row.batchNumber ?? hit.batchNumber,
+                quantityRequired: row.quantityRequired ?? hit.quantityRequired,
+                quantityTotal: row.quantityTotal ?? hit.quantityTotal,
+                unit: row.unit ?? hit.unit,
+                componentPartName: row.componentPartName ?? hit.componentPartName,
+              }, { transaction: tx })
+              updated.push(hit)
+            }
+            for (const row of toCreate) {
+              try {
+                updated.push(await MaterialRequirement.create({ ...row, mrNumber }, { transaction: tx }))
+              } catch (err) {
+                if (err?.name === 'SequelizeUniqueConstraintError') {
+                  throw new AppError(409, 'Duplicate material requirement component detected')
+                }
+                throw err
+              }
+            }
+            return updated
+          })
+        }
+
+        if (toUpdate.length > 0 && !workOrderId) {
+          const adopted = []
+          for (const { hit, row } of toUpdate) {
+            await hit.update({
+              quantityRequired: row.quantityRequired ?? hit.quantityRequired,
+              quantityTotal: row.quantityTotal ?? hit.quantityTotal,
+            })
+            adopted.push(hit)
+          }
+          if (toCreate.length === 0) return adopted
+          uniqueRows = toCreate
+        } else if (toCreate.length === 0 && toUpdate.length > 0) {
+          const adopted = []
+          for (const { hit, row } of toUpdate) {
+            if (mrNumber && !hit.mrNumber) {
+              await hit.update({ mrNumber })
+            }
+            adopted.push(hit)
+          }
+          return adopted
+        } else {
+          uniqueRows = toCreate
+        }
+      }
+    } else if (workOrderId) {
+      const existingParts = await MaterialRequirement.findAll({
+        where: { workOrderId, componentPartNo: { [Op.in]: uniqueRows.map((r) => r.componentPartNo) } },
+        attributes: ['componentPartNo'],
+      })
+      if (existingParts.length > 0) {
+        const already = new Set(existingParts.map((r) => String(r.componentPartNo).toLowerCase()))
+        uniqueRows = uniqueRows.filter((r) => !already.has(String(r.componentPartNo).toLowerCase()))
+        if (uniqueRows.length === 0) return []
+      }
+    } else if (batchKey && !mrNumber) {
+      const existing = await MaterialRequirement.findOne({
+        where: { workOrderBatchNumber: batchKey, productPartNo: uniqueRows[0].productPartNo || null },
+      })
+      if (existing) return []
+    }
+
+    if (!mrNumber && uniqueRows.length > 0) {
+      mrNumber = await this.nextMrId()
+      uniqueRows = uniqueRows.map((r) => ({ ...r, mrNumber }))
+    }
+
+    if (mrNumber) {
+      const existing = await MaterialRequirement.findOne({ where: { mrNumber } })
+      if (existing) throw new AppError(409, `MR Number "${mrNumber}" already exists`)
+    }
+
+    const created = await sequelize.transaction(async (tx) => {
+      if (mrNumber) {
+        const locked = await MaterialRequirement.findOne({
+          where: { mrNumber },
+          lock: tx.LOCK.UPDATE,
+          transaction: tx,
+        })
+        if (locked) throw new AppError(409, `MR Number "${mrNumber}" already exists`)
+      }
+      const out = []
+      for (const row of uniqueRows) {
+        try {
+          out.push(await MaterialRequirement.create({ ...row, mrNumber: row.mrNumber || mrNumber }, { transaction: tx }))
+        } catch (err) {
+          if (err?.name === 'SequelizeUniqueConstraintError') {
+            throw new AppError(409, 'Duplicate material requirement component detected')
+          }
+          throw err
+        }
+      }
+      return out
+    })
     return created
   }
 

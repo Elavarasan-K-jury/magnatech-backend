@@ -9,6 +9,7 @@ ProcessDetail.init(
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },
     productNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'product_number' },
+    sequenceNo: { type: DataTypes.INTEGER, allowNull: true, field: 'sequence_no' },
     operationDetail: { type: DataTypes.TEXT, allowNull: false, field: 'operation_detail' },
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
