@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { sequelize, SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice } = require('../models')
+const { sequelize, SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice, SaleInvoiceLine } = require('../models')
 const { AppError, NotFoundError, signToken, emitEvent } = require('@aerospace/shared-utils')
 const { salesServiceConfig } = require('@aerospace/config')
 
@@ -292,8 +292,13 @@ class SalesService {
   }
 
   async getCustomerOrderPendingQuantity(customerOrderRef, excludeWorkOrderId, productNoName) {
+    const ref = String(customerOrderRef || '')
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ref)
+    const orderWhere = isUuid
+      ? { [Op.or]: [{ id: ref }, { orderNumber: ref }] }
+      : { orderNumber: ref }
     const custOrder = await CustomerOrder.findOne({
-      where: { [Op.or]: [{ id: customerOrderRef }, { orderNumber: customerOrderRef }] },
+      where: orderWhere,
       include: ['lines'],
     })
     if (!custOrder) throw new NotFoundError('Customer Order')
@@ -399,6 +404,51 @@ class SalesService {
 
   /* ─────────── SALE INVOICE ─────────── */
 
+  _round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100
+  }
+
+  _computeInvoiceLine(line, index) {
+    const qty = Number(line.quantity) || 0
+    const unitPrice = this._round2(Number(line.unitPrice) || 0)
+    const discountPercent = Math.min(100, Math.max(0, Number(line.discountPercent) || 0))
+    const taxRate = Math.min(100, Math.max(0, Number(line.taxRate) || 0))
+    const gross = qty * unitPrice
+    const taxableAmount = this._round2(gross * (1 - discountPercent / 100))
+    const taxAmount = this._round2((taxableAmount * taxRate) / 100)
+    const lineTotal = this._round2(taxableAmount + taxAmount)
+    const sequenceNo = Number(line.sequenceNo) || index + 1
+    return {
+      sequenceNo,
+      description: String(line.description || '').trim(),
+      hsnSac: line.hsnSac || null,
+      unit: line.unit || null,
+      quantity: qty,
+      unitPrice,
+      discountPercent,
+      taxableAmount,
+      taxRate,
+      taxAmount,
+      lineTotal,
+    }
+  }
+
+  _invoiceTotals(header, computedLines) {
+    const totalTaxable = this._round2(computedLines.reduce((s, l) => s + Number(l.taxableAmount), 0))
+    const totalDiscount = this._round2(
+      computedLines.reduce((s, l) => s + (Number(l.quantity) * Number(l.unitPrice) - Number(l.taxableAmount)), 0)
+    )
+    const totalQuantity = Math.round(computedLines.reduce((s, l) => s + Number(l.quantity), 0))
+    const cgst = this._round2(header.cgst)
+    const sgst = this._round2(header.sgst)
+    const igst = this._round2(header.igst)
+    const cess = this._round2(header.cess)
+    const otherCharges = this._round2(header.otherCharges)
+    const totalAmount = this._round2(totalTaxable + cgst + sgst + igst + cess + otherCharges)
+    const taxMode = igst > 0 ? 'inter' : cgst > 0 || sgst > 0 ? 'intra' : header.taxMode || null
+    return { totalTaxable, totalDiscount, totalQuantity, cgst, sgst, igst, cess, otherCharges, totalAmount, taxMode }
+  }
+
   async findAllSaleInvoices(query) {
     const { search, customerName, page = 1, limit = 50 } = query
     const where = {}
@@ -412,26 +462,71 @@ class SalesService {
     }
     if (customerName) where.customerName = { [Op.iLike]: `%${customerName}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await SaleInvoice.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await SaleInvoice.findAndCountAll({
+      where, offset, limit: parseInt(limit), order: [['date', 'DESC']], include: ['lines'],
+    })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
   async createSaleInvoice(data) {
-    const invoice = await SaleInvoice.create(data)
-    emitEvent('sale_invoice.created', { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, customerName: invoice.customerName, totalAmount: invoice.totalAmount })
-    return invoice
+    const { lines, ...rest } = data
+    const existing = await SaleInvoice.findOne({ where: { invoiceNumber: rest.invoiceNumber } })
+    if (existing) throw new AppError(409, 'Invoice number already exists')
+    const rawLines = Array.isArray(lines) ? lines : []
+    const computedLines = rawLines
+      .map((line, i) => this._computeInvoiceLine(line, i))
+      .filter((l) => l.description)
+    const totals = this._invoiceTotals(rest, computedLines)
+    const invoice = await SaleInvoice.create({
+      ...rest,
+      ...totals,
+      quantity: rest.quantity != null ? rest.quantity : totals.totalQuantity || null,
+      amount: totals.totalAmount,
+    })
+    if (computedLines.length) {
+      await SaleInvoiceLine.bulkCreate(computedLines.map((line) => ({ ...line, saleInvoiceId: invoice.id })))
+    }
+    emitEvent('sale_invoice.created', {
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      customerName: invoice.customerName,
+      totalAmount: invoice.totalAmount,
+    })
+    return this.findSaleInvoiceById(invoice.id)
   }
 
   async findSaleInvoiceById(id) {
-    const invoice = await SaleInvoice.findByPk(id)
+    const invoice = await SaleInvoice.findByPk(id, { include: ['lines'] })
     if (!invoice) throw new NotFoundError('Sale Invoice')
+    if (invoice.lines?.length) {
+      invoice.lines.sort((a, b) => (a.sequenceNo || 0) - (b.sequenceNo || 0))
+    }
     return invoice
   }
 
   async updateSaleInvoice(id, data) {
     const invoice = await this.findSaleInvoiceById(id)
-    await invoice.update(data)
-    return invoice
+    const { lines, ...rest } = data
+    if (rest.invoiceNumber && rest.invoiceNumber !== invoice.invoiceNumber) {
+      const existing = await SaleInvoice.findOne({ where: { invoiceNumber: rest.invoiceNumber } })
+      if (existing) throw new AppError(409, 'Invoice number already exists')
+    }
+    let computedLines = null
+    let totals = null
+    if (Array.isArray(lines)) {
+      computedLines = lines.map((line, i) => this._computeInvoiceLine(line, i)).filter((l) => l.description)
+      totals = this._invoiceTotals({ ...invoice.toJSON(), ...rest }, computedLines)
+    } else if (rest.cgst != null || rest.sgst != null || rest.igst != null) {
+      totals = this._invoiceTotals({ ...invoice.toJSON(), ...rest }, invoice.lines || [])
+    }
+    await invoice.update(totals ? { ...rest, ...totals, amount: totals.totalAmount } : rest)
+    if (Array.isArray(lines)) {
+      await SaleInvoiceLine.destroy({ where: { saleInvoiceId: id } })
+      if (computedLines.length) {
+        await SaleInvoiceLine.bulkCreate(computedLines.map((line) => ({ ...line, saleInvoiceId: id })))
+      }
+    }
+    return this.findSaleInvoiceById(id)
   }
 
   async deleteSaleInvoice(id) {

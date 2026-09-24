@@ -22,6 +22,12 @@ const CreateSalesCustomerInput = z.object({
   addressLine2: requiredString('Andheri East'),
   addressLine3: z.string().nullish().openapi({ example: 'Mumbai' }),
   addressLine4: z.string().nullish().openapi({ example: 'Maharashtra' }),
+  sameBillingShipping: z.boolean().nullish().default(true).openapi({ example: true }),
+  shippingAddressLine1: z.string().nullish().openapi({ example: '456 Warehouse Rd' }),
+  shippingAddressLine2: z.string().nullish().openapi({ example: 'Pune Hadapsar' }),
+  shippingAddressLine3: z.string().nullish().openapi({ example: 'Pune' }),
+  shippingAddressLine4: z.string().nullish().openapi({ example: 'Maharashtra' }),
+  shippingGstinNo: z.string().nullish().openapi({ example: '27AABCU9603R1ZN' }),
   gstinNo: z.string().nullish().openapi({ example: '27AABCU9603R1ZN' }),
   panNo: z.string().nullish().openapi({ example: 'ABCDE1234F' }),
   isCustomerActive: z.boolean().default(true).openapi({ example: true }),
@@ -163,14 +169,62 @@ const UpdateWorkOrderInput = CreateWorkOrderInput.partial().openapi('UpdateWorkO
 
 /* ─────────── SALE INVOICE ─────────── */
 
+const money = z.coerce.number().min(0).nullish().default(0)
+
+const CreateSaleInvoiceLineInput = z.object({
+  sequenceNo: z.coerce.number().int().min(1).nullish().default(1),
+  description: requiredString('Premium Finished Goods - Type A'),
+  hsnSac: z.string().nullish().openapi({ example: '84713010' }),
+  unit: z.string().nullish().openapi({ example: 'Nos' }),
+  quantity: z.coerce.number().min(0).nullish().default(0),
+  unitPrice: money.openapi({ example: 12000 }),
+  discountPercent: z.coerce.number().min(0).max(100).nullish().default(0),
+  taxRate: z.coerce.number().min(0).max(100).nullish().default(0),
+}).openapi('CreateSaleInvoiceLineInput')
+
+const UpdateSaleInvoiceLineInput = CreateSaleInvoiceLineInput.partial().openapi('UpdateSaleInvoiceLineInput')
+
+const addressBlock = {
+  billingName: z.string().nullish(),
+  billingLine1: z.string().nullish(),
+  billingLine2: z.string().nullish(),
+  billingCity: z.string().nullish(),
+  billingState: z.string().nullish(),
+  billingStateCode: z.string().nullish(),
+  billingPincode: z.string().nullish(),
+  billingGstin: z.string().nullish(),
+  shippingName: z.string().nullish(),
+  shippingLine1: z.string().nullish(),
+  shippingLine2: z.string().nullish(),
+  shippingCity: z.string().nullish(),
+  shippingState: z.string().nullish(),
+  shippingStateCode: z.string().nullish(),
+  shippingPincode: z.string().nullish(),
+  shippingGstin: z.string().nullish(),
+}
+
 const CreateSaleInvoiceInput = z.object({
-  invoiceNumber: z.string().min(1).openapi({ example: 'SI-2024-001' }),
+  invoiceNumber: z.string().min(1).openapi({ example: 'INV-2024-001' }),
   date: z.string().nullish().openapi({ example: '2024-03-01' }),
+  poReference: z.string().nullish().openapi({ example: 'PO-998231' }),
   customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
   workOrderBatchNumber: z.string().nullish().openapi({ example: 'WO-2024-001' }),
   partNumberName: z.string().nullish().openapi({ example: 'PN-1001 / Bearing' }),
-  quantity: z.number().positive().nullish().openapi({ example: 50 }),
-  amount: z.number().positive().nullish().openapi({ example: 125000.00 }),
+  quantity: z.coerce.number().min(0).nullish(),
+  amount: z.coerce.number().min(0).nullish(),
+  ...addressBlock,
+  taxMode: z.enum(['intra', 'inter']).nullish(),
+  totalTaxable: money,
+  totalDiscount: money,
+  cgst: money,
+  sgst: money,
+  igst: money,
+  cess: money,
+  otherCharges: money,
+  totalAmount: money,
+  notes: z.string().nullish(),
+  status: z.string().nullish(),
+  lines: z.array(CreateSaleInvoiceLineInput).nullish(),
 }).openapi('CreateSaleInvoiceInput')
 
 const UpdateSaleInvoiceInput = CreateSaleInvoiceInput.partial().openapi('UpdateSaleInvoiceInput')
@@ -185,4 +239,5 @@ module.exports = {
   SaveCustomerOrderInput, UpdateSaveCustomerOrderInput,
   CreateWorkOrderInput, UpdateWorkOrderInput,
   CreateSaleInvoiceInput, UpdateSaleInvoiceInput,
+  CreateSaleInvoiceLineInput, UpdateSaleInvoiceLineInput,
 }

@@ -19,6 +19,12 @@ SalesCustomer.init(
     addressLine2: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_2' },
     addressLine3: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_3' },
     addressLine4: { type: DataTypes.STRING(500), allowNull: true, field: 'address_line_4' },
+    sameBillingShipping: { type: DataTypes.BOOLEAN, allowNull: true, defaultValue: true, field: 'same_billing_shipping' },
+    shippingAddressLine1: { type: DataTypes.STRING(500), allowNull: true, field: 'shipping_address_line_1' },
+    shippingAddressLine2: { type: DataTypes.STRING(500), allowNull: true, field: 'shipping_address_line_2' },
+    shippingAddressLine3: { type: DataTypes.STRING(500), allowNull: true, field: 'shipping_address_line_3' },
+    shippingAddressLine4: { type: DataTypes.STRING(500), allowNull: true, field: 'shipping_address_line_4' },
+    shippingGstinNo: { type: DataTypes.STRING(500), allowNull: true, field: 'shipping_gstin_no' },
     gstinNo: { type: DataTypes.STRING(500), allowNull: true, field: 'gstin_no' },
     panNo: { type: DataTypes.STRING(500), allowNull: true, field: 'pan_no' },
     isCustomerActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_customer_active' },
@@ -32,6 +38,8 @@ encryptFields(SalesCustomer, [
   'customerName', 'contactPerson1', 'contactPerson2',
   'phone1', 'phone2', 'email1', 'email2',
   'addressLine1', 'addressLine2', 'addressLine3', 'addressLine4',
+  'shippingAddressLine1', 'shippingAddressLine2', 'shippingAddressLine3', 'shippingAddressLine4',
+  'shippingGstinNo',
   'gstinNo', 'panNo',
 ])
 
