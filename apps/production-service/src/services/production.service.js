@@ -39,6 +39,10 @@ class ProductionService {
     const header = data.header || data
     const lines = data.lines || []
     this.assertSingleFinalLine(lines)
+    if (header.batchId) {
+      const dup = await RouteCard.findOne({ where: { batchId: header.batchId } })
+      if (dup) throw new AppError(409, `This batch already has route card "${dup.routeCardNo || dup.id}". Each batch can only have one route card.`)
+    }
     const cardContext = {
       routeCardNo: header.routeCardNo || null,
       batchId: header.batchId || null,
@@ -78,6 +82,10 @@ class ProductionService {
         })
       : existing
     this.assertSingleFinalLine(effectiveLines)
+    if (headerData.batchId && headerData.batchId !== card.batchId) {
+      const dup = await RouteCard.findOne({ where: { batchId: headerData.batchId } })
+      if (dup) throw new AppError(409, `This batch already has route card "${dup.routeCardNo || dup.id}". Each batch can only have one route card.`)
+    }
     await this.assertCompletionGate(card, effectiveLines, headerData.status, { validateCompletedLines: !!incomingLines, transitioningOnly: true })
     await RouteCard.update(headerData, { where: { id } })
     if (incomingLines) {

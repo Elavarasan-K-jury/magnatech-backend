@@ -363,70 +363,8 @@ class SalesService {
         await order.update({ customerOrderId: custOrder.orderNumber })
       }
     }
-    await this.triggerMaterialRequirements(order)
     emitEvent('work_order.created', { workOrderId: order.id, workOrderNumber: order.workOrderNumber, partNumberName: order.partNumberName, quantity: order.quantity })
     return order
-  }
-
-  async triggerMaterialRequirements(workOrder) {
-    const { id: workOrderId, partNumberName, quantity, workOrderBatchNumber, workOrderDate } = workOrder
-    if (!partNumberName || !quantity) return
-    const [productNo] = String(partNumberName).split('/')
-    if (!productNo || !productNo.trim()) return
-    try {
-      const token = signToken(
-        { id: 'system', email: 'system@internal', roleSlug: 'admin', permissions: ['ALL_ACCESS'] },
-        salesServiceConfig.jwt.secret,
-        '5m'
-      )
-      const headers = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      }
-      const existingRes = await fetch(
-        `http://localhost:${process.env.MATERIAL_SERVICE_PORT || '4004'}/api/material-requirements?workOrderId=${encodeURIComponent(workOrderId)}&limit=5`,
-        { headers }
-      )
-      if (existingRes.ok) {
-        const existing = await existingRes.json()
-        if (Array.isArray(existing.data) && existing.data.length > 0) return
-      }
-      const bomRes = await fetch(`http://localhost:${process.env.ENGINEERING_SERVICE_PORT || '4006'}/api/boms?productPartNo=${encodeURIComponent(productNo.trim())}`, { headers })
-      if (!bomRes.ok) return
-      const { data: boms } = await bomRes.json()
-      if (!Array.isArray(boms) || boms.length === 0) return
-      const requirements = boms.map((bom) => ({
-        workOrderId,
-        workOrderBatchNumber: workOrderBatchNumber || '',
-        workOrderDate: workOrderDate || workOrder.date || null,
-        productPartNo: productNo.trim(),
-        productPartName: partNumberName,
-        componentPartNo: bom.componentPartNo || '',
-        componentPartName: bom.componentPartName || '',
-        unit: bom.unit || '',
-        quantityRequired: parseFloat(bom.quantityRequired) || 0,
-        quantityTotal: (parseFloat(bom.quantityRequired) || 0) * (parseFloat(quantity) || 0),
-        issuedQuantity: 0,
-        status: 'Open',
-      }))
-      const bulkRes = await fetch(`http://localhost:${process.env.MATERIAL_SERVICE_PORT || '4004'}/api/material-requirements/bulk`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(requirements),
-      })
-      if (!bulkRes.ok) {
-        const body = await bulkRes.json().catch(() => ({}))
-        if (bulkRes.status !== 409) console.warn('Material requirements bulk create failed:', body.message || bulkRes.status)
-      }
-    } catch (error) {
-      console.warn('Trigger material requirements failed:', error.message)
-    }
-  }
-
-  async findWorkOrderById(id) {
-    const workOrder = await WorkOrder.findByPk(id)
-    if (!workOrder) throw new NotFoundError('Work Order')
-    return workOrder
   }
 
   async updateWorkOrder(id, data) {
