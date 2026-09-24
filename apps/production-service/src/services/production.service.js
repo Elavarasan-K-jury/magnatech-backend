@@ -235,16 +235,11 @@ class ProductionService {
     const rejRaw = line.rejectedQty
     const accMissing = accRaw === null || accRaw === undefined || accRaw === ''
     const rejMissing = rejRaw === null || rejRaw === undefined || rejRaw === ''
-    if (accMissing || rejMissing) {
-      const missing = accMissing && rejMissing
-        ? 'Accepted Quantity and Rejected Quantity are required'
-        : accMissing
-          ? 'Accepted Quantity is required'
-          : 'Rejected Quantity is required'
-      throw new AppError(400, `${label}: ${missing} before marking this process as Completed.`)
+    if (accMissing) {
+      throw new AppError(400, `${label}: Accepted Quantity is required before marking this process as Completed.`)
     }
     const acc = Number(accRaw)
-    const rej = Number(rejRaw)
+    const rej = rejMissing ? 0 : Number(rejRaw)
     if (!Number.isFinite(acc) || acc < 0) {
       throw new AppError(400, `${label}: Accepted Quantity must be a non-negative number.`)
     }
@@ -374,10 +369,27 @@ class ProductionService {
     return Number.isFinite(target) && target > 0 ? target : null
   }
 
+  async assertFinalLogQaGate(data) {
+    if (!data.routeCardNo || !data.operationDetail) return
+    const rc = await RouteCard.findOne({ where: { routeCardNo: data.routeCardNo } })
+    if (!rc) return
+    const lines = await RouteCardLine.findAll({ where: { routeCardId: rc.id } })
+    const finalLine = lines.find((l) => l.isFinalInspection === true)
+    if (!finalLine || data.operationDetail !== finalLine.operationDetail) return
+    const logs = await LogEntry.findAll({ where: { routeCardNo: data.routeCardNo } })
+    const qaDone = new Set(logs.filter((l) => (l.qaBy || '').trim()).map((l) => l.operationDetail))
+    const missing = lines.filter((l) => l.isFinalInspection !== true && !qaDone.has(l.operationDetail))
+    if (missing.length) {
+      const names = missing.map((l) => `"${l.operationDetail || `#${l.sequenceNo}`}"`).join(', ')
+      throw new AppError(400, `QA must be submitted for ${names} before logging the final inspection process.`)
+    }
+  }
+
   async createLogEntry(data) {
     if (!data.quantityProduced || data.quantityProduced <= 0) {
       throw new AppError(400, 'Quantity produced must be more than 0')
     }
+    await this.assertFinalLogQaGate(data)
     const target = await this.batchTargetFor(data.routeCardNo)
     if (target != null) {
       const entries = await LogEntry.findAll({ where: { routeCardNo: data.routeCardNo } })
@@ -416,14 +428,13 @@ class ProductionService {
     const allEntries = await LogEntry.findAll({ where: { routeCardNo } })
     const lines = await RouteCardLine.findAll({ where: { routeCardId: rc.id } })
     for (const line of lines) {
+      // Never reopen a line that was already marked Completed (log QA / late logs must not revert it)
+      if (line.status === 'Completed') continue
       const produced = allEntries
         .filter((e) => e.operationDetail === line.operationDetail)
         .reduce((sum, e) => sum + (e.quantityProduced || 0), 0)
       let lineStatus = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
-      if (line.isFinalInspection) {
-        if (line.status === 'Completed') continue
-        if (lineStatus === 'Completed') lineStatus = 'In Progress'
-      }
+      if (line.isFinalInspection && lineStatus === 'Completed') lineStatus = 'In Progress'
       await line.update({ status: lineStatus })
     }
     const headerStatus = lines.length > 0 && lines.every((l) => l.status === 'Completed')

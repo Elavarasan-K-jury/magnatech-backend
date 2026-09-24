@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess, FGCredit } = require('../models')
-const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
   const { rows, count } = await Instrument.findAndCountAll({ order: [['instrumentName', 'ASC']] })
@@ -87,6 +87,39 @@ function derivedHeader(readings, type = 'In-process') {
   }
 }
 
+/* Manual accepted/rejected qty entry wins over readings-derived values.
+   Rejected defaults to 0 when only accepted is entered. */
+function applyManualQty(headerData, derived, { defaultsWhenEmpty = false } = {}) {
+  const accRaw = headerData.quantityAccepted
+  const hasManual = accRaw !== undefined && accRaw !== null && String(accRaw).trim() !== ''
+  if (hasManual) {
+    let rejRaw = headerData.quantityRejected
+    if (rejRaw === undefined || rejRaw === null || String(rejRaw).trim() === '') rejRaw = 0
+    const acc = Number(accRaw)
+    const rej = Number(rejRaw)
+    if (!Number.isFinite(acc) || acc < 0) throw new ValidationError('Accepted Quantity must be a number 0 or more')
+    if (!Number.isFinite(rej) || rej < 0) throw new ValidationError('Rejected Quantity must be a number 0 or more')
+    if (rej > 0 && !(headerData.rejectionReason && String(headerData.rejectionReason).trim())) {
+      throw new ValidationError('Rejection reason is required when rejected quantity is more than 0')
+    }
+    Object.assign(headerData, {
+      quantityChecked: acc + rej,
+      quantityAccepted: acc,
+      quantityRejected: rej,
+      rejectionReason: headerData.rejectionReason || null,
+      result: rej > 0 ? 'Rejected' : 'Accepted',
+    })
+    return
+  }
+  if (derived) {
+    Object.assign(headerData, derived)
+    return
+  }
+  if (defaultsWhenEmpty) {
+    Object.assign(headerData, { quantityChecked: 0, quantityAccepted: 0, quantityRejected: 0, result: 'Accepted' })
+  }
+}
+
 function assertReadingsComplete(lines, planLines) {
   if (!lines || !lines.length) throw new ValidationError('Cannot complete: no readings entered. Enter all readings or save as Draft.')
   const planIds = (planLines || []).map((l) => l.id)
@@ -154,6 +187,83 @@ class QualityService {
       if (rows && rows.length) return rows[0].isFinalInspection === true
     } catch { /* process_details may not exist yet */ }
     return null
+  }
+
+  async maybeDecryptValue(value) {
+    if (!value) return value
+    try {
+      return isEncrypted(String(value)) ? await decryptData(String(value)) : String(value)
+    } catch {
+      return String(value)
+    }
+  }
+
+  async assertFinalInspectionRouteCardGate(headerData) {
+    const bn = headerData.workOrderBatchNumber
+    if (!bn) throw new ValidationError('Work order / batch number is required for final inspection')
+    const [rcs] = await sequelize.query(
+      'SELECT id, route_card_no AS "routeCardNo", batch_id AS "batchId" FROM route_cards WHERE work_order_batch_number = :bn AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1',
+      { replacements: { bn } }
+    )
+    if (!rcs || !rcs.length) {
+      throw new ValidationError(`No route card found for batch "${bn}". Create a route card first.`)
+    }
+    const [lineRows] = await sequelize.query(
+      'SELECT status, is_final_inspection AS "isFinalInspection", operation_detail AS "operationDetail" FROM route_card_lines WHERE route_card_id = :id AND deleted_at IS NULL',
+      { replacements: { id: rcs[0].id } }
+    )
+    const lines = []
+    for (const row of lineRows) {
+      lines.push({ ...row, operationDetail: await this.maybeDecryptValue(row.operationDetail) })
+    }
+    const finalLine = lines.find((l) => l.isFinalInspection === true)
+    if (!finalLine) {
+      throw new ValidationError('No Final Inspection process is marked on this route card. Mark one process as Final Inspection on the route card first.')
+    }
+    const norm = (s) => String(s || '').trim().toLowerCase()
+    const nonFinal = lines.filter((l) => l.isFinalInspection !== true)
+    const pending = nonFinal.filter((l) => (l.status || 'Pending') !== 'Completed')
+    if (pending.length) {
+      const names = pending.map((l) => `"${l.operationDetail || 'unknown'}"`).join(', ')
+      throw new ValidationError(`These processes are not yet Completed on the route card: ${names}. Complete them before starting final inspection.`)
+    }
+    const [ipiRows] = await sequelize.query(
+      `SELECT operation_detail AS "operationDetail", qp_ref AS "qpRef" FROM inprocess_inspections
+       WHERE deleted_at IS NULL AND status = 'Completed'
+         AND (batch_number = :bn OR batch_id = :bid)`,
+      { replacements: { bn, bid: String(rcs[0].batchId || '') } }
+    )
+    const doneOps = new Set()
+    for (const row of ipiRows) {
+      if (row.operationDetail) doneOps.add(norm(row.operationDetail))
+      else if (row.qpRef) {
+        const [plans] = await sequelize.query(
+          'SELECT process_name AS "processName" FROM quality_plans WHERE plan_id = :pid AND deleted_at IS NULL',
+          { replacements: { pid: row.qpRef } }
+        )
+        if (plans && plans[0]?.processName) doneOps.add(norm(plans[0].processName))
+      }
+    }
+    const missingIpi = nonFinal.filter((l) => !l.operationDetail || !doneOps.has(norm(l.operationDetail)))
+    if (missingIpi.length) {
+      const names = missingIpi.map((l) => `"${l.operationDetail || 'unknown'}"`).join(', ')
+      throw new ValidationError(`In-process inspection is not Completed for: ${names}. Complete it under Quality → In-process Inspection.`)
+    }
+    const [logRows] = await sequelize.query(
+      'SELECT operation_detail AS "operationDetail", qa_by AS "qaBy" FROM log_entries WHERE route_card_no = :rcNo AND deleted_at IS NULL',
+      { replacements: { rcNo: rcs[0].routeCardNo } }
+    )
+    const qaDone = new Set()
+    for (const row of logRows) {
+      const op = await this.maybeDecryptValue(row.operationDetail)
+      const qa = await this.maybeDecryptValue(row.qaBy)
+      if (op && qa && String(qa).trim()) qaDone.add(norm(op))
+    }
+    const missingQa = lines.filter((l) => !l.operationDetail || !qaDone.has(norm(l.operationDetail)))
+    if (missingQa.length) {
+      const names = missingQa.map((l) => `"${l.operationDetail || 'unknown'}"`).join(', ')
+      throw new ValidationError(`QA is not submitted on the log entries for: ${names}. Submit QA under Production → Log Entry.`)
+    }
   }
 
   async createQualityPlan(data) {
@@ -308,14 +418,16 @@ class QualityService {
 
   async createInprocessInspection(data) {
     const { lines, ...headerData } = data
+    let derived = null
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
       if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(headerData.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
-      Object.assign(headerData, derivedHeader(readings, "In-process"))
+      derived = derivedHeader(readings, "In-process")
     }
+    applyManualQty(headerData, derived, { defaultsWhenEmpty: true })
     const insp = await InprocessInspection.create(headerData)
     // Auto-create NCR if inspection failed
     await this.maybeCreateNCRFromInprocessInspection(insp)
@@ -333,16 +445,18 @@ class QualityService {
   async updateInprocessInspection(id, data) {
     const { lines, ...headerData } = data
     const insp = await this.findInprocessInspectionById(id)
+    let derived = null
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
       if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(insp.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
-      Object.assign(headerData, derivedHeader(readings, "Final"))
+      derived = derivedHeader(readings, "In-process")
     } else if ((headerData.status ?? insp.status) === 'Completed') {
       await assertStoredReadingsComplete(insp.inspectionNo, 'In-process', insp.qpRef)
     }
+    applyManualQty(headerData, derived)
     await insp.update(headerData)
     // Auto-create NCR if inspection failed
     await this.maybeCreateNCRFromInprocessInspection(insp)
@@ -398,6 +512,7 @@ class QualityService {
 
   async createFinalInspection(data) {
     const { lines, ...headerData } = data
+    await this.assertFinalInspectionRouteCardGate(headerData)
     await this.assertSerialsNotTestedInInprocess(headerData.qpRef, headerData.workOrderBatchNumber || null, lines)
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
@@ -424,6 +539,9 @@ class QualityService {
   async updateFinalInspection(id, data) {
     const { lines, ...headerData } = data
     const insp = await this.findFinalInspectionById(id)
+    if (headerData.status === 'Completed' && insp.status !== 'Completed') {
+      await this.assertFinalInspectionRouteCardGate({ ...insp.toJSON(), ...headerData })
+    }
     await this.assertSerialsNotTestedInInprocess(headerData.qpRef || insp.qpRef, headerData.workOrderBatchNumber || insp.workOrderBatchNumber || null, lines)
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
