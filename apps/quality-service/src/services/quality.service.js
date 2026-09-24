@@ -66,12 +66,21 @@ async function saveReadings(inspectionNo, inspectionType, lines, extra) {
 }
 
 function derivedHeader(readings, type = 'In-process') {
-  const total = readings.length
-  const rejected = readings.filter((r) => r.result === 'Fail').length
+  // Units = unique serials (one serial = one unit). Fall back to reading rows if no serials.
+  const unitFail = new Map()
+  readings.forEach((r, i) => {
+    const key = r.serialNumber || `row-${i}`
+    if (!unitFail.has(key)) unitFail.set(key, false)
+    if (r.result === 'Fail') unitFail.set(key, true)
+  })
+  const units = [...unitFail.values()]
+  const total = units.length
+  const rejected = units.filter((f) => f).length
+  const accepted = total - rejected
   return {
-    quantityChecked: total,
+    quantityChecked: accepted,
     quantityInspected: total,
-    quantityAccepted: total - rejected,
+    quantityAccepted: accepted,
     quantityRejected: rejected,
     result: rejected > 0 ? 'Rejected' : 'Accepted',
     ...(type === 'Final' ? {} : {}),
