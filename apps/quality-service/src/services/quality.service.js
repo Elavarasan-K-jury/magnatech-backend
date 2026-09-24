@@ -202,7 +202,12 @@ class QualityService {
     const bn = headerData.workOrderBatchNumber
     if (!bn) throw new ValidationError('Work order / batch number is required for final inspection')
     const [rcs] = await sequelize.query(
-      'SELECT id, route_card_no AS "routeCardNo", batch_id AS "batchId" FROM route_cards WHERE work_order_batch_number = :bn AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1',
+      `SELECT rc.id, rc.route_card_no AS "routeCardNo", rc.batch_id AS "batchId"
+       FROM route_cards rc
+       WHERE rc.deleted_at IS NULL
+         AND (rc.work_order_batch_number = :bn
+              OR rc.batch_id IN (SELECT id FROM production_batches WHERE batch_number = :bn))
+       ORDER BY rc.created_at DESC LIMIT 1`,
       { replacements: { bn } }
     )
     if (!rcs || !rcs.length) {
