@@ -79,7 +79,7 @@ class SalesService {
     if (customerSegment) where.customerSegment = customerSegment
     if (isCustomerActive !== undefined) where.isCustomerActive = isCustomerActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await SalesCustomer.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['customerName', 'ASC']] })
+    const { rows, count } = await SalesCustomer.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -121,7 +121,7 @@ class SalesService {
     if (customerName) where.customerName = { [Op.iLike]: `%${customerName}%` }
     if (orderReceived !== undefined) where.orderReceived = orderReceived === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await Quotation.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']], include: ['lines'] })
+    const { rows, count } = await Quotation.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']], include: ['lines'] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -207,7 +207,7 @@ class SalesService {
     }
     if (customerName) where.customerName = { [Op.iLike]: `%${customerName}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await CustomerOrder.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']], include: ['lines'] })
+    const { rows, count } = await CustomerOrder.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']], include: ['lines'] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -287,7 +287,7 @@ class SalesService {
     }
     if (customerOrderId) where.customerOrderId = { [Op.iLike]: `%${customerOrderId}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await WorkOrder.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['workOrderDate', 'DESC']] })
+    const { rows, count } = await WorkOrder.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -448,7 +448,7 @@ class SalesService {
     if (customerName) where.customerName = { [Op.iLike]: `%${customerName}%` }
     const offset = (page - 1) * limit
     const { rows, count } = await SaleInvoice.findAndCountAll({
-      where, offset, limit: parseInt(limit), order: [['date', 'DESC']], include: ['lines'],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']], include: ['lines'],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }

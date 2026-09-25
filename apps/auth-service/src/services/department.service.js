@@ -3,7 +3,7 @@ const { AppError, NotFoundError } = require('@aerospace/shared-utils')
 
 class DepartmentService {
   async findAll() {
-    return Department.findAll({ order: [['name', 'ASC']] })
+    return Department.findAll({ order: [['createdAt', 'DESC']] })
   }
 
   async findById(id) {

@@ -17,7 +17,7 @@ class EngineeringService {
       ]
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await Product.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['productNo', 'ASC']] })
+    const { rows, count } = await Product.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -73,7 +73,7 @@ class EngineeringService {
       ]
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await Part.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['partNo', 'ASC']] })
+    const { rows, count } = await Part.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -114,7 +114,7 @@ class EngineeringService {
     if (productPartId) where.productPartId = { [Op.iLike]: `%${productPartId}%` }
     if (productPartNo) where.productPartNo = productPartNo
     const offset = (page - 1) * limit
-    const { rows, count } = await BOM.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['productPartNo', 'ASC']] })
+    const { rows, count } = await BOM.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -155,7 +155,7 @@ class EngineeringService {
     }
     if (productId) where.productId = { [Op.iLike]: `%${productId}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await EngineeringChangeNote.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await EngineeringChangeNote.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     const ecnIds = rows.map((r) => r.id)
     const actions = ecnIds.length
       ? await EngineeringChangeAction.findAll({ where: { ecnId: { [Op.in]: ecnIds } }, order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']] })
@@ -274,7 +274,7 @@ class EngineeringService {
     const offset = (page - 1) * limit
     const { rows, count } = await ProcessDetail.findAndCountAll({
       where, offset, limit: parseInt(limit),
-      order: [['productNumber', 'ASC'], ['sequenceNo', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
@@ -322,7 +322,7 @@ class EngineeringService {
     const offset = (page - 1) * limit
     const { rows, count } = await ProcessMachineMapping.findAndCountAll({
       where, offset, limit: parseInt(limit),
-      order: [['productNumber', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }

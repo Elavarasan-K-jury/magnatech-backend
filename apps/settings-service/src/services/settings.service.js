@@ -16,7 +16,7 @@ class SettingsService {
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await SupplierScope.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['name', 'ASC']] })
+    const { rows, count } = await SupplierScope.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -57,7 +57,7 @@ class SettingsService {
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await CustomerSegment.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['name', 'ASC']] })
+    const { rows, count } = await CustomerSegment.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -96,7 +96,7 @@ class SettingsService {
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await MachineType.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['name', 'ASC']] })
+    const { rows, count } = await MachineType.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -135,6 +135,7 @@ class SettingsService {
     { section: 'Quality', key: 'dimension_report', defaultName: 'Dimension Report', displayName: 'Dimension Report' },
     { section: 'Quality', key: 'instrument', defaultName: 'Instrument', displayName: 'Instrument' },
     { section: 'Quality', key: 'calibration_plan', defaultName: 'Calibration Plan', displayName: 'Calibration Plan' },
+    { section: 'Quality', key: 'traceability', defaultName: 'Traceability', displayName: 'Traceability' },
     { section: 'Sales', key: 'customer_detail', defaultName: 'Customer Detail', displayName: 'Customer Detail' },
     { section: 'Sales', key: 'quotation', defaultName: 'Quotation', displayName: 'Quotation' },
     { section: 'Sales', key: 'customer_order', defaultName: 'Customer Order', displayName: 'Customer Order' },
@@ -248,7 +249,7 @@ class SettingsService {
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await SkillMatrixField.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['name', 'ASC']] })
+    const { rows, count } = await SkillMatrixField.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 

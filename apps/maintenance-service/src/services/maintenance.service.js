@@ -73,7 +73,7 @@ class MaintenanceService {
     if (machineType) where.machineType = machineType
     if (status) where.status = status
     const offset = (page - 1) * limit
-    const { rows, count } = await MachineDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['machineName', 'ASC']] })
+    const { rows, count } = await MachineDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -151,7 +151,7 @@ class MaintenanceService {
     if (machineId) where.machineId = { [Op.iLike]: `%${machineId}%` }
     if (status) where.status = status
     const offset = (page - 1) * limit
-    const { rows, count } = await PlannedMaintenance.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['nextDueDate', 'ASC']] })
+    const { rows, count } = await PlannedMaintenance.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -202,7 +202,7 @@ class MaintenanceService {
     if (machineId) where.machineId = { [Op.iLike]: `%${machineId}%` }
     if (maintenanceType) where.maintenanceType = maintenanceType
     const offset = (page - 1) * limit
-    const { rows, count } = await MaintenanceDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await MaintenanceDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -265,7 +265,7 @@ class MaintenanceService {
     if (linkedMachineId) where.linkedMachineId = { [Op.iLike]: `%${linkedMachineId}%` }
     if (unit) where.unit = unit
     const offset = (page - 1) * limit
-    const { rows, count } = await SparesManagement.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sparePartName', 'ASC']] })
+    const { rows, count } = await SparesManagement.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 

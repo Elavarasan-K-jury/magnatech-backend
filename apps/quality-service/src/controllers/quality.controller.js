@@ -390,6 +390,17 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     try { const result = await qualityService.creditFromFinalInspection(req.params.inspectionId); sendSuccess(res, result, 'FG credit created from final inspection', 201) }
     catch (e) { next(e) }
   }
+
+  /* ─────────── TRACEABILITY ─────────── */
+
+  async getBatchTraceability(req, res, next) {
+    try { const result = await qualityService.getBatchTraceability(req.query.batch); sendSuccess(res, result, 'Batch traceability fetched') }
+    catch (e) { next(e) }
+  }
+  async searchTraceabilityBatches(req, res, next) {
+    try { const batches = await qualityService.searchTraceabilityBatches(req.query.search); sendSuccess(res, batches, 'Batch suggestions fetched') }
+    catch (e) { next(e) }
+  }
 }
 
 module.exports = { QualityController, qualityController: new QualityController() }

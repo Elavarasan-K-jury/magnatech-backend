@@ -3,12 +3,12 @@ const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessIn
 const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
-  const { rows, count } = await Instrument.findAndCountAll({ order: [['instrumentName', 'ASC']] })
+  const { rows, count } = await Instrument.findAndCountAll({ order: [['createdAt', 'DESC']] })
   return { data: rows, total: count }
 } })
 
 const calibrationPlansCache = createCachedResource({ redisKey: 'quality:calibration-plans', fetchFn: async () => {
-  const { rows, count } = await CalibrationPlan.findAndCountAll({ order: [['nextDueDate', 'ASC']] })
+  const { rows, count } = await CalibrationPlan.findAndCountAll({ order: [['createdAt', 'DESC']] })
   return { data: rows, total: count }
 } })
 
@@ -167,7 +167,7 @@ class QualityService {
     if (productPartNo) where.productPartNo = { [Op.iLike]: `%${productPartNo}%` }
     const offset = (page - 1) * limit
     const { rows, count } = await QualityPlan.findAndCountAll({
-      where, offset, limit: parseInt(limit), order: [['planId', 'DESC']],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ model: QualityPlanLine, as: 'lines' }],
     })
     const data = rows.map((r) => {
@@ -331,7 +331,7 @@ class QualityService {
     if (result) where.result = result
     const offset = (page - 1) * limit
     const { rows, count } = await IncomingInspection.findAndCountAll({
-      where, offset, limit: parseInt(limit), order: [['date', 'DESC']],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'Incoming' }, required: false }],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
@@ -415,7 +415,7 @@ class QualityService {
     if (result) where.result = result
     const offset = (page - 1) * limit
     const { rows, count } = await InprocessInspection.findAndCountAll({
-      where, offset, limit: parseInt(limit), order: [['date', 'DESC']],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'In-process' }, required: false }],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
@@ -509,7 +509,7 @@ class QualityService {
     if (result) where.result = result
     const offset = (page - 1) * limit
     const { rows, count } = await FinalInspection.findAndCountAll({
-      where, offset, limit: parseInt(limit), order: [['date', 'DESC']],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ model: InspectionReading, as: 'readings', where: { inspectionType: 'Final' }, required: false }],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
@@ -1020,7 +1020,7 @@ class QualityService {
     if (partNumber) where.partNumber = { [Op.iLike]: `%${partNumber}%` }
     if (overallResult) where.overallResult = overallResult
     const offset = (page - 1) * limit
-    const { rows, count } = await DimensionReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await DimensionReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1079,7 +1079,7 @@ class QualityService {
       ]
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await Instrument.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['instrumentName', 'ASC']] })
+    const { rows, count } = await Instrument.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1250,7 +1250,7 @@ class QualityService {
     if (instrumentName) where.instrumentName = { [Op.iLike]: `%${instrumentName}%` }
     if (status) where.status = status
     const offset = (page - 1) * limit
-    const { rows, count } = await CalibrationPlan.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['nextDueDate', 'ASC']] })
+    const { rows, count } = await CalibrationPlan.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1349,7 +1349,7 @@ class QualityService {
     if (severity) where.severity = severity
     const offset = (page - 1) * limit
     const { rows, count } = await NonConformanceReport.findAndCountAll({ 
-      where, offset, limit: parseInt(limit), order: [['raisedDate', 'DESC']],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ model: CAPARecord, as: 'capaRecords', required: false }]
     })
     await decryptAssociations(rows)
@@ -1503,7 +1503,7 @@ class QualityService {
     if (status) where.status = status
     if (severity) where.severity = severity
     const offset = (page - 1) * limit
-    const { rows, count } = await CustomerComplaint.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['complaintDate', 'DESC']] })
+    const { rows, count } = await CustomerComplaint.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1665,7 +1665,7 @@ class QualityService {
     if (status) where.status = status
     if (defectCategory) where.defectCategory = defectCategory
     const offset = (page - 1) * limit
-    const { rows, count } = await EightDReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['dateOfComplaint', 'DESC']] })
+    const { rows, count } = await EightDReport.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     await decryptAssociations(rows)
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
@@ -2132,6 +2132,374 @@ class QualityService {
       status: 'Credited',
     })
     return record
+  }
+
+  /* ─────────── TRACEABILITY (read-only) ─────────── */
+
+  async searchTraceabilityBatches(search) {
+    const term = String(search || '').trim()
+    if (!term) return []
+    const like = `%${term}%`
+    const q = (sql, repl) => sequelize.query(sql, { replacements: repl }).then((r) => r[0])
+    const [woRows, pbRows] = await Promise.all([
+      q(`SELECT DISTINCT work_order_batch_number AS batch FROM work_orders
+         WHERE deleted_at IS NULL AND work_order_batch_number ILIKE :like
+         ORDER BY work_order_batch_number LIMIT 15`, { like }),
+      q(`SELECT DISTINCT batch_number AS batch FROM production_batches
+         WHERE deleted_at IS NULL AND batch_number ILIKE :like
+         ORDER BY batch_number LIMIT 15`, { like }),
+    ])
+    const seen = new Set()
+    const out = []
+    for (const r of [...woRows, ...pbRows]) {
+      if (r.batch && !seen.has(r.batch)) { seen.add(r.batch); out.push(r.batch) }
+    }
+    return out.slice(0, 15)
+  }
+
+  async getBatchTraceability(batch) {
+    const b = String(batch || '').trim()
+    if (!b) throw new ValidationError('Batch number is required')
+
+    const woCols = `id, work_order_batch_number AS "workOrderBatchNumber", customer_order_number AS "customerOrderNumber",
+      product_id AS "productId", part_number_name AS "partNumberName", revision, quantity, work_order_date AS "workOrderDate"`
+    const q = (sql, repl) => sequelize.query(sql, { replacements: repl }).then((r) => r[0])
+
+    /* 1. Resolve canonical batch keys (search may be a WO batch or a production batch) */
+    const [woRows] = await sequelize.query(
+      `SELECT ${woCols} FROM work_orders WHERE deleted_at IS NULL AND work_order_batch_number = :b
+       ORDER BY created_at DESC LIMIT 1`, { replacements: { b } })
+    let wo = woRows[0] || null
+
+    const [pbRows] = await sequelize.query(
+      `SELECT id, work_order_id AS "workOrderId", product_no AS "productNo", product_name AS "productName",
+              batch_number AS "batchNumber", batch_quantity AS "batchQuantity", heat_code AS "heatCode", revision
+       FROM production_batches WHERE deleted_at IS NULL AND batch_number = :b
+       ORDER BY created_at DESC LIMIT 1`, { replacements: { b } })
+    let pb = pbRows[0] || null
+
+    const keys = new Set([b])
+    const pbIds = []
+    const linkedPbs = []
+    const addPbs = (rows) => rows.forEach((r) => {
+      keys.add(r.batchNumber)
+      if (r.id && !pbIds.includes(r.id)) pbIds.push(r.id)
+      if (r.id && !linkedPbs.some((p) => p.id === r.id)) linkedPbs.push(r)
+    })
+    const pbCols = `id, work_order_id AS "workOrderId", product_no AS "productNo", product_name AS "productName",
+      batch_number AS "batchNumber", batch_quantity AS "batchQuantity", heat_code AS "heatCode", revision`
+    const findWoByIdent = async (ident) => {
+      const rows = await q(
+        `SELECT ${woCols} FROM work_orders WHERE deleted_at IS NULL AND (id = :ident OR work_order_batch_number = :ident)
+         ORDER BY created_at DESC LIMIT 1`, { ident })
+      return rows[0] || null
+    }
+
+    if (pb) {
+      keys.add(pb.batchNumber)
+      if (!pbIds.includes(pb.id)) pbIds.push(pb.id)
+      if (pb.workOrderId) {
+        const linkedWo = await findWoByIdent(pb.workOrderId)
+        if (linkedWo) { wo = wo || linkedWo; keys.add(linkedWo.workOrderBatchNumber) }
+        addPbs(await q(
+          `SELECT ${pbCols} FROM production_batches
+           WHERE deleted_at IS NULL AND work_order_id IN (:idents) ORDER BY created_at`,
+          { idents: [pb.workOrderId, linkedWo?.id, linkedWo?.workOrderBatchNumber].filter(Boolean) }))
+      }
+    }
+    if (wo) {
+      keys.add(wo.workOrderBatchNumber)
+      addPbs(await q(
+        `SELECT ${pbCols} FROM production_batches
+         WHERE deleted_at IS NULL AND work_order_id IN (:idents) ORDER BY created_at`,
+        { idents: [wo.id, wo.workOrderBatchNumber].filter(Boolean) }))
+    }
+    const keyList = [...keys].filter(Boolean)
+
+    /* 2. Route cards for the resolved batch keys */
+    const rcRepl = { keyList }
+    let rcCond = 'work_order_batch_number IN (:keyList)'
+    if (pbIds.length) { rcCond += ' OR batch_id IN (:pbIds)'; rcRepl.pbIds = pbIds }
+    const rcRows = await q(
+      `SELECT id, route_card_no AS "routeCardNo", work_order_batch_number AS "workOrderBatchNumber",
+              batch_id AS "batchId", product_id AS "productId", part_number_name AS "partNumberName",
+              revision, status, date_created AS "dateCreated"
+       FROM route_cards WHERE deleted_at IS NULL AND (${rcCond}) ORDER BY route_card_no`, rcRepl)
+
+    /* Primary production batch for display: direct hit > referenced by a route card > only linked batch */
+    if (!pb) {
+      const rcBatchIds = new Set(rcRows.map((r) => r.batchId).filter(Boolean))
+      pb = linkedPbs.find((p) => rcBatchIds.has(p.id)) || (linkedPbs.length === 1 ? linkedPbs[0] : null) || null
+    }
+    const pbNumById = new Map()
+    if (pb) pbNumById.set(pb.id, pb.batchNumber)
+    linkedPbs.forEach((p) => pbNumById.set(p.id, p.batchNumber))
+
+    const rcNos = rcRows.map((r) => r.routeCardNo).filter(Boolean)
+    const rcIds = rcRows.map((r) => r.id).filter(Boolean)
+
+    /* 3. All section data in parallel */
+    const ipiCond = pbIds.length ? 'OR batch_id IN (:pbIds)' : ''
+    const [mrRows, lineRows, logRows, ipiRows, msRows] = await Promise.all([
+      q(`SELECT mr_number AS "mrNumber", component_part_no AS "componentPartNo",
+            component_part_name AS "componentPartName", unit,
+            quantity_required AS "quantityRequired", quantity_total AS "quantityTotal",
+            issued_quantity AS "issuedQuantity", status
+         FROM material_requirements
+         WHERE deleted_at IS NULL AND (work_order_batch_number IN (:keyList) OR batch_number IN (:keyList))
+         ORDER BY component_part_no`, { keyList }),
+      rcIds.length
+        ? q(`SELECT id, route_card_id AS "routeCardId", sequence_no AS "sequenceNo",
+                operation_detail AS "operationDetail", description, fixture_used AS "fixtureUsed",
+                tool_list AS "toolList", machine_assigned AS "machineAssigned",
+                accepted_qty AS "acceptedQty", rejected_qty AS "rejectedQty",
+                status, is_final_inspection AS "isFinalInspection"
+             FROM route_card_lines WHERE deleted_at IS NULL AND route_card_id IN (:rcIds)
+             ORDER BY route_card_id, sequence_no`, { rcIds })
+        : Promise.resolve([]),
+      rcNos.length
+        ? q(`SELECT log_no AS "logNo", date, end_date AS "endDate", route_card_no AS "routeCardNo",
+                operation_detail AS "operationDetail", machine, operator_name AS "operatorName",
+                start_time AS "startTime", end_time AS "endTime",
+                quantity_produced AS "quantityProduced", quantity_rejected AS "quantityRejected",
+                accepted_qty AS "acceptedQty", qa_by AS "qaBy"
+             FROM log_entries WHERE deleted_at IS NULL AND route_card_no IN (:rcNos)
+             ORDER BY date, log_no`, { rcNos })
+        : Promise.resolve([]),
+      q(`SELECT inspection_no AS "inspectionNo", operation_detail AS "operationDetail",
+            batch_number AS "batchNumber", inspected_by AS "inspectedBy", status, result
+         FROM inprocess_inspections
+         WHERE deleted_at IS NULL AND (batch_number IN (:keyList) ${ipiCond})
+         ORDER BY created_at`, { keyList, ...(pbIds.length ? { pbIds } : {}) }),
+      q(`SELECT machine_name AS "machineName", shift, scheduled_date AS "scheduledDate"
+         FROM machine_schedules WHERE deleted_at IS NULL AND work_order_batch_number IN (:keyList)
+         ORDER BY scheduled_date`, { keyList }),
+    ])
+
+    if (!wo && !pb && !rcRows.length && !mrRows.length && !ipiRows.length && !msRows.length) {
+      throw new AppError(404, `No traceability data found for batch "${b}"`)
+    }
+
+    /* 4. Lookups: product names and operator employee codes */
+    const productNos = new Set()
+    if (pb?.productNo) productNos.add(pb.productNo)
+    if (wo?.productId) productNos.add(wo.productId)
+    rcRows.forEach((r) => r.productId && productNos.add(r.productId))
+    const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    const byNo = [...productNos].filter((s) => !uuidRe.test(s))
+    const byId = [...productNos].filter((s) => uuidRe.test(s))
+    const productMap = new Map()
+    const prodConds = []
+    const prodRepl = {}
+    if (byNo.length) { prodConds.push('product_no IN (:byNo)'); prodRepl.byNo = byNo }
+    if (byId.length) { prodConds.push('id IN (:byId)'); prodRepl.byId = byId }
+    if (prodConds.length) {
+      const rows = await q(
+        `SELECT id, product_no AS "productNo", name FROM products
+         WHERE deleted_at IS NULL AND (${prodConds.join(' OR ')})`, prodRepl)
+      rows.forEach((p) => { productMap.set(p.productNo, p); productMap.set(p.id, p) })
+    }
+    const resolveProduct = (key) => (key ? productMap.get(key) : null) || null
+
+    const empMap = new Map()
+    const userRows = await q(
+      `SELECT first_name AS "firstName", last_name AS "lastName", employee_code AS "employeeCode"
+       FROM users WHERE deleted_at IS NULL AND employee_code IS NOT NULL`)
+    for (const u of userRows) {
+      const first = await this.maybeDecryptValue(u.firstName)
+      const last = await this.maybeDecryptValue(u.lastName)
+      const code = await this.maybeDecryptValue(u.employeeCode)
+      const name = `${first || ''} ${last || ''}`.trim().toLowerCase()
+      if (name && code) empMap.set(name, code)
+    }
+
+    /* 5. Section 2 — supply chain per component */
+    const comps = [...new Set(mrRows.map((r) => r.componentPartNo).filter(Boolean))]
+    const inwardByPart = new Map()
+    const heatByPart = new Map()
+    const inspByPart = new Map()
+    if (comps.length) {
+      const [piRows, heatRows, iiRows] = await Promise.all([
+        q(`SELECT DISTINCT ON (pil.part_number) pil.part_number AS "partNumber",
+              pi.supplier_name AS "supplierName",
+              po.po_number AS "poNumber", pi.order_number AS "orderNumber", pi.dc_reference AS "dcReference"
+           FROM purchase_inward_lines pil
+           JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id AND pi.deleted_at IS NULL
+           LEFT JOIN purchase_orders po ON po.id = pi.purchase_order_id AND po.deleted_at IS NULL
+           WHERE pil.deleted_at IS NULL AND pil.part_number IN (:comps)
+           ORDER BY pil.part_number, pi.created_at DESC`, { comps }),
+        q(`SELECT DISTINCT ON (mil.material_code) mil.material_code AS "materialCode",
+              b.heat_number AS "heatNumber"
+           FROM material_inward_lines mil
+           JOIN batches b ON b.material_inward_line_id = mil.id AND b.deleted_at IS NULL
+           WHERE mil.deleted_at IS NULL AND mil.material_code IN (:comps)
+           ORDER BY mil.material_code, b.created_at DESC`, { comps }),
+        q(`SELECT DISTINCT ON (part_number) part_number AS "partNumber",
+              supplier_name AS "supplierName", order_number AS "orderNumber"
+           FROM incoming_inspections WHERE deleted_at IS NULL AND part_number IN (:comps)
+           ORDER BY part_number, created_at DESC`, { comps }),
+      ])
+      piRows.forEach((r) => inwardByPart.set(r.partNumber, r))
+      heatRows.forEach((r) => heatByPart.set(r.materialCode, r.heatNumber))
+      iiRows.forEach((r) => inspByPart.set(r.partNumber, r))
+    }
+
+    const rawMaterials = []
+    const seenComp = new Set()
+    for (const mr of mrRows) {
+      const part = mr.componentPartNo
+      if (!part || seenComp.has(part)) continue
+      seenComp.add(part)
+      const samePart = mrRows.filter((r) => r.componentPartNo === part)
+      const inward = inwardByPart.get(part)
+      const insp = inspByPart.get(part)
+      rawMaterials.push({
+        componentPartNo: part,
+        componentPartName: mr.componentPartName || '—',
+        supplierName: (await this.maybeDecryptValue(inward?.supplierName || insp?.supplierName || null)) || '—',
+        poNumber: inward?.poNumber || inward?.orderNumber || insp?.orderNumber || '—',
+        inwardNumber: inward?.dcReference || '—',
+        supplierLot: (await this.maybeDecryptValue(heatByPart.get(part) || pb?.heatCode || null)) || '—',
+        qtyConsumed: samePart.reduce((s, r) => s + Number(r.issuedQuantity || 0), 0),
+        unit: mr.unit || 'Nos',
+      })
+    }
+
+    /* 6. Decrypt operation / operator fields for sections 3 & 4 */
+    const norm = (s) => String(s || '').trim().toLowerCase()
+    const lines = []
+    for (const row of lineRows) {
+      lines.push({
+        ...row,
+        operationDetail: await this.maybeDecryptValue(row.operationDetail),
+        description: await this.maybeDecryptValue(row.description),
+        fixtureUsed: await this.maybeDecryptValue(row.fixtureUsed),
+        toolList: await this.maybeDecryptValue(row.toolList),
+      })
+    }
+    const logs = []
+    for (const row of logRows) {
+      logs.push({
+        ...row,
+        operationDetail: await this.maybeDecryptValue(row.operationDetail),
+        operatorName: await this.maybeDecryptValue(row.operatorName),
+        qaBy: await this.maybeDecryptValue(row.qaBy),
+      })
+    }
+    const empId = (name) => {
+      const k = String(name || '').trim().toLowerCase()
+      return (k && empMap.get(k)) || '—'
+    }
+    const toolingOf = (line) => {
+      const parts = [line?.fixtureUsed, line?.toolList].map((t) => String(t || '').trim()).filter(Boolean)
+      return parts.length ? parts.join(' / ') : '—'
+    }
+
+    /* 7. Section 3 — process-wise routing traceability */
+    const processes = []
+    for (const rc of rcRows) {
+      for (const line of lines.filter((l) => l.routeCardId === rc.id)) {
+        const lineLogs = logs.filter(
+          (l) => l.routeCardNo === rc.routeCardNo && norm(l.operationDetail) === norm(line.operationDetail)
+        )
+        const starts = lineLogs.map((l) => (l.date && l.startTime ? `${l.date} ${l.startTime}` : null)).filter(Boolean).sort()
+        const ends = lineLogs.map((l) => ((l.endDate || l.date) && l.endTime ? `${l.endDate || l.date} ${l.endTime}` : null)).filter(Boolean).sort()
+        const hasQty = (v) => v !== null && v !== undefined && v !== ''
+        const approved = hasQty(line.acceptedQty)
+          ? Number(line.acceptedQty)
+          : lineLogs.reduce((s, l) => s + (hasQty(l.acceptedQty)
+            ? Number(l.acceptedQty)
+            : Number(l.quantityProduced || 0) - Number(l.quantityRejected || 0)), 0)
+        const rejected = hasQty(line.rejectedQty)
+          ? Number(line.rejectedQty)
+          : lineLogs.reduce((s, l) => s + Number(l.quantityRejected || 0), 0)
+        const operator = [...lineLogs].reverse().map((l) => String(l.operatorName || '').trim()).find(Boolean) || ''
+        const ipiInspected = ipiRows.find((i) => norm(i.operationDetail) === norm(line.operationDetail))
+        const inspectedBy = [...lineLogs].reverse().map((l) => String(l.qaBy || '').trim()).find(Boolean)
+          || String(ipiInspected?.inspectedBy || '').trim() || ''
+        processes.push({
+          routeCardNo: rc.routeCardNo,
+          sequenceNo: line.sequenceNo,
+          operation: line.operationDetail || '—',
+          machine: line.machineAssigned || lineLogs.map((l) => l.machine).find(Boolean) || '—',
+          tooling: toolingOf(line),
+          operator: operator || '—',
+          operatorEmpId: empId(operator),
+          startTime: starts[0] || '—',
+          endTime: ends[ends.length - 1] || '—',
+          approvedQty: approved,
+          rejectedQty: rejected,
+          inspectedBy: inspectedBy || '—',
+          status: line.status || 'Pending',
+        })
+      }
+    }
+
+    /* 8. Section 4 — master production log */
+    const rcByNo = new Map(rcRows.map((r) => [r.routeCardNo, r]))
+    const productCode = pb?.productNo
+      || resolveProduct(wo?.productId)?.productNo
+      || resolveProduct(rcRows[0]?.productId)?.productNo
+      || wo?.productId || rcRows[0]?.productId || '—'
+    const productionLog = []
+    for (const l of logs) {
+      const rc = rcByNo.get(l.routeCardNo)
+      const line = lines.find((x) => rc && x.routeCardId === rc.id && norm(x.operationDetail) === norm(l.operationDetail))
+      const machine = l.machine || line?.machineAssigned || '—'
+      const ms = msRows.find((m) => m.machineName && m.machineName === machine)
+      const operator = String(l.operatorName || '').trim()
+      productionLog.push({
+        productionDate: l.date || '—',
+        shift: ms?.shift || '—',
+        workOrderNumber: wo?.workOrderBatchNumber || rc?.workOrderBatchNumber || '—',
+        batchNumber: (rc?.batchId && pbNumById.get(rc.batchId)) || pb?.batchNumber || rc?.workOrderBatchNumber || b,
+        productCode,
+        sequenceNo: line?.sequenceNo ?? '—',
+        operation: l.operationDetail || '—',
+        machine,
+        tooling: toolingOf(line),
+        operator: operator || '—',
+        operatorEmpId: empId(operator),
+        specs: line?.description || '—',
+        qtyProcessed: Number(l.quantityProduced || 0),
+        scrap: Number(l.quantityRejected || 0),
+      })
+    }
+
+    /* 9. Section 1 — identification */
+    const productNameDirect = pb?.productName
+      || resolveProduct(pb?.productNo)?.name
+      || resolveProduct(rcRows[0]?.productId)?.name
+      || resolveProduct(wo?.productId)?.name
+      || null
+    const partName = String(wo?.partNumberName || rcRows[0]?.partNumberName || '')
+    const productName = productNameDirect
+      || (partName.includes(' / ') ? partName.split(' / ').slice(1).join(' / ') : partName)
+      || '—'
+
+    return {
+      searchedBatch: b,
+      identification: {
+        productCode,
+        productName,
+        batchNumber: pb?.batchNumber || wo?.workOrderBatchNumber || b,
+        batchQuantity: pb?.batchQuantity || (wo?.quantity != null ? String(wo.quantity) : '—'),
+        workOrderNumber: wo?.workOrderBatchNumber || rcRows[0]?.workOrderBatchNumber || '—',
+        customerOrderNumber: wo?.customerOrderNumber || '—',
+        revision: pb?.revision || wo?.revision || rcRows[0]?.revision || '—',
+        workOrderDate: wo?.workOrderDate || '—',
+      },
+      rawMaterials,
+      processes,
+      productionLog,
+      counts: {
+        rawMaterials: rawMaterials.length,
+        processes: processes.length,
+        productionLog: productionLog.length,
+        routeCards: rcRows.length,
+      },
+      generatedAt: new Date().toISOString(),
+    }
   }
 }
 

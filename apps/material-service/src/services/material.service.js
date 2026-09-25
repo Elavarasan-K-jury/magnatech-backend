@@ -73,7 +73,7 @@ class MaterialService {
     const where = {}
     if (search) { where[Op.or] = [{ name: { [Op.iLike]: `%${search}%` } }, { code: { [Op.iLike]: `%${search}%` } }] }
     const offset = (page - 1) * limit
-    const { rows, count } = await Customer.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['name', 'ASC']] })
+    const { rows, count } = await Customer.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -368,7 +368,7 @@ class MaterialService {
     }
     const { rows, count } = await DeliveryChallan.findAndCountAll({
       where: dcWhere, limit: parseInt(limit), offset: (page - 1) * limit,
-      order: [['dcDate', 'DESC']],
+      order: [['createdAt', 'DESC']],
       include: [
         { association: 'lines' },
         { association: 'customer', attributes: ['id', 'name'] },
@@ -400,7 +400,7 @@ class MaterialService {
     if (customerId) where.customerId = customerId
     const offset = (page - 1) * limit
     const { rows, count } = await MaterialInward.findAndCountAll({
-      where, offset, limit: parseInt(limit), order: [['challanDate', 'DESC']],
+      where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']],
       include: [{ association: 'customer', attributes: ['id', 'name', 'code'] }],
     })
     await decryptAssociations(rows)
@@ -775,7 +775,7 @@ class MaterialService {
   /* ─────────── PO TERMS (Admin) ─────────── */
 
   async findAllPOTerms() {
-    const terms = await PurchaseOrderTerm.findAll({ where: { isActive: true }, order: [['text', 'ASC']] })
+    const terms = await PurchaseOrderTerm.findAll({ where: { isActive: true }, order: [['createdAt', 'DESC']] })
     return { data: terms }
   }
 
@@ -798,7 +798,7 @@ class MaterialService {
     const where = {}
     if (search) { where[Op.or] = [{ name: { [Op.iLike]: `%${search}%` } }, { code: { [Op.iLike]: `%${search}%` } }] }
     const offset = (page - 1) * limit
-    const { rows, count } = await Supplier.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['name', 'ASC']] })
+    const { rows, count } = await Supplier.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -920,7 +920,7 @@ class MaterialService {
     const { search } = query
     const where = {}
     if (search) { where[Op.or] = [{ name: { [Op.iLike]: `%${search}%` } }, { code: { [Op.iLike]: `%${search}%` } }] }
-    const { rows, count } = await Location.findAndCountAll({ where, order: [['name', 'ASC']] })
+    const { rows, count } = await Location.findAndCountAll({ where, order: [['createdAt', 'DESC']] })
     return { data: rows, total: count }
   }
 
@@ -992,7 +992,7 @@ class MaterialService {
       if (endDate) where.date[Op.lte] = endDate
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await MaterialIssue.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await MaterialIssue.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1097,7 +1097,7 @@ class MaterialService {
       if (endDate) where.date[Op.lte] = endDate
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await MaterialReturn.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await MaterialReturn.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1176,7 +1176,7 @@ class MaterialService {
       if (endDate) where.date[Op.lte] = endDate
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await MaterialReturnedNote.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await MaterialReturnedNote.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -1445,7 +1445,7 @@ class MaterialService {
       if (endDate) where.date[Op.lte] = endDate
     }
     const offset = (page - 1) * limit
-    const { rows, count } = await RejectionReturn.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await RejectionReturn.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 

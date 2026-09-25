@@ -18,6 +18,7 @@ async function invalidateRolePermsCache() {
 class RoleService {
   async findAll() {
     return Role.findAll({
+      order: [['createdAt', 'DESC']],
       include: [
         { association: 'department', attributes: ['id', 'name', 'slug'] },
         { association: 'permissions', attributes: ['id', 'name', 'slug', 'module'], through: { attributes: [] } },

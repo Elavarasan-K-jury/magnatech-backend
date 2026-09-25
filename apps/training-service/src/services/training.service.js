@@ -21,7 +21,7 @@ class TrainingService {
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await TrainingCategory.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['name', 'ASC']] })
+    const { rows, count } = await TrainingCategory.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -284,7 +284,7 @@ class TrainingService {
     return TrainingRecord.findAll({
       where: { assignmentId },
       include: [{ model: TrainingItem, as: 'trainingItem', attributes: ['id', 'itemId', 'name', 'durationMinutes', 'documentUrl', 'videoUrl'] }],
-      order: [['createdAt', 'ASC']],
+      order: [['createdAt', 'DESC']],
     })
   }
 
@@ -346,7 +346,7 @@ class TrainingService {
     const offset = (effectivePage - 1) * effectiveLimit
     const { count, rows } = await ExternalTraining.findAndCountAll({
       where,
-      order: [['trainingDate', 'DESC']],
+      order: [['createdAt', 'DESC']],
       limit: effectiveLimit,
       offset,
     })
@@ -393,7 +393,7 @@ class TrainingService {
     if (department) where.department = department
     if (level) where.level = level
     const offset = (page - 1) * limit
-    const { rows, count } = await SkillMatrix.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['employeeName', 'ASC']] })
+    const { rows, count } = await SkillMatrix.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -443,7 +443,7 @@ class TrainingService {
     }
     if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
     const offset = (page - 1) * limit
-    const { rows, count } = await Competency.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['createdAt', 'ASC']] })
+    const { rows, count } = await Competency.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['sortOrder', 'ASC'], ['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 

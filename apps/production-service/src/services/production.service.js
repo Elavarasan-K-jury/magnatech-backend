@@ -319,7 +319,7 @@ class ProductionService {
     if (machineName) where.machineName = { [Op.iLike]: `%${machineName}%` }
     if (status) where.status = status
     const offset = (page - 1) * limit
-    const { rows, count } = await MachineSchedule.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['scheduledDate', 'DESC']] })
+    const { rows, count } = await MachineSchedule.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -360,7 +360,7 @@ class ProductionService {
     if (routeCardNo) where.routeCardNo = { [Op.iLike]: `%${routeCardNo}%` }
     if (operatorName) where.operatorName = { [Op.iLike]: `%${operatorName}%` }
     const offset = (page - 1) * limit
-    const { rows, count } = await LogEntry.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['date', 'DESC']] })
+    const { rows, count } = await LogEntry.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
@@ -521,7 +521,7 @@ class ProductionService {
     }
     if (condition) where.condition = condition
     const offset = (page - 1) * limit
-    const { rows, count } = await FixtureDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['fixtureName', 'ASC']] })
+    const { rows, count } = await FixtureDetail.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 

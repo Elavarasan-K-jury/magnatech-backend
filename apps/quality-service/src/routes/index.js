@@ -13,6 +13,7 @@ const nonConformanceRoutes = require('./non-conformance.routes')
 const customerComplaintRoutes = require('./customer-complaint.routes')
 const eightDReportRoutes = require('./eight-d-report.routes')
 const fgCreditRoutes = require('./fg-credit.routes')
+const traceabilityRoutes = require('./traceability.routes')
 const { qualityController } = require('../controllers')
 const { QualityPlan, QualityPlanLine, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess, FAIReport, FAIIndexPart, FAIMaterialProcess, FAILine, Instrument, CalibrationPlan: CalibrationPlanModel, DimensionReport: DimensionReportModel, DimensionLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading } = require('../models')
 
@@ -30,6 +31,7 @@ router.use('/non-conformance', nonConformanceRoutes)
 router.use('/customer-complaint', customerComplaintRoutes)
 router.use('/8d-reports', eightDReportRoutes)
 router.use('/fg-credits', fgCreditRoutes)
+router.use('/traceability', traceabilityRoutes)
 router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), qualityController.getStats)
 
 const depMap = {
