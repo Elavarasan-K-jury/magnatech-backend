@@ -1,6 +1,13 @@
 const { Op } = require('sequelize')
 const { sequelize, Product, Part, BOM, EngineeringChangeNote, EngineeringChangeAction, ProcessDetail, ProcessMachineMapping } = require('../models')
-const { AppError, NotFoundError, emitEvent } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, emitEvent, callInternalApi } = require('@aerospace/shared-utils')
+
+const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || 'http://localhost:4001'
+
+const isAdminUser = (user) =>
+  user?.roleSlug === 'system-admin' ||
+  (user?.permissions || []).includes('SYSTEM_ADMIN') ||
+  (user?.permissions || []).includes('ALL_ACCESS')
 
 class EngineeringService {
 
@@ -197,6 +204,7 @@ class EngineeringService {
       throw new AppError(403, 'Approved ECN actions cannot be edited')
     }
     const { actions, ...ecnData } = data
+    delete ecnData.approvalStatus
     await EngineeringChangeNote.update(ecnData, { where: { id } })
     if (actions) {
       await EngineeringChangeAction.destroy({ where: { ecnId: id } })
@@ -214,7 +222,7 @@ class EngineeringService {
     return { id }
   }
 
-  async approveEngineeringChangeNote(id, userId, userName) {
+  async approveEngineeringChangeNote(id, user) {
     const ecn = await EngineeringChangeNote.findByPk(id)
     if (!ecn) throw new NotFoundError('Engineering Change Note')
     if (ecn.approvalStatus === 'Approved') {
@@ -225,25 +233,27 @@ class EngineeringService {
     if (pending.length > 0) {
       throw new AppError(409, `All ${actions.length} actions must be completed before the ECN can be approved (${pending.length} pending)`)
     }
+    const approvedBy = user?.email || user?.id || null
     await ecn.update({
       approvalStatus: 'Approved',
-      approvedBy: userName || userId,
+      approvedBy,
       approvedAt: new Date(),
     })
     const result = await this.findEngineeringChangeNoteById(id)
-    emitEvent('ecn.approved', { ecnId: ecn.id, ecnNumber: ecn.ecnNumber, title: ecn.title, approvedBy: userName || userId })
+    emitEvent('ecn.approved', { ecnId: ecn.id, ecnNumber: ecn.ecnNumber, title: ecn.title, approvedBy })
     return result
   }
 
-  async updateEngineeringChangeActionStatus(ecnId, actionId, status, userId) {
+  async updateEngineeringChangeActionStatus(ecnId, actionId, status, user) {
     const ecn = await EngineeringChangeNote.findByPk(ecnId)
     if (!ecn) throw new NotFoundError('Engineering Change Note')
     const action = await EngineeringChangeAction.findOne({ where: { id: actionId, ecnId } })
     if (!action) throw new NotFoundError('Engineering Change Action')
-    if (action.employeeId !== userId) {
+    const admin = isAdminUser(user)
+    if (action.employeeId !== user?.id && !admin) {
       throw new AppError(403, 'Only the assigned employee can take this action')
     }
-    if (status === 'Completed') {
+    if (status === 'Completed' && !admin) {
       const allActions = await EngineeringChangeAction.findAll({ where: { ecnId }, order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']] })
       const index = allActions.findIndex((a) => a.id === actionId)
       const pendingBefore = allActions.slice(0, index).some((a) => a.status !== 'Completed')
@@ -251,11 +261,24 @@ class EngineeringService {
         throw new AppError(409, 'Previous actions must be completed before this action can be completed')
       }
     }
+    let completedBy = null
+    if (status === 'Completed') completedBy = await this._resolveCompleterName(user, action)
     await action.update({
       status,
       completedAt: status === 'Completed' ? new Date() : null,
+      completedBy,
     })
     return this.findEngineeringChangeNoteById(ecnId)
+  }
+
+  async _resolveCompleterName(user, action) {
+    if (!user) return action.employeeName || null
+    if (user.id === action.employeeId && action.employeeName) return action.employeeName
+    try {
+      const result = await callInternalApi(`${AUTH_SERVICE_URL}/internal/users/${user.id}`)
+      if (result?.data?.name) return result.data.name
+    } catch (err) { /* fall back below */ }
+    return user.email || action.employeeName || null
   }
 
   /* ─────────── PROCESS DETAIL ─────────── */

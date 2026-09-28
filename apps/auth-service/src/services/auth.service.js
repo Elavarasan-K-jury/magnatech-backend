@@ -263,20 +263,25 @@ class AuthService {
       if (cached) return JSON.parse(cached)
     } catch { /* ignore */ }
 
-    const user = await User.findByPk(userId, { attributes: ['roleId'] })
+    const user = await User.findByPk(userId, {
+      attributes: ['roleId'],
+      include: [{ association: 'role', attributes: ['slug', 'isActive'] }],
+    })
     if (!user) throw new NotFoundError('User')
 
-    const rolePermissions = await RolePermission.findAll({
+    const roleActive = user.role ? user.role.isActive !== false : false
+
+    const rolePermissions = roleActive ? await RolePermission.findAll({
       where: { roleId: user.roleId },
-      include: [{ association: 'permission', attributes: ['slug', 'module'] }],
-    })
+      include: [{ association: 'permission', attributes: ['slug', 'module'], where: { isActive: true }, required: true }],
+    }) : []
 
     const roleSlugs = rolePermissions.map((rp) => rp.permission.slug)
     const allAccess = rolePermissions.some((rp) => rp.permission.module === 'All')
 
     const userPerms = await UserPermission.findAll({
       where: { userId },
-      include: [{ association: 'permission', attributes: ['slug', 'module'] }],
+      include: [{ association: 'permission', attributes: ['slug', 'module'], where: { isActive: true }, required: true }],
     })
 
     const userSlugs = userPerms.map((up) => up.permission.slug)

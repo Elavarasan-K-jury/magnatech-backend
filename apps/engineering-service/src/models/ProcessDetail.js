@@ -14,6 +14,7 @@ ProcessDetail.init(
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     ncProgram: { type: DataTypes.TEXT, allowNull: true, field: 'nc_program' },
+    ncProgramRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'nc_program_revision' },
     fixtureUsed: { type: DataTypes.STRING(500), allowNull: true, field: 'fixture_used' },
     fixtureIds: { type: DataTypes.JSON, allowNull: true, field: 'fixture_ids' },
     toolList: { type: DataTypes.TEXT, allowNull: true, field: 'tool_list' },

@@ -14,6 +14,7 @@ const express = require('express')
 const router = express.Router()
 const { sendSuccess, sendError } = require('@aerospace/shared-utils')
 const { authenticate } = require('../middleware/auth.middleware')
+const { requirePermission } = require('../middleware/rbac.middleware')
 const {
   getMetrics,
   getRequestHistory,
@@ -23,8 +24,9 @@ const {
 } = require('../middleware/performance')
 const { getRecentEvents, getIpAccessSummary } = require('../utils/audit')
 
-// All routes require authentication
+// All routes require authentication + system admin
 router.use(authenticate)
+router.use(requirePermission('SYSTEM_ADMIN'))
 
 /**
  * Get current performance metrics

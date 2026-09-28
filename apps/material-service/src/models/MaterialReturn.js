@@ -7,6 +7,8 @@ MaterialReturn.init({
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   returnNo: { type: DataTypes.STRING(100), allowNull: false, field: 'return_no' },
   returnNoteNo: { type: DataTypes.STRING(100), allowNull: true, field: 'return_note_no' },
+  returnedNoteId: { type: DataTypes.UUID, allowNull: true, field: 'returned_note_id' },
+  verifiedAt: { type: DataTypes.DATE, allowNull: true, field: 'verified_at' },
   date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
   issueNo: { type: DataTypes.STRING(100), allowNull: true, field: 'issue_no' },
   msIssueId: { type: DataTypes.UUID, allowNull: true, field: 'ms_issue_id' },

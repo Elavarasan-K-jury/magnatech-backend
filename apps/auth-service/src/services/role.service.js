@@ -1,4 +1,4 @@
-const { Role, Permission } = require('../models')
+const { Role, Permission, RolePermission, User } = require('../models')
 const { AppError, NotFoundError, getRedisClient } = require('@aerospace/shared-utils')
 
 async function invalidateRolePermsCache() {
@@ -38,8 +38,12 @@ class RoleService {
   }
 
   async create(data) {
-    const existing = await Role.findOne({ where: { slug: data.slug } })
-    if (existing) throw new AppError(409, 'Role slug already exists')
+    const existing = await Role.findOne({ where: { slug: data.slug }, paranoid: false })
+    if (existing) {
+      if (!existing.deletedAt) throw new AppError(409, 'Role slug already exists')
+      await RolePermission.destroy({ where: { roleId: existing.id } })
+      await existing.destroy({ force: true })
+    }
 
     const role = await Role.create({
       name: data.name, slug: data.slug, description: data.description || null, departmentId: data.departmentId,
@@ -76,15 +80,22 @@ class RoleService {
   async delete(id) {
     const role = await Role.findByPk(id)
     if (!role) throw new NotFoundError('Role')
+    const usersCount = await User.count({ where: { roleId: id } })
+    if (usersCount > 0) {
+      throw new AppError(409, `Cannot delete role: ${usersCount} user${usersCount > 1 ? 's are' : ' is'} still assigned to it`)
+    }
+    await role.setPermissions([])
     await role.destroy()
+    await invalidateRolePermsCache()
   }
 
   async toggleStatus(id) {
     const role = await Role.findByPk(id)
     if (!role) throw new NotFoundError('Role')
     await role.update({ isActive: !role.isActive })
+    await invalidateRolePermsCache()
     return this.findById(role.id)
   }
 }
 
-module.exports = { RoleService, roleService: new RoleService() }
+module.exports = { RoleService, roleService: new RoleService(), invalidateRolePermsCache }

@@ -100,13 +100,13 @@ class EngineeringController {
   }
   async approveEngineeringChangeNote(req, res, next) {
     try {
-      const result = await engineeringService.approveEngineeringChangeNote(req.params.id, req.user?.id, req.user?.email)
+      const result = await engineeringService.approveEngineeringChangeNote(req.params.id, req.user)
       sendSuccess(res, result, 'ECN approved')
     } catch (e) { next(e) }
   }
   async updateEngineeringChangeActionStatus(req, res, next) {
     try {
-      const result = await engineeringService.updateEngineeringChangeActionStatus(req.params.id, req.params.actionId, req.body.status, req.user?.id)
+      const result = await engineeringService.updateEngineeringChangeActionStatus(req.params.id, req.params.actionId, req.body.status, req.user)
       sendSuccess(res, result, 'Action status updated')
     } catch (e) { next(e) }
   }

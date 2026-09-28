@@ -10,9 +10,18 @@ function configurePermissionMiddleware(secret, baseUrl) {
   authServiceBaseUrl = baseUrl
 }
 
+const ACTION_SUFFIX = /_(VIEW|CREATE|EDIT|DELETE)$/
+
+function deriveAction(slug, explicit) {
+  if (explicit) return explicit
+  if (!slug) return null
+  const m = slug.match(ACTION_SUFFIX)
+  return m ? m[1].toLowerCase() : null
+}
+
 function requirePermission(...args) {
   const slug = args[0]
-  const action = args.length > 1 ? args[1] : null
+  const action = deriveAction(slug, args.length > 1 ? args[1] : null)
   return async (req, res, next) => {
     try {
       const authHeader = req.headers.authorization

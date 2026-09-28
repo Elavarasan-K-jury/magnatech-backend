@@ -367,6 +367,12 @@ class SalesService {
     return order
   }
 
+  async findWorkOrderById(id) {
+    const order = await WorkOrder.findByPk(id)
+    if (!order) throw new NotFoundError('Work Order')
+    return order
+  }
+
   async updateWorkOrder(id, data) {
     const workOrder = await this.findWorkOrderById(id)
     const productChanged = data.partNumberName != null && data.partNumberName !== workOrder.partNumberName

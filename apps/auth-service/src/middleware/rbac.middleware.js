@@ -4,16 +4,27 @@ const ACTION_MAP = {
   VIEW: 'canView', CREATE: 'canCreate', EDIT: 'canEdit', DELETE: 'canDelete',
 }
 
+const ACTION_SUFFIX = /_(VIEW|CREATE|EDIT|DELETE)$/
+
+function deriveAction(slug, explicit) {
+  if (explicit) return explicit
+  if (!slug) return null
+  const m = slug.match(ACTION_SUFFIX)
+  return m ? m[1].toLowerCase() : null
+}
+
 function hasActionAccess(userActions, slug, action) {
   if (!action || !userActions) return true
   const key = ACTION_MAP[action.toUpperCase()]
   if (!key) return true
-  return !!userActions[slug]?.[key]
+  const override = userActions[slug]
+  if (!override) return true
+  return !!override[key]
 }
 
 const requirePermission = (...args) => {
   const slug = args[0]
-  const action = args.length > 1 ? args[1] : null
+  const action = deriveAction(slug, args.length > 1 ? args[1] : null)
   return (req, res, next) => {
     if (!req.user) {
       return sendError(res, 'Authentication required', 401)

@@ -100,6 +100,7 @@ const CreateProcessDetailInput = z.object({
   description: z.string().nullish().openapi({ example: 'Rough cut on billet' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   ncProgram: z.string().nullish().openapi({ example: 'O1001' }),
+  ncProgramRevision: z.string().nullish().openapi({ example: 'Rev A' }),
   fixtureUsed: z.string().nullish().openapi({ example: 'VMC-3Jaw Chuck' }),
   fixtureIds: z.array(z.string()).nullish().openapi({ example: ['4c9f03b7-...'] }),
   toolList: z.string().nullish().openapi({ example: 'T1 - End Mill 10mm, T2 - Drill 6mm' }),

@@ -140,7 +140,9 @@ async function assertStoredReadingsComplete(inspectionNo, inspectionType, qpRef)
   if (!plan) throw new ValidationError('Quality plan not found for this inspection')
   const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
   const stored = await InspectionReading.findAll({ where: { inspectionNo, inspectionType } })
-  assertReadingsComplete(stored.map((r) => r.toJSON()), planLines)
+  const storedJson = stored.map((r) => r.toJSON())
+  assertReadingsComplete(storedJson, planLines)
+  assertSamplesTested(plan, storedJson)
 }
 
 class QualityService {
@@ -428,7 +430,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
+      if (headerData.status === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
       const readings = await saveReadings(headerData.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "In-process")
     }
@@ -455,7 +457,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
+      if ((headerData.status ?? insp.status) === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
       const readings = await saveReadings(insp.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "In-process")
     } else if ((headerData.status ?? insp.status) === 'Completed') {
@@ -478,20 +480,22 @@ class QualityService {
   /* ─────────── FINAL INSPECTION ─────────── */
 
   async assertSerialsNotTestedInInprocess(qpRef, batchNumber, lines) {
-    if (!qpRef || !lines || !lines.length) return
+    if (!lines || !lines.length) return
     const serials = [...new Set(lines.map((l) => l.serialNumber).filter(Boolean))]
     if (!serials.length) return
+    const incWhere = batchNumber ? { batchNumber } : (qpRef ? { qpRef } : null)
+    if (!incWhere) return
     const dups = await InspectionReading.findAll({
       where: { serialNumber: { [Op.in]: serials }, inspectionType: 'In-process' },
       include: [{
         model: InprocessInspection, as: 'inprocess',
-        where: { qpRef, status: 'Completed', ...(batchNumber ? { batchNumber } : {}) },
+        where: incWhere,
         required: true,
       }],
     })
     if (dups.length) {
       const found = [...new Set(dups.map((r) => r.serialNumber))]
-      throw new ValidationError(`Serial number(s) ${found.join(', ')} already tested in in-process inspection`)
+      throw new ValidationError(`Serial number(s) ${found.join(', ')} already tested in in-process inspection. Use different serial numbers for final inspection.`)
     }
   }
 
@@ -524,7 +528,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
+      if (headerData.status === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
       const readings = await saveReadings(headerData.inspectionNo, "Final", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "Final")
     }
@@ -560,7 +564,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
+      if ((headerData.status ?? insp.status) === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
       const readings = await saveReadings(insp.inspectionNo, "Final", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "Final")
     } else if ((headerData.status ?? insp.status) === 'Completed') {
@@ -2096,6 +2100,50 @@ class QualityService {
     return record
   }
 
+  async assertFinalLogsEntered(inspection) {
+    const bn = inspection.workOrderBatchNumber
+    if (!bn) return
+    const [rcs] = await sequelize.query(
+      `SELECT rc.id, rc.route_card_no AS "routeCardNo", rc.batch_id AS "batchId"
+       FROM route_cards rc
+       WHERE rc.deleted_at IS NULL
+         AND (rc.work_order_batch_number = :bn
+              OR rc.batch_id IN (SELECT id FROM production_batches WHERE batch_number = :bn))
+       ORDER BY rc.created_at DESC LIMIT 1`,
+      { replacements: { bn } }
+    )
+    if (!rcs || !rcs.length) return
+    const [lineRows] = await sequelize.query(
+      'SELECT operation_detail AS "operationDetail" FROM route_card_lines WHERE route_card_id = :id AND is_final_inspection = true AND deleted_at IS NULL LIMIT 1',
+      { replacements: { id: rcs[0].id } }
+    )
+    if (!lineRows || !lineRows.length) return
+    const finalOp = await this.maybeDecryptValue(lineRows[0].operationDetail)
+    if (!finalOp) return
+    const [logRows] = await sequelize.query(
+      'SELECT operation_detail AS "operationDetail", quantity_produced AS "quantityProduced" FROM log_entries WHERE route_card_no = :rcNo AND deleted_at IS NULL',
+      { replacements: { rcNo: rcs[0].routeCardNo } }
+    )
+    const norm = (s) => String(s || '').trim().toLowerCase()
+    let produced = 0
+    for (const row of logRows || []) {
+      const op = await this.maybeDecryptValue(row.operationDetail)
+      if (norm(op) === norm(finalOp)) produced += Number(row.quantityProduced) || 0
+    }
+    let target = 0
+    if (rcs[0].batchId) {
+      const [bRows] = await sequelize.query(
+        'SELECT batch_quantity AS "batchQuantity" FROM production_batches WHERE id = :id AND deleted_at IS NULL',
+        { replacements: { id: rcs[0].batchId } }
+      )
+      if (bRows && bRows.length) target = Number(bRows[0].batchQuantity) || 0
+    }
+    const satisfied = target > 0 ? produced >= target : produced > 0
+    if (!satisfied) {
+      throw new ValidationError('Enter production logs for the final inspection process first, then move to FG.')
+    }
+  }
+
   async creditFromFinalInspection(finalInspectionId) {
     const inspection = await FinalInspection.findByPk(finalInspectionId)
     if (!inspection) throw new NotFoundError('Final inspection not found')
@@ -2103,6 +2151,7 @@ class QualityService {
     if (inspection.result !== 'Accepted') throw new ValidationError('Only accepted final inspections can be credited to FG')
     const qtyAccepted = Number(inspection.quantityAccepted) || 0
     if (qtyAccepted <= 0) throw new ValidationError('No accepted quantity to credit')
+    await this.assertFinalLogsEntered(inspection)
     const existing = await FGCredit.findOne({
       where: { finalInspectionId: inspection.id, status: { [Op.ne]: 'Cancelled' } },
       paranoid: false,

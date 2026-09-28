@@ -17,6 +17,7 @@ EngineeringChangeAction.init(
     sequenceNo: { type: DataTypes.INTEGER, defaultValue: 0, field: 'sequence_no' },
     status: { type: DataTypes.STRING(50), defaultValue: 'Pending', field: 'status' },
     completedAt: { type: DataTypes.DATE, allowNull: true, field: 'completed_at' },
+    completedBy: { type: DataTypes.STRING(500), allowNull: true, field: 'completed_by' },
   },
   { sequelize, tableName: 'engineering_change_actions', paranoid: true }
 )

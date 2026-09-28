@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "test": "jest --passWithNoTests",
+    "test": "jest --passWithNoTests --forceExit",
     "seed": "node src/utils/seed.js",
     "seed:permissions": "node src/utils/seed-permissions.js",
     "seed:initial": "node src/utils/seed-initial.js"

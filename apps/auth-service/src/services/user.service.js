@@ -79,8 +79,20 @@ class UserService {
   }
 
   async create(data) {
-    const existing = await User.findOne({ where: { email: data.email } })
-    if (existing) throw new AppError(409, 'Email already registered')
+    const existing = await User.findOne({ where: { email: data.email }, paranoid: false })
+    if (existing) {
+      if (!existing.deletedAt) throw new AppError(409, 'Email already registered')
+      await UserPermission.destroy({ where: { userId: existing.id } })
+      await existing.destroy({ force: true })
+    }
+    if (data.employeeCode) {
+      const codeClash = await User.findOne({ where: { employeeCode: data.employeeCode }, paranoid: false })
+      if (codeClash) {
+        if (!codeClash.deletedAt) throw new AppError(409, 'Employee code already exists')
+        await UserPermission.destroy({ where: { userId: codeClash.id } })
+        await codeClash.destroy({ force: true })
+      }
+    }
 
     const passwordHash = await hashPassword(data.password || 'Temp@123456')
     const { permissionActions, permissionIds, ...userData } = data
@@ -190,7 +202,7 @@ class UserService {
 
     const rolePermissions = await RolePermission.findAll({
       where: { roleId: user.roleId },
-      include: [{ association: 'permission', attributes: ['id', 'name', 'slug', 'module'] }],
+      include: [{ association: 'permission', attributes: ['id', 'name', 'slug', 'module'], where: { isActive: true }, required: true }],
     })
 
     return rolePermissions.map((rp) => rp.permission)
@@ -262,6 +274,16 @@ class UserService {
       }
     }
 
+    const ownActionBySuffix = {
+      VIEW: 'canView', CREATE: 'canCreate', EDIT: 'canEdit', DELETE: 'canDelete',
+    }
+    function defaultActions(slug) {
+      const m = slug.match(/_(VIEW|CREATE|EDIT|DELETE)$/)
+      if (!m) return { canCreate: true, canView: true, canEdit: true, canDelete: true }
+      const key = ownActionBySuffix[m[1]]
+      return { canCreate: false, canView: false, canEdit: false, canDelete: false, [key]: true }
+    }
+
     return {
       allAccess: roleHasAllAccess,
       permissions: rolePerms.map((rp) => ({
@@ -269,7 +291,7 @@ class UserService {
         slug: rp.permission.slug,
         name: rp.permission.name,
         module: rp.permission.module,
-        actions: actionMap[rp.permissionId] || { canCreate: false, canView: false, canEdit: false, canDelete: false },
+        actions: actionMap[rp.permissionId] || defaultActions(rp.permission.slug),
       })),
     }
   }

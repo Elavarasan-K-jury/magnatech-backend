@@ -13,6 +13,18 @@ const mockUser = {
 jest.mock('../middleware', () => ({
   authenticate: (req, res, next) => { req.user = mockUser; next() },
   requirePermission: () => (req, res, next) => next(),
+  cacheMiddleware: () => (req, res, next) => next(),
+  invalidateCache: () => (req, res, next) => next(),
+  getRedisClient: () => ({ scan: jest.fn().mockResolvedValue(['0', []]), del: jest.fn().mockResolvedValue(0), get: jest.fn(), set: jest.fn() }),
+  redisDel: jest.fn().mockResolvedValue(),
+  redisGet: jest.fn().mockResolvedValue(null),
+  redisSet: jest.fn().mockResolvedValue('OK'),
+  decryptAssociations: jest.fn(),
+  emitEvent: jest.fn().mockResolvedValue(),
+  verifyJwt: jest.fn().mockReturnValue({ id: 'user-uuid' }),
+  verifyRefreshToken: jest.fn().mockReturnValue({ id: 'user-uuid' }),
+  generateOtp: jest.fn().mockReturnValue('123456'),
+  sendEmail: jest.fn().mockResolvedValue(),
   requireRole: () => (req, res, next) => next(),
   validateZod: () => (req, res, next) => next(),
   errorHandler: (err, _req, res, _next) => {
@@ -49,7 +61,9 @@ jest.mock('../models', () => ({
   },
 }))
 
-jest.mock('@aerospace/shared-utils', () => ({
+jest.mock('@aerospace/shared-utils', () => {
+  const deepStub = new Proxy(function deepStub() {}, { get: (t, k) => (k === 'then' ? undefined : deepStub), apply: () => deepStub })
+  return {
   setInternalApiKey: jest.fn(),
   sendSuccess: (res, data, message = 'Success', statusCode = 200) =>
     res.status(statusCode).json({ success: true, message, data }),
@@ -63,9 +77,23 @@ jest.mock('@aerospace/shared-utils', () => ({
   signRefreshToken: jest.fn().mockReturnValue('mock-refresh-token'),
   verifyToken: jest.fn().mockReturnValue({ id: 'user-uuid', email: 'test@aerospace.com', roleSlug: 'system-admin', permissions: [] }),
   requirePermission: () => (req, res, next) => next(),
+  cacheMiddleware: () => (req, res, next) => next(),
+  invalidateCache: () => (req, res, next) => next(),
+  getRedisClient: () => ({ scan: jest.fn().mockResolvedValue(['0', []]), del: jest.fn().mockResolvedValue(0), get: jest.fn(), set: jest.fn() }),
+  redisDel: jest.fn().mockResolvedValue(),
+  redisGet: jest.fn().mockResolvedValue(null),
+  redisSet: jest.fn().mockResolvedValue('OK'),
+  decryptAssociations: jest.fn(),
+  emitEvent: jest.fn().mockResolvedValue(),
+  verifyJwt: jest.fn().mockReturnValue({ id: 'user-uuid' }),
+  verifyRefreshToken: jest.fn().mockReturnValue({ id: 'user-uuid' }),
+  generateOtp: jest.fn().mockReturnValue('123456'),
+  sendEmail: jest.fn().mockResolvedValue(),
   AppError: class extends Error { constructor(statusCode, message) { super(message); this.name = 'AppError'; this.statusCode = statusCode } },
   NotFoundError: class extends Error { constructor(resource = 'Resource') { super(`${resource} not found`); this.name = 'NotFoundError'; this.statusCode = 404 } },
-}))
+  createSequelizeConnection: () => deepStub,
+  }
+})
 
 jest.mock('../utils/kafka', () => ({
   emitEvent: jest.fn().mockResolvedValue(),
@@ -175,6 +203,8 @@ describe('Auth Service', () => {
 
   describe('POST /api/auth/otp-login', () => {
     it('should login with OTP', async () => {
+      const { redisGet } = require('@aerospace/shared-utils')
+      redisGet.mockImplementation((key) => Promise.resolve(String(key).startsWith('otp:') ? '282828' : null))
       User.findOne.mockResolvedValue({
         id: 'user-uuid', email: 'test@aerospace.com', isActive: true, roleId: 'role-uuid',
         update: jest.fn().mockResolvedValue(true),

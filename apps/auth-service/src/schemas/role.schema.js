@@ -25,7 +25,7 @@ const UpdateRoleInput = z.object({
   name: z.string().min(1).max(100).optional().openapi({ example: 'Senior Engineer' }),
   description: z.string().max(500).nullable().optional().openapi({ example: 'Updated description' }),
   departmentId: z.string().uuid().optional().openapi({ example: '550e8400-e29b-41d4-a716-446655440001' }),
-  permissionIds: z.array(z.string().uuid()).min(1).optional().openapi({ example: ['550e8400-e29b-41d4-a716-446655440010', '550e8400-e29b-41d4-a716-446655440011'] }),
+  permissionIds: z.array(z.string().uuid()).optional().openapi({ example: ['550e8400-e29b-41d4-a716-446655440010', '550e8400-e29b-41d4-a716-446655440011'] }),
   isActive: z.boolean().optional(),
 }).openapi('UpdateRoleInput')
 

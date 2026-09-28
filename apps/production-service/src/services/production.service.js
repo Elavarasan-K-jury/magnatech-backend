@@ -384,6 +384,27 @@ class ProductionService {
     const lines = await RouteCardLine.findAll({ where: { routeCardId: rc.id } })
     const finalLine = lines.find((l) => l.isFinalInspection === true)
     if (!finalLine || data.operationDetail !== finalLine.operationDetail) return
+    const bns = []
+    if (rc.workOrderBatchNumber) bns.push(rc.workOrderBatchNumber)
+    if (rc.batchId) {
+      const batch = await Batch.findByPk(rc.batchId)
+      if (batch && batch.batchNumber && !bns.includes(batch.batchNumber)) bns.push(batch.batchNumber)
+    }
+    if (bns.length) {
+      const bnConds = bns.map((_, i) => `work_order_batch_number = :bn${i}`).join(' OR ')
+      const bnRepl = {}
+      bns.forEach((b, i) => { bnRepl[`bn${i}`] = b })
+      const [fiRows] = await sequelize.query(
+        `SELECT 1 FROM final_inspections
+         WHERE status = 'Completed' AND deleted_at IS NULL
+           AND (${bnConds})
+         LIMIT 1`,
+        { replacements: bnRepl }
+      )
+      if (!fiRows.length) {
+        throw new AppError(400, 'Complete final inspection first, then enter the log for this process.')
+      }
+    }
     const logs = await LogEntry.findAll({ where: { routeCardNo: data.routeCardNo } })
     const qaDone = new Set(logs.filter((l) => (l.qaBy || '').trim()).map((l) => l.operationDetail))
     const missing = lines.filter((l) => l.isFinalInspection !== true && !qaDone.has(l.operationDetail))
@@ -442,7 +463,6 @@ class ProductionService {
         .filter((e) => e.operationDetail === line.operationDetail)
         .reduce((sum, e) => sum + (e.quantityProduced || 0), 0)
       let lineStatus = target != null && produced >= target ? 'Completed' : produced > 0 ? 'In Progress' : 'Pending'
-      if (line.isFinalInspection && lineStatus === 'Completed') lineStatus = 'In Progress'
       await line.update({ status: lineStatus })
     }
     const headerStatus = lines.length > 0 && lines.every((l) => l.status === 'Completed')

@@ -351,6 +351,10 @@ class MaterialController {
     try { const result = await materialService.createMaterialReturn(req.body, meta(req)); sendSuccess(res, result, 'Material return created', 201) }
     catch (e) { next(e) }
   }
+  async submitMaterialReturn(req, res, next) {
+    try { const result = await materialService.submitMaterialReturn(req.params.id); sendSuccess(res, result, 'Material return submitted to stock') }
+    catch (e) { next(e) }
+  }
   async findMaterialReturnById(req, res, next) {
     try { const result = await materialService.findMaterialReturnById(req.params.id); sendSuccess(res, result, 'Material return fetched') }
     catch (e) { next(e) }

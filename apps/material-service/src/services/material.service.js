@@ -1103,7 +1103,7 @@ class MaterialService {
 
   async createMaterialReturn(data) {
     return sequelize.transaction(async (tx) => {
-      const ret = await MaterialReturn.create(data, { transaction: tx })
+      const ret = await MaterialReturn.create({ ...data, verifiedAt: data.verifiedAt || new Date() }, { transaction: tx })
       const qty = Number(ret.quantityReturned) || 0
       if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (data.msIssueId) {
@@ -1117,6 +1117,18 @@ class MaterialService {
     })
   }
 
+  async submitMaterialReturn(id) {
+    return sequelize.transaction(async (tx) => {
+      const ret = await MaterialReturn.findByPk(id, { transaction: tx, lock: tx.LOCK.UPDATE })
+      if (!ret) throw new NotFoundError('Material Return')
+      if (ret.verifiedAt) return ret
+      const qty = Number(ret.quantityReturned) || 0
+      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
+      await ret.update({ verifiedAt: new Date() }, { transaction: tx })
+      return ret
+    })
+  }
+
   async findMaterialReturnById(id) {
     const ret = await MaterialReturn.findByPk(id)
     if (!ret) throw new NotFoundError('Material Return')
@@ -1126,10 +1138,11 @@ class MaterialService {
   async updateMaterialReturn(id, data) {
     const ret = await this.findMaterialReturnById(id)
     const oldQty = Number(ret.quantityReturned) || 0
+    const wasVerified = !!ret.verifiedAt
     return sequelize.transaction(async (tx) => {
       await ret.update(data, { transaction: tx })
       const newQty = data.quantityReturned != null ? Number(data.quantityReturned) : oldQty
-      if (newQty !== oldQty) await this.applyStockDelta(ret.partNumber, ret.description, newQty - oldQty, tx, { make: ret.make, manufacturer: ret.manufacturer })
+      if (wasVerified && newQty !== oldQty) await this.applyStockDelta(ret.partNumber, ret.description, newQty - oldQty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (data.msIssueId) {
         const issue = await MaterialIssue.findByPk(data.msIssueId, { transaction: tx })
         if (issue) {
@@ -1144,9 +1157,10 @@ class MaterialService {
   async deleteMaterialReturn(id) {
     const ret = await this.findMaterialReturnById(id)
     const qty = Number(ret.quantityReturned) || 0
+    const wasVerified = !!ret.verifiedAt
     return sequelize.transaction(async (tx) => {
       await ret.destroy({ transaction: tx })
-      if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, -qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
+      if (wasVerified && qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, -qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (ret.msIssueId) {
         const issue = await MaterialIssue.findByPk(ret.msIssueId, { transaction: tx })
         if (issue) {
@@ -1183,8 +1197,29 @@ class MaterialService {
   async createMaterialReturnedNote(data) {
     return sequelize.transaction(async (tx) => {
       const note = await MaterialReturnedNote.create(data, { transaction: tx })
+      await this.createReturnForNote(note, tx)
       return note
     })
+  }
+
+  async createReturnForNote(note, tx) {
+    const existing = await MaterialReturn.findOne({ where: { returnedNoteId: note.id }, transaction: tx })
+    if (existing) return existing
+    const ret = await MaterialReturn.create({
+      returnNo: note.returnNoteNo,
+      returnNoteNo: note.returnNoteNo,
+      returnedNoteId: note.id,
+      verifiedAt: null,
+      date: note.date,
+      mrNumber: note.mrNumber,
+      partNumber: note.componentPartNo,
+      description: note.componentPartName,
+      quantityIssued: note.quantityIssued,
+      quantityReturned: note.quantityReturned,
+      reason: note.reason,
+      remarks: note.remarks,
+    }, { transaction: tx })
+    return ret
   }
 
   async findMaterialReturnedNoteById(id) {
@@ -1196,7 +1231,34 @@ class MaterialService {
   async updateMaterialReturnedNote(id, data) {
     const note = await this.findMaterialReturnedNoteById(id)
     return sequelize.transaction(async (tx) => {
+      const ret = await MaterialReturn.findOne({ where: { returnedNoteId: note.id }, transaction: tx })
       await note.update(data, { transaction: tx })
+      if (ret) {
+        const wasVerified = !!ret.verifiedAt
+        const oldQty = Number(ret.quantityReturned) || 0
+        const oldPart = ret.partNumber
+        const newQty = Number(note.quantityReturned) || 0
+        const newPart = note.componentPartNo
+        await ret.update({
+          returnNoteNo: note.returnNoteNo,
+          date: note.date,
+          mrNumber: note.mrNumber,
+          partNumber: newPart,
+          description: note.componentPartName,
+          quantityIssued: note.quantityIssued,
+          quantityReturned: newQty,
+          reason: note.reason,
+          remarks: note.remarks,
+        }, { transaction: tx })
+        if (wasVerified) {
+          if (oldPart === newPart) {
+            if (newQty !== oldQty) await this.applyStockDelta(newPart, note.componentPartName, newQty - oldQty, tx)
+          } else {
+            if (oldQty > 0) await this.applyStockDelta(oldPart, null, -oldQty, tx)
+            if (newQty > 0) await this.applyStockDelta(newPart, note.componentPartName, newQty, tx)
+          }
+        }
+      }
       return note
     })
   }
@@ -1204,6 +1266,13 @@ class MaterialService {
   async deleteMaterialReturnedNote(id) {
     const note = await this.findMaterialReturnedNoteById(id)
     return sequelize.transaction(async (tx) => {
+      const ret = await MaterialReturn.findOne({ where: { returnedNoteId: note.id }, transaction: tx })
+      if (ret) {
+        const qty = Number(ret.quantityReturned) || 0
+        const wasVerified = !!ret.verifiedAt
+        await ret.destroy({ transaction: tx })
+        if (wasVerified && qty > 0) await this.applyStockDelta(ret.partNumber, null, -qty, tx)
+      }
       await note.destroy({ transaction: tx })
     })
     .then(() => ({ id }))

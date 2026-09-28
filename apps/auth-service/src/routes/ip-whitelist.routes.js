@@ -16,10 +16,12 @@ const router = express.Router()
 const { User } = require('../models')
 const { sendSuccess, sendError } = require('@aerospace/shared-utils')
 const { authenticate } = require('../middleware/auth.middleware')
+const { requirePermission } = require('../middleware/rbac.middleware')
 const { clearIpCache } = require('../middleware/ipWhitelist')
 
 // All routes require authentication + admin role
 router.use(authenticate)
+router.use(requirePermission('SYSTEM_ADMIN'))
 
 /**
  * Get user's allowed IPs
