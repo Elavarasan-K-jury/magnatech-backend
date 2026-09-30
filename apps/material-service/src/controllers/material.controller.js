@@ -1,5 +1,10 @@
 const { materialService } = require('../services')
+const { shortageService } = require('../services/shortage.service')
 const { sendSuccess } = require('@aerospace/shared-utils')
+
+function notifyShortageEval(input) {
+  shortageService.evaluateRequirements(input).catch((e) => console.error('[shortage] evaluate:', e.message))
+}
 
 function meta(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
@@ -402,11 +407,11 @@ class MaterialController {
     catch (e) { next(e) }
   }
   async createMaterialRequirement(req, res, next) {
-    try { const result = await materialService.createMaterialRequirement(req.body, meta(req)); sendSuccess(res, result, 'Material requirement created', 201) }
+    try { const result = await materialService.createMaterialRequirement(req.body, meta(req)); notifyShortageEval(result); sendSuccess(res, result, 'Material requirement created', 201) }
     catch (e) { next(e) }
   }
   async createMaterialRequirements(req, res, next) {
-    try { const result = await materialService.createMaterialRequirements(req.body); sendSuccess(res, result, 'Material requirements created', 201) }
+    try { const result = await materialService.createMaterialRequirements(req.body); notifyShortageEval(result); sendSuccess(res, result, 'Material requirements created', 201) }
     catch (e) { next(e) }
   }
   async findMaterialRequirementById(req, res, next) {
@@ -414,11 +419,23 @@ class MaterialController {
     catch (e) { next(e) }
   }
   async updateMaterialRequirement(req, res, next) {
-    try { const result = await materialService.updateMaterialRequirement(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Material requirement updated') }
+    try { const result = await materialService.updateMaterialRequirement(req.params.id, req.body, meta(req)); notifyShortageEval(result); sendSuccess(res, result, 'Material requirement updated') }
     catch (e) { next(e) }
   }
   async deleteMaterialRequirement(req, res, next) {
-    try { await materialService.deleteMaterialRequirement(req.params.id, meta(req)); sendSuccess(res, null, 'Material requirement deleted') }
+    try {
+      await materialService.deleteMaterialRequirement(req.params.id, meta(req))
+      shortageService.closeForRequirement(req.params.id).catch((e) => console.error('[shortage] closeForRequirement:', e.message))
+      sendSuccess(res, null, 'Material requirement deleted')
+    }
+    catch (e) { next(e) }
+  }
+
+  async listStockShortages(req, res, next) {
+    try {
+      const result = await shortageService.listShortages({ includeClosed: req.query.includeClosed === '1' || req.query.includeClosed === 'true' })
+      sendSuccess(res, result, 'Stock shortages fetched')
+    }
     catch (e) { next(e) }
   }
 

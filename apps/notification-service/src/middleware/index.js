@@ -1,5 +1,8 @@
 'use strict'
 
+const { verifyToken } = require('@aerospace/shared-utils')
+const { config } = require('../config')
+
 function errorHandler(err, req, res, _next) {
   const statusCode = err.statusCode || 500
   const message = err.message || 'Internal Server Error'
@@ -7,4 +10,26 @@ function errorHandler(err, req, res, _next) {
   res.status(statusCode).json({ success: false, message })
 }
 
-module.exports = { errorHandler }
+function requireAuth(req, res, next) {
+  try {
+    const authHeader = req.headers.authorization
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, message: 'Authentication required' })
+    }
+    const decoded = verifyToken(authHeader.split(' ')[1], config.jwt.secret)
+    req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: decoded.permissions || [] }
+    next()
+  } catch {
+    res.status(401).json({ success: false, message: 'Invalid or expired token' })
+  }
+}
+
+function requireInternal(req, res, next) {
+  const key = req.headers['x-api-key']
+  if (!key || key !== config.internalApiKey) {
+    return res.status(401).json({ success: false, message: 'Unauthorized' })
+  }
+  next()
+}
+
+module.exports = { errorHandler, requireAuth, requireInternal }

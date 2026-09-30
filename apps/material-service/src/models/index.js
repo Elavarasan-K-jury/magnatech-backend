@@ -21,6 +21,7 @@ const RejectionReturn = require('./RejectionReturn')
 const PurchaseInward = require('./PurchaseInward')
 const PurchaseInwardLine = require('./PurchaseInwardLine')
 const Location = require('./Location')
+const StockShortage = require('./StockShortage')
 
 Customer.hasMany(OrderRegister, { foreignKey: 'customerId', as: 'orders' })
 OrderRegister.belongsTo(Customer, { foreignKey: 'customerId', as: 'customer' })
@@ -76,6 +77,6 @@ module.exports = {
   PurchaseOrderTerm, PurchaseOrderTermSelection,
   StockRegister, MaterialIssue, MaterialRequirement, RejectionReturn,
   MaterialReturn, MaterialReturnedNote,
-  PurchaseInward, PurchaseInwardLine, Location, sequelize,
+  PurchaseInward, PurchaseInwardLine, Location, StockShortage, sequelize,
 }
 module.exports.default = sequelize

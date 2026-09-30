@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, Product, Part, BOM, EngineeringChangeNote, EngineeringChangeAction, ProcessDetail, ProcessMachineMapping } = require('../models')
-const { AppError, NotFoundError, emitEvent, callInternalApi } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, emitEvent, callInternalApi, notifyInApp } = require('@aerospace/shared-utils')
 
 const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || 'http://localhost:4001'
 
@@ -35,6 +35,14 @@ class EngineeringService {
       { where: { productNo: product.productNo, id: { [Op.ne]: product.id }, status: { [Op.ne]: 'Inactive' } } }
     )
     emitEvent('product.created', { productId: product.id, productNo: product.productNo, name: product.name, revision: product.revision })
+    notifyInApp({
+      eventKey: 'product_revision_created',
+      title: 'New product revision created',
+      body: `${product.productNo} Rev ${product.revision || '-'}`,
+      link: '/dashboard/engineering/product-detail',
+      data: { productId: product.id, productNo: product.productNo, revision: product.revision },
+      target: { role: 'qa-inspector' },
+    })
     return product
   }
 
@@ -75,6 +83,14 @@ class EngineeringService {
         { status: 'Active', approvalStatus: product.approvalStatus === 'Closed' ? 'Approved' : product.approvalStatus },
         { transaction: t }
       )
+    })
+    notifyInApp({
+      eventKey: 'product_revision_activated',
+      title: 'Product revision activated',
+      body: `${product.productNo} Rev ${product.revision || '-'}`,
+      link: '/dashboard/engineering/product-detail',
+      data: { productId: product.id, productNo: product.productNo, revision: product.revision },
+      target: { role: 'qa-inspector' },
     })
     return product
   }
@@ -202,10 +218,24 @@ class EngineeringService {
     const ecn = await EngineeringChangeNote.create(ecnData)
     if (actions && actions.length > 0) {
       await EngineeringChangeAction.bulkCreate(actions.map((a, i) => ({ ...a, ecnId: ecn.id, sequenceNo: i })))
+      this._notifyActionAssignees(ecn, actions)
     }
     const result = await this.findEngineeringChangeNoteById(ecn.id)
     emitEvent('ecn.created', { ecnId: ecn.id, ecnNumber: ecn.ecnNumber, title: ecn.title, productNo: ecn.productNo })
     return result
+  }
+
+  _notifyActionAssignees(ecn, actions) {
+    const assigneeIds = [...new Set((actions || []).map((a) => a.employeeId).filter(Boolean))]
+    if (!assigneeIds.length) return
+    notifyInApp({
+      eventKey: 'ecn_action_assigned',
+      title: 'ECN action assigned to you',
+      body: `ECN ${ecn.ecnNo} — you have been assigned action(s)`,
+      link: '/dashboard/engineering/engineering-change-note-review',
+      data: { ecnId: ecn.id, ecnNo: ecn.ecnNo },
+      target: { userIds: assigneeIds },
+    })
   }
 
   async findEngineeringChangeNoteById(id) {
@@ -228,6 +258,7 @@ class EngineeringService {
       await EngineeringChangeAction.destroy({ where: { ecnId: id } })
       if (actions.length > 0) {
         await EngineeringChangeAction.bulkCreate(actions.map((a, i) => ({ ...a, ecnId: id, sequenceNo: i })))
+        this._notifyActionAssignees({ id, ecnNo: existing.ecnNo }, actions)
       }
     }
     return this.findEngineeringChangeNoteById(id)

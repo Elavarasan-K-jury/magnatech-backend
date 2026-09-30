@@ -41,6 +41,10 @@ async function start() {
       console.log(`Settings service running on port ${config.port}`)
       console.log(`Swagger docs: http://localhost:${config.port}/api-docs`)
     })
+
+    const { purgeExpiredWipes } = require('./services/dataWipe.service')
+    purgeExpiredWipes().catch((e) => console.error('[dataWipe] boot purge failed:', e.message))
+    setInterval(() => purgeExpiredWipes().catch((e) => console.error('[dataWipe] scheduled purge failed:', e.message)), 12 * 60 * 60 * 1000)
   } catch (error) {
     console.error('Failed to start server:', error)
     process.exit(1)

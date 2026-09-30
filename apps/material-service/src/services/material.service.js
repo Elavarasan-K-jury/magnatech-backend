@@ -8,7 +8,8 @@ const {
   PurchaseInward, PurchaseInwardLine, Location,
   sequelize,
 } = require('../models')
-const { AppError, NotFoundError, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
+const { shortageService } = require('./shortage.service')
 
 class MaterialService {
 
@@ -496,6 +497,7 @@ class MaterialService {
       return loaded
     })
     emitEvent('purchase_order.created', { poId: result.id, poNumber: result.poNumber, supplierName: result.supplierName, totalAmount: result.totalAmount })
+    shortageService.onPoCreated(result).catch((e) => console.error('[shortage] onPoCreated:', e.message))
     return result
   }
 
@@ -613,6 +615,15 @@ class MaterialService {
       }
       return PurchaseInward.findByPk(inward.id, { transaction: tx, include: [{ association: 'lines' }] })
     })
+    notifyInApp({
+      eventKey: 'material_inward',
+      title: 'Material inward received — incoming inspection pending',
+      body: `PO ${result.orderNumber} from ${result.supplierName}`,
+      link: '/dashboard/quality/incoming-inspection',
+      data: { purchaseInwardId: result.id, orderNumber: result.orderNumber },
+      target: { role: 'qa-inspector' },
+    })
+    shortageService.onInwardCreated(result).catch((e) => console.error('[shortage] onInwardCreated:', e.message))
     return result
   }
 
@@ -692,6 +703,7 @@ class MaterialService {
   async inspectPurchaseInward(id, data) {
     const inward = await this.findPurchaseInwardById(id)
     if (!inward.lines || !inward.lines.length) throw new AppError(400, 'No lines on this inward')
+    const affected = []
     await sequelize.transaction(async (tx) => {
       for (const item of data.lines) {
         const line = await PurchaseInwardLine.findByPk(item.purchaseInwardLineId, {
@@ -716,6 +728,7 @@ class MaterialService {
           inspectedBy: data.inspectedBy,
           inspectedAt: new Date(),
         }, { transaction: tx })
+        affected.push({ partNumber: line.partNumber, quantityAccepted: accepted, quantityRejected: rejected })
         if (stockDelta !== 0) {
           const [entry] = await StockRegister.findOrCreate({
             where: { partNumber: line.partNumber || '', make: line.make || null, manufacturer: line.manufacturer || null },
@@ -730,7 +743,9 @@ class MaterialService {
         }
       }
     })
-    return this.findPurchaseInwardById(id)
+    const result = await this.findPurchaseInwardById(id)
+    shortageService.onInspectionDone(result, affected).catch((e) => console.error('[shortage] onInspectionDone:', e.message))
+    return result
   }
 
   async returnPurchaseInward(id, data) {

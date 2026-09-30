@@ -24,6 +24,7 @@ const materialReturnedNoteRoutes = require('./material-returned-note.routes')
 const materialRequirementRoutes = require('./material-requirement.routes')
 const rejectionReturnRoutes = require('./rejection-return.routes')
 const purchaseInwardRoutes = require('./purchase-inward.routes')
+const stockShortageRoutes = require('./stock-shortage.routes')
 const { Customer, Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTermSelection, MaterialInward, MaterialInwardLine, DeliveryChallan, DeliveryChallanLine, Batch, BatchEvent, PurchaseInward, PurchaseInwardLine, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, OrderRegister } = require('../models')
 const { Op } = require('sequelize')
 
@@ -51,6 +52,7 @@ router.use('/material-returned-notes', materialReturnedNoteRoutes)
 router.use('/material-requirements', materialRequirementRoutes)
 router.use('/rejection-returns', rejectionReturnRoutes)
 router.use('/purchase-inward', purchaseInwardRoutes)
+router.use('/stock-shortages', stockShortageRoutes)
 router.get('/stats', authenticate, requirePermission('MATERIAL_PO_MANAGE'), materialController.getStats)
 
 const depMap = {
