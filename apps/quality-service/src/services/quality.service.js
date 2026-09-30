@@ -30,15 +30,6 @@ function readingResult(line, actual) {
   return val < basic - lower || val > basic + upper ? 'Fail' : 'Pass'
 }
 
-function assertSamplesTested(plan, lines) {
-  const required = plan.samplesRequired ? parseInt(plan.samplesRequired, 10) : 0
-  if (!required) return
-  const tested = new Set(lines.map((l) => l.serialNumber).filter(Boolean)).size
-  if (tested < required) {
-    throw new ValidationError(`Inspection cannot be completed: this quality plan requires ${required} serial number(s) to be tested (only ${tested} tested so far)`)
-  }
-}
-
 async function saveReadings(inspectionNo, inspectionType, lines, extra) {
   const readings = lines
     .filter((l) => {
@@ -142,7 +133,6 @@ async function assertStoredReadingsComplete(inspectionNo, inspectionType, qpRef)
   const stored = await InspectionReading.findAll({ where: { inspectionNo, inspectionType } })
   const storedJson = stored.map((r) => r.toJSON())
   assertReadingsComplete(storedJson, planLines)
-  assertSamplesTested(plan, storedJson)
 }
 
 class QualityService {
@@ -344,7 +334,6 @@ class QualityService {
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      assertSamplesTested(plan, lines)
       const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
       const readings = await saveReadings(headerData.inspectionNo, 'Incoming', lines, { planId: plan.id, planLines })
       const rejectedQty = Number(headerData.quantityRejected) || 0
@@ -374,7 +363,6 @@ class QualityService {
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      assertSamplesTested(plan, lines)
       const planLines = await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } })
       const readings = await saveReadings(insp.inspectionNo, 'Incoming', lines, { planId: plan.id, planLines })
       const rejectedQty = Number(headerData.quantityRejected) || 0
@@ -430,7 +418,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if (headerData.status === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
+      if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(headerData.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "In-process")
     }
@@ -457,7 +445,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if ((headerData.status ?? insp.status) === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
+      if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(insp.inspectionNo, "In-process", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "In-process")
     } else if ((headerData.status ?? insp.status) === 'Completed') {
@@ -528,7 +516,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if (headerData.status === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
+      if (headerData.status === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(headerData.inspectionNo, "Final", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "Final")
     }
@@ -564,7 +552,7 @@ class QualityService {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       const planLines = plan ? await QualityPlanLine.findAll({ where: { qualityPlanId: plan.id } }) : []
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
-      if ((headerData.status ?? insp.status) === 'Completed') { assertReadingsComplete(lines, planLines); assertSamplesTested(plan, lines) }
+      if ((headerData.status ?? insp.status) === 'Completed') assertReadingsComplete(lines, planLines)
       const readings = await saveReadings(insp.inspectionNo, "Final", lines, { planId: plan.id, planLines })
       derived = derivedHeader(readings, "Final")
     } else if ((headerData.status ?? insp.status) === 'Completed') {

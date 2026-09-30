@@ -11,6 +11,7 @@ router.get('/', requirePermission('ENGINEERING_PRODUCT_VIEW'), cacheMiddleware('
 router.post('/', requirePermission('ENGINEERING_PRODUCT_CREATE'), validateZod(CreateProductInput), invalidateCache('engineering:products'), engineeringController.createProduct)
 router.get('/:id', requirePermission('ENGINEERING_PRODUCT_VIEW'), cacheMiddleware('engineering:products', 120), engineeringController.findProductById)
 router.put('/:id', requirePermission('ENGINEERING_PRODUCT_EDIT'), validateZod(UpdateProductInput), invalidateCache('engineering:products'), engineeringController.updateProduct)
+router.post('/:id/activate', requirePermission('ENGINEERING_PRODUCT_EDIT'), invalidateCache('engineering:products'), engineeringController.activateProductRevision)
 router.delete('/:id', requirePermission('ENGINEERING_PRODUCT_DELETE'), invalidateCache('engineering:products'), engineeringController.deleteProduct)
 
 module.exports = router

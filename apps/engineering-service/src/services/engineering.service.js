@@ -61,6 +61,24 @@ class EngineeringService {
     return product
   }
 
+  async activateProductRevision(id) {
+    const product = await this.findProductById(id)
+    if (product.status === 'Active') {
+      throw new AppError(400, 'This revision is already active')
+    }
+    await sequelize.transaction(async (t) => {
+      await Product.update(
+        { status: 'Inactive', approvalStatus: 'Closed' },
+        { where: { productNo: product.productNo, id: { [Op.ne]: id }, status: 'Active' }, transaction: t }
+      )
+      await product.update(
+        { status: 'Active', approvalStatus: product.approvalStatus === 'Closed' ? 'Approved' : product.approvalStatus },
+        { transaction: t }
+      )
+    })
+    return product
+  }
+
   async deleteProduct(id) {
     const product = await this.findProductById(id)
     await product.destroy()

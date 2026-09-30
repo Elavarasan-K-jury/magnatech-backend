@@ -25,6 +25,10 @@ class EngineeringController {
     try { const result = await engineeringService.updateProduct(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Product updated') }
     catch (e) { next(e) }
   }
+  async activateProductRevision(req, res, next) {
+    try { const result = await engineeringService.activateProductRevision(req.params.id); sendSuccess(res, result, 'Revision activated') }
+    catch (e) { next(e) }
+  }
   async deleteProduct(req, res, next) {
     try { await engineeringService.deleteProduct(req.params.id, meta(req)); sendSuccess(res, null, 'Product deleted') }
     catch (e) { next(e) }
