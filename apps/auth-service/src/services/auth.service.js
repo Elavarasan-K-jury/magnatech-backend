@@ -432,6 +432,7 @@ class AuthService {
       avatarUrl: user.avatarUrl || undefined,
       aboutMe: user.aboutMe || undefined,
       lastLoginAt: user.lastLoginAt || undefined,
+      whatsappSupportVisible: user.whatsappSupportVisible ?? false,
       themeMode: user.themeMode || 'dark',
       themeColor: user.themeColor || 'gold',
     }

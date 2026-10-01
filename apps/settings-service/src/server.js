@@ -45,6 +45,11 @@ async function start() {
     const { purgeExpiredWipes } = require('./services/dataWipe.service')
     purgeExpiredWipes().catch((e) => console.error('[dataWipe] boot purge failed:', e.message))
     setInterval(() => purgeExpiredWipes().catch((e) => console.error('[dataWipe] scheduled purge failed:', e.message)), 12 * 60 * 60 * 1000)
+
+    const { runDueBackup } = require('./services/backup.service')
+    const HOUR = 60 * 60 * 1000
+    setTimeout(() => runDueBackup().catch((e) => console.error('[backup] boot check failed:', e.message)), 15 * 1000)
+    setInterval(() => runDueBackup().catch((e) => console.error('[backup] scheduled run failed:', e.message)), HOUR)
   } catch (error) {
     console.error('Failed to start server:', error)
     process.exit(1)

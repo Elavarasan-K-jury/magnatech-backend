@@ -145,6 +145,7 @@ class UserService {
     if (data.dateOfBirth !== undefined) updates.dateOfBirth = data.dateOfBirth
     if (data.avatarUrl !== undefined) updates.avatarUrl = data.avatarUrl
     if (data.aboutMe !== undefined) updates.aboutMe = data.aboutMe
+    if (data.whatsappSupportVisible !== undefined) updates.whatsappSupportVisible = !!data.whatsappSupportVisible
 
     await user.update(updates)
     const result = await this.findById(user.id)
@@ -359,6 +360,7 @@ class UserService {
       aboutMe: user.aboutMe || undefined,
       lastLoginAt: user.lastLoginAt,
       ipRestrictionEnabled: user.ipRestrictionEnabled || false,
+      whatsappSupportVisible: user.whatsappSupportVisible ?? false,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     }

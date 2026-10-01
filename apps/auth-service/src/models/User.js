@@ -25,6 +25,7 @@ User.init(
     themeColor: { type: DataTypes.STRING(20), allowNull: true, defaultValue: 'gold', field: 'theme_color' },
     allowedIps: { type: DataTypes.JSONB, allowNull: true, defaultValue: [], field: 'allowed_ips' },
     ipRestrictionEnabled: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'ip_restriction_enabled' },
+    whatsappSupportVisible: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'whatsapp_support_visible' },
   },
   { sequelize, tableName: 'users', paranoid: true, indexes: [{ unique: true, fields: ['email'] }, { unique: true, fields: ['employee_code'] }] }
 )

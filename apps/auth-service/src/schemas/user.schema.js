@@ -39,6 +39,7 @@ const CreateUserInput = z.object({
   roleId: z.string().uuid().openapi({ example: '550e8400-e29b-41d4-a716-446655440001' }),
   permissionIds: z.array(z.string().uuid()).optional().openapi({ example: ['550e8400-e29b-41d4-a716-446655440010'] }),
   permissionActions: z.array(PermissionActionInput).optional(),
+  whatsappSupportVisible: z.boolean().nullish().openapi({ example: false, description: 'Show the WhatsApp support floating button for this user' }),
 }).openapi('CreateUserInput')
 
 const UpdateUserInput = z.object({
@@ -52,6 +53,7 @@ const UpdateUserInput = z.object({
   dateOfBirth: z.string().optional().openapi({ example: '1990-05-15' }),
   avatarUrl: z.string().max(500).optional().openapi({ example: 'https://storage.example.com/avatars/user.jpg' }),
   aboutMe: z.string().max(1000).optional().openapi({ example: 'Software engineer passionate about aerospace.' }),
+  whatsappSupportVisible: z.boolean().nullish().openapi({ example: false, description: 'Show the WhatsApp support floating button for this user' }),
 }).openapi('UpdateUserInput')
 
 const UserListResponse = z.object({

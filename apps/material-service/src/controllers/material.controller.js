@@ -2,8 +2,8 @@ const { materialService } = require('../services')
 const { shortageService } = require('../services/shortage.service')
 const { sendSuccess } = require('@aerospace/shared-utils')
 
-function notifyShortageEval(input) {
-  shortageService.evaluateRequirements(input).catch((e) => console.error('[shortage] evaluate:', e.message))
+async function notifyShortageEval(input) {
+  try { await shortageService.evaluateRequirements(input) } catch (e) { console.error('[shortage] evaluate:', e.message) }
 }
 
 function meta(req) {
@@ -407,11 +407,11 @@ class MaterialController {
     catch (e) { next(e) }
   }
   async createMaterialRequirement(req, res, next) {
-    try { const result = await materialService.createMaterialRequirement(req.body, meta(req)); notifyShortageEval(result); sendSuccess(res, result, 'Material requirement created', 201) }
+    try { const result = await materialService.createMaterialRequirement(req.body, meta(req)); await notifyShortageEval(result); sendSuccess(res, result, 'Material requirement created', 201) }
     catch (e) { next(e) }
   }
   async createMaterialRequirements(req, res, next) {
-    try { const result = await materialService.createMaterialRequirements(req.body); notifyShortageEval(result); sendSuccess(res, result, 'Material requirements created', 201) }
+    try { const result = await materialService.createMaterialRequirements(req.body); await notifyShortageEval(result); sendSuccess(res, result, 'Material requirements created', 201) }
     catch (e) { next(e) }
   }
   async findMaterialRequirementById(req, res, next) {
@@ -419,13 +419,13 @@ class MaterialController {
     catch (e) { next(e) }
   }
   async updateMaterialRequirement(req, res, next) {
-    try { const result = await materialService.updateMaterialRequirement(req.params.id, req.body, meta(req)); notifyShortageEval(result); sendSuccess(res, result, 'Material requirement updated') }
+    try { const result = await materialService.updateMaterialRequirement(req.params.id, req.body, meta(req)); await notifyShortageEval(result); sendSuccess(res, result, 'Material requirement updated') }
     catch (e) { next(e) }
   }
   async deleteMaterialRequirement(req, res, next) {
     try {
       await materialService.deleteMaterialRequirement(req.params.id, meta(req))
-      shortageService.closeForRequirement(req.params.id).catch((e) => console.error('[shortage] closeForRequirement:', e.message))
+      await shortageService.closeForRequirement(req.params.id).catch((e) => console.error('[shortage] closeForRequirement:', e.message))
       sendSuccess(res, null, 'Material requirement deleted')
     }
     catch (e) { next(e) }

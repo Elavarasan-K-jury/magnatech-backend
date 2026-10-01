@@ -37,3 +37,6 @@ apps/file-service/uploads/
 
 # data-wipe backups (never commit)
 apps/settings-service/data-wipes/
+
+# scheduled/manual backups (never commit)
+apps/settings-service/backups/

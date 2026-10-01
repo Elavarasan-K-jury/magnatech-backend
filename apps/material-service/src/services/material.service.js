@@ -497,7 +497,7 @@ class MaterialService {
       return loaded
     })
     emitEvent('purchase_order.created', { poId: result.id, poNumber: result.poNumber, supplierName: result.supplierName, totalAmount: result.totalAmount })
-    shortageService.onPoCreated(result).catch((e) => console.error('[shortage] onPoCreated:', e.message))
+    await shortageService.onPoCreated(result).catch((e) => console.error('[shortage] onPoCreated:', e.message))
     return result
   }
 
@@ -623,7 +623,7 @@ class MaterialService {
       data: { purchaseInwardId: result.id, orderNumber: result.orderNumber },
       target: { role: 'qa-inspector' },
     })
-    shortageService.onInwardCreated(result).catch((e) => console.error('[shortage] onInwardCreated:', e.message))
+    await shortageService.onInwardCreated(result).catch((e) => console.error('[shortage] onInwardCreated:', e.message))
     return result
   }
 
@@ -744,7 +744,7 @@ class MaterialService {
       }
     })
     const result = await this.findPurchaseInwardById(id)
-    shortageService.onInspectionDone(result, affected).catch((e) => console.error('[shortage] onInspectionDone:', e.message))
+    await shortageService.onInspectionDone(result, affected).catch((e) => console.error('[shortage] onInspectionDone:', e.message))
     return result
   }
 
@@ -1513,6 +1513,7 @@ class MaterialService {
   async deleteMaterialRequirement(id) {
     const requirement = await this.findMaterialRequirementById(id)
     await requirement.destroy()
+    await shortageService.deleteForRequirement(id).catch((e) => console.error('[shortage] delete:', e.message))
     return { id }
   }
 

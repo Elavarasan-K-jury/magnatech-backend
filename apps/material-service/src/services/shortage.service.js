@@ -127,6 +127,10 @@ class ShortageService {
     if (row) await this._close(row, 'Requirement deleted')
   }
 
+  async deleteForRequirement(requirementId) {
+    await StockShortage.destroy({ where: { requirementId } })
+  }
+
   /* ─── Purchase order created ─── */
 
   async onPoCreated(po) {

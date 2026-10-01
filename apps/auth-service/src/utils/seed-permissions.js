@@ -83,6 +83,7 @@ const MODULE_PERMISSIONS = [
   { module: 'Settings / Customer Segment', slugs: ['SETTINGS_CUSTOMER_SEGMENT_MANAGE'] },
   { module: 'Settings / Machine Types', slugs: ['SETTINGS_MACHINE_TYPE_MANAGE'] },
   { module: 'Settings / Matrix Skills', slugs: ['SETTINGS_SKILL_MATRIX_FIELD_VIEW', 'SETTINGS_SKILL_MATRIX_FIELD_MANAGE'] },
+  { module: 'Settings / Backup', slugs: ['SETTINGS_BACKUP_VIEW', 'SETTINGS_BACKUP_MANAGE'] },
 
   // Administration
   { module: 'Administration / Users', slugs: ['USERS_VIEW', 'USERS_CREATE', 'USERS_EDIT', 'USERS_DELETE'] },
