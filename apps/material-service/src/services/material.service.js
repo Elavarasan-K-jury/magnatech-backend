@@ -432,7 +432,9 @@ class MaterialService {
     if (!lines.length) return { ...json, deliveryStatus: 'open' }
     const lineIds = lines.map((l) => l.id)
     const agg = await sequelize.query(
-      `SELECT pil.purchase_order_line_id AS "lineId", COALESCE(SUM(pil.quantity_received), 0) AS received
+      `SELECT pil.purchase_order_line_id AS "lineId",
+              COALESCE(SUM(pil.quantity_received), 0) AS received,
+              COALESCE(SUM(pil.quantity_rejected), 0) AS rejected
        FROM purchase_inward_lines pil
        JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
        WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL
@@ -440,11 +442,13 @@ class MaterialService {
       { replacements: { lineIds }, type: sequelize.QueryTypes.SELECT }
     )
     const byLine = {}
-    agg.forEach((a) => { byLine[a.lineId] = parseFloat(a.received) })
+    agg.forEach((a) => { byLine[a.lineId] = { received: parseFloat(a.received), rejected: parseFloat(a.rejected) } })
     const enriched = lines.map((l) => {
-      const received = byLine[l.id] || 0
+      const received = byLine[l.id]?.received || 0
+      const rejected = byLine[l.id]?.rejected || 0
       const qty = parseFloat(l.quantity)
-      return { ...l, received, pending: Math.max(0, qty - received), fullyDelivered: received >= qty }
+      const pending = Math.max(0, qty - received + rejected)
+      return { ...l, received, rejected, pending, fullyDelivered: qty - received + rejected <= 0 }
     })
     const deliveryStatus = enriched.every((l) => l.fullyDelivered)
       ? 'complete'
@@ -631,7 +635,9 @@ class MaterialService {
     const poLineIds = lineData.filter((l) => l.purchaseOrderLineId).map((l) => l.purchaseOrderLineId)
     if (!poLineIds.length) return
     const agg = await sequelize.query(
-      `SELECT pil.purchase_order_line_id AS "lineId", COALESCE(SUM(pil.quantity_received), 0) AS received
+      `SELECT pil.purchase_order_line_id AS "lineId",
+              COALESCE(SUM(pil.quantity_received), 0) AS received,
+              COALESCE(SUM(pil.quantity_rejected), 0) AS rejected
        FROM purchase_inward_lines pil
        JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
        WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL
@@ -640,17 +646,20 @@ class MaterialService {
       { replacements: { lineIds: poLineIds, excludeId: excludeInwardId || '00000000-0000-0000-0000-000000000000' }, type: sequelize.QueryTypes.SELECT, transaction: tx }
     )
     const receivedMap = {}
-    agg.forEach((a) => { receivedMap[a.lineId] = parseFloat(a.received) })
+    agg.forEach((a) => { receivedMap[a.lineId] = { received: parseFloat(a.received), rejected: parseFloat(a.rejected) } })
     for (const line of lineData) {
       if (!line.purchaseOrderLineId) continue
-      const already = receivedMap[line.purchaseOrderLineId] || 0
+      const already = receivedMap[line.purchaseOrderLineId]?.received || 0
+      const alreadyRejected = receivedMap[line.purchaseOrderLineId]?.rejected || 0
       const receiving = Number(line.quantityReceived) || 0
       const poLine = await PurchaseOrderLine.findByPk(line.purchaseOrderLineId, { transaction: tx })
       if (poLine) {
         const ordered = parseFloat(poLine.quantity)
-        if (already + receiving > ordered) {
+        const netReceived = already - alreadyRejected
+        if (netReceived + receiving > ordered) {
           const partNo = line.partNumber || poLine.partNumber || 'unknown'
-          throw new AppError(400, `Over-receiving not allowed for ${partNo}: ordered ${ordered}, already received ${already}, trying to receive ${receiving}`)
+          const pending = Math.max(0, ordered - netReceived)
+          throw new AppError(400, `Over-receiving not allowed for ${partNo}: ordered ${ordered}, received ${already}, rejected ${alreadyRejected}, pending ${pending}, trying to receive ${receiving}`)
         }
       }
     }

@@ -47,6 +47,7 @@ const UpdateCompanyInput = z.object({
   state: z.string().nullish(),
   country: z.string().nullish(),
   logoUrl: z.string().nullish(),
+  logoUrlDark: z.string().nullish(),
   gstNumber: z.string().nullish(),
   email: z.string().nullish(),
   phone: z.string().nullish(),
