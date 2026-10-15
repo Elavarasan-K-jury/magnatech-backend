@@ -9,6 +9,7 @@ router.use(authenticate)
 
 router.get('/', requirePermission('ENGINEERING_PROCESS_DETAIL_VIEW'), cacheMiddleware('engineering:process-details', 60), engineeringController.findAllProcessDetails)
 router.post('/', requirePermission('ENGINEERING_PROCESS_DETAIL_CREATE'), validateZod(CreateProcessDetailInput), invalidateCache('engineering:process-details'), engineeringController.createProcessDetail)
+router.get('/options', engineeringController.getProcessDetailOptions)
 router.get('/:id', requirePermission('ENGINEERING_PROCESS_DETAIL_VIEW'), cacheMiddleware('engineering:process-details', 120), engineeringController.findProcessDetailById)
 router.put('/:id', requirePermission('ENGINEERING_PROCESS_DETAIL_EDIT'), validateZod(UpdateProcessDetailInput), invalidateCache('engineering:process-details'), engineeringController.updateProcessDetail)
 router.delete('/:id', requirePermission('ENGINEERING_PROCESS_DETAIL_DELETE'), invalidateCache('engineering:process-details'), engineeringController.deleteProcessDetail)

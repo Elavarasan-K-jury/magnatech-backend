@@ -1,7 +1,15 @@
 const { departmentService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { Department } = require('../models')
 
 class DepartmentController {
+  async getOptions(_req, res, next) {
+    try {
+      const departments = await Department.findAll({ where: { isActive: true }, attributes: ['id', 'name', 'slug'], order: [['name', 'ASC']] })
+      sendSuccess(res, departments)
+    } catch (error) { next(error) }
+  }
+
   async findAll(_req, res, next) {
     try { const departments = await departmentService.findAll(); sendSuccess(res, departments) }
     catch (error) { next(error) }

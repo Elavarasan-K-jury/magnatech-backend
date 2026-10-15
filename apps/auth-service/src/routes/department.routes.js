@@ -10,6 +10,7 @@ router.use(authenticate)
 
 router.get('/', requirePermission('DEPARTMENTS_VIEW'), cacheMiddleware('auth:departments', 60), departmentController.findAll)
 router.post('/', requirePermission('DEPARTMENTS_CREATE'), validateZod(CreateDepartmentInput), invalidateCache('auth:departments'), departmentController.create)
+router.get('/options', departmentController.getOptions)
 router.get('/:id', requirePermission('DEPARTMENTS_VIEW'), cacheMiddleware('auth:departments', 120), departmentController.findById)
 router.put('/:id', requirePermission('DEPARTMENTS_EDIT'), validateZod(UpdateDepartmentInput), invalidateCache('auth:departments'), departmentController.update)
 router.delete('/:id', requirePermission('DEPARTMENTS_DELETE'), invalidateCache('auth:departments'), departmentController.delete)

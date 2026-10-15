@@ -8,7 +8,7 @@ const { errorHandler } = require('./middleware')
 const { swaggerSpec } = require('./utils/swagger')
 const routes = require('./routes')
 const { sequelize } = require('./models')
-const { setInternalApiKey, configurePermissionMiddleware } = require('@aerospace/shared-utils')
+const { setInternalApiKey, configurePermissionMiddleware, clampQueryLimits, runServiceMigrations } = require('@aerospace/shared-utils')
 
 setInternalApiKey(config.internalApiKey)
 configurePermissionMiddleware(config.jwt.secret, process.env.AUTH_SERVICE_URL || 'http://localhost:4001')
@@ -23,6 +23,7 @@ app.use(express.urlencoded({ extended: true }))
 
 app.get('/api-docs.json', (req, res) => res.json(swaggerSpec))
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(null, { swaggerUrl: '/api-docs.json' }))
+app.use(clampQueryLimits)
 app.use('/api', routes)
 
 console.log(`Swagger paths: ${Object.keys(swaggerSpec.paths).length}`)
@@ -56,6 +57,8 @@ async function start() {
   try {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
+
+    await runServiceMigrations(sequelize, 'material-service', __dirname + '/../../migrations')
 
     try {
       await sequelize.sync({ alter: true })

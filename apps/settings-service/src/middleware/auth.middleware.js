@@ -1,7 +1,12 @@
-const { verifyToken, sendError } = require('@aerospace/shared-utils')
+const { verifyToken, sendError, isSessionActive } = require('@aerospace/shared-utils')
 const { config } = require('../config')
+const sequelize = require('../config/database')
 
-const authenticate = (req, res, next) => {
+async function hasLiveSession(decoded) {
+  return Boolean(decoded.sid) && (await isSessionActive(sequelize, decoded.sid))
+}
+
+const authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -11,11 +16,16 @@ const authenticate = (req, res, next) => {
     const token = authHeader.split(' ')[1]
     const decoded = verifyToken(token, config.jwt.secret)
 
+    if (!(await hasLiveSession(decoded))) {
+      return sendError(res, 'Session expired, please login again', 401)
+    }
+
     req.user = {
       id: decoded.id,
       email: decoded.email,
       roleSlug: decoded.roleSlug || '',
       permissions: decoded.permissions || [],
+      sid: decoded.sid,
     }
 
     next()
@@ -24,7 +34,7 @@ const authenticate = (req, res, next) => {
   }
 }
 
-const requireSuperAdmin = (req, res, next) => {
+const requireSuperAdmin = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -33,8 +43,12 @@ const requireSuperAdmin = (req, res, next) => {
 
     const token = authHeader.split(' ')[1]
     const decoded = verifyToken(token, config.jwt.secret)
-    const perms = decoded.permissions || []
 
+    if (!(await hasLiveSession(decoded))) {
+      return sendError(res, 'Session expired, please login again', 401)
+    }
+
+    const perms = decoded.permissions || []
     if (decoded.roleSlug !== 'system-admin' && !perms.includes('SYSTEM_ADMIN') && !perms.includes('ALL_ACCESS')) {
       return sendError(res, 'Administrator access required', 403)
     }
@@ -44,6 +58,7 @@ const requireSuperAdmin = (req, res, next) => {
       email: decoded.email,
       roleSlug: decoded.roleSlug || '',
       permissions: perms,
+      sid: decoded.sid,
     }
 
     next()

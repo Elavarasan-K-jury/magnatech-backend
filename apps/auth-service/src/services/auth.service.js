@@ -1,6 +1,10 @@
-const { hashPassword, verifyPassword, signToken, verifyToken, AppError, NotFoundError, redisSet, redisGet, redisDel } = require('@aerospace/shared-utils')
+const {
+  hashPassword, verifyPassword, signToken, verifyToken, AppError, NotFoundError,
+  redisSet, redisGet, redisDel,
+  startExclusiveSession, isRefreshTokenActive, touchSessionAfterRefresh, revokeSession,
+} = require('@aerospace/shared-utils')
 const { config } = require('../config')
-const { User, RolePermission, Permission, LoginLog, UserPermission } = require('../models')
+const { User, RolePermission, Permission, LoginLog, UserPermission, sequelize } = require('../models')
 const { Op } = require('sequelize')
 
 const OTP_TTL_SECONDS = 300
@@ -52,7 +56,7 @@ class AuthService {
       include: [{ association: 'role', attributes: ['slug'] }],
     })
     await user.update({ lastLoginAt: new Date() })
-    const tokens = await this.generateTokensWithPerms(user)
+    const tokens = await this.generateTokensWithPerms(user, meta)
     const enriched = await this._enrichUser(user)
     await this._logLogin(user.id, user.email, 'register', meta)
 
@@ -73,7 +77,7 @@ class AuthService {
     if (!valid) throw new AppError(401, 'Invalid email or password')
 
     await user.update({ lastLoginAt: new Date() })
-    const tokens = await this.generateTokensWithPerms(user)
+    const tokens = await this.generateTokensWithPerms(user, meta)
     const enriched = await this._enrichUser(user)
     await this._logLogin(user.id, user.email, 'password', meta)
 
@@ -92,7 +96,12 @@ class AuthService {
       throw new AppError(401, 'Invalid token type')
     }
 
-    const valid = await this.isRefreshTokenValid(refreshToken)
+    if (!decoded.sid) {
+      throw new AppError(401, 'Session expired, please login again')
+    }
+
+    // DB-backed session check: revoked (kicked by a newer login / logout) or expired → reject
+    const valid = await isRefreshTokenActive(sequelize, refreshToken, decoded.sid)
     if (!valid) {
       throw new AppError(401, 'Refresh token revoked or expired')
     }
@@ -111,16 +120,20 @@ class AuthService {
 
     const permissions = await this.getUserPermissions(user.id)
     const accessToken = signToken(
-      { id: user.id, email: user.email, roleId: user.roleId, roleSlug: profile?.role?.slug || '', departmentId: user.departmentId, permissions, type: 'access' },
+      { id: user.id, email: user.email, roleId: user.roleId, roleSlug: profile?.role?.slug || '', departmentId: user.departmentId, permissions, allAccess: permissions.includes('ALL_ACCESS'), sid: decoded.sid, type: 'access' },
       config.jwt.secret,
       config.jwt.accessExpiresIn
     )
 
+    await touchSessionAfterRefresh(sequelize, decoded.sid, accessToken)
+
     return { accessToken }
   }
 
-  async logout(userId, refreshToken, meta = {}) {
-    await this.revokeRefreshToken(refreshToken)
+  async logout(userId, sid, refreshToken, meta = {}) {
+    if (sid) {
+      await revokeSession(sequelize, sid)
+    }
     const lastLog = await LoginLog.findOne({
       where: { userId, logoutAt: null },
       order: [['createdAt', 'DESC']],
@@ -324,45 +337,14 @@ class AuthService {
     if (!user.isActive) throw new AppError(403, 'Account is deactivated')
 
     await user.update({ lastLoginAt: new Date() })
-    const tokens = await this.generateTokensWithPerms(user)
+    const tokens = await this.generateTokensWithPerms(user, meta)
     const enriched = await this._enrichUser(user)
     await this._logLogin(user.id, user.email, 'otp', meta)
 
     return { user: enriched, ...tokens }
   }
 
-  async storeRefreshToken(refreshToken, userId) {
-    await redisSet(`refresh:${refreshToken}`, String(userId), refreshTokenTtlSeconds())
-  }
-
-  async revokeRefreshToken(refreshToken) {
-    if (refreshToken) await redisDel(`refresh:${refreshToken}`)
-  }
-
-  async isRefreshTokenValid(refreshToken) {
-    const value = await redisGet(`refresh:${refreshToken}`)
-    return value != null
-  }
-
-  generateTokens(user) {
-    const payload = { id: user.id, email: user.email, roleId: user.roleId, roleSlug: user.role?.slug || '', departmentId: user.departmentId }
-
-    const accessToken = signToken(
-      { ...payload, type: 'access' },
-      config.jwt.secret,
-      config.jwt.accessExpiresIn
-    )
-
-    const refreshToken = signToken(
-      { id: user.id, type: 'refresh' },
-      config.jwt.secret,
-      config.jwt.refreshExpiresIn
-    )
-
-    return { accessToken, refreshToken }
-  }
-
-  async generateTokensWithPerms(user) {
+  async generateTokensWithPerms(user, meta = {}) {
     const permissions = await this.getUserPermissions(user.id)
     let roleSlug = user.role?.slug
     if (!roleSlug) {
@@ -375,19 +357,27 @@ class AuthService {
     const allAccess = permissions.includes('ALL_ACCESS')
     const payload = { id: user.id, email: user.email, roleId: user.roleId, roleSlug, departmentId: user.departmentId, permissions, allAccess }
 
+    const sid = require('crypto').randomUUID()
     const accessToken = signToken(
-      { ...payload, type: 'access' },
+      { ...payload, sid, type: 'access' },
       config.jwt.secret,
       config.jwt.accessExpiresIn
     )
-
     const refreshToken = signToken(
-      { id: user.id, type: 'refresh' },
+      { id: user.id, sid, type: 'refresh' },
       config.jwt.secret,
       config.jwt.refreshExpiresIn
     )
 
-    await this.storeRefreshToken(refreshToken, user.id)
+    await startExclusiveSession(sequelize, {
+      sid,
+      userId: user.id,
+      accessToken,
+      refreshToken,
+      ipAddress: meta.ip || null,
+      userAgent: meta.userAgent || null,
+      ttlSeconds: refreshTokenTtlSeconds(),
+    })
 
     return { accessToken, refreshToken }
   }

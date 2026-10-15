@@ -197,7 +197,7 @@ app.listen(4000)
 | Controllers | auth, role, permission, department, user, admin |
 | Middleware | `authenticate` (JWT), `requirePermission`, `requireRole`, `validateZod`, `errorHandler` |
 | Services | auth (login/register/tokens), role, permission, department, user |
-| Auth | Email/password with bcryptjs, JWT access + refresh tokens, RBAC with role-level + user-level permissions |
+| Auth | Email/password with bcrypt (native, cost 10), JWT access + refresh tokens, RBAC with role-level + user-level permissions |
 | Admin | Storage config CRUD at `/api/admin/storage-config` (SYSTEM_ADMIN only) |
 
 ### File Service — port 4003

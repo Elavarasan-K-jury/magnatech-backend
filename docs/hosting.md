@@ -21,6 +21,8 @@
 12. [Monitoring & Maintenance](#12-monitoring--maintenance)
 13. [Troubleshooting](#13-troubleshooting)
 14. [Client Handover Checklist](#14-client-handover-checklist)
+15. [Database Migrations & Seeders](#15-database-migrations--seeders)
+16. [Quick Reference Commands](#16-quick-reference-commands)
 
 ---
 
@@ -30,13 +32,13 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    CLIENT BROWSER                            │
-│              http://client-domain.com:3000                   │
+│                        CLIENT BROWSER                       │
+│                http://client-domain.com:3000                │
 └─────────────────────────┬───────────────────────────────────┘
                           │ HTTPS
 ┌─────────────────────────▼───────────────────────────────────┐
-│                    NGINX (Reverse Proxy)                     │
-│              SSL termination + Load balancing                │
+│                    NGINX (Reverse Proxy)                    │
+│               SSL termination + Load balancing              │
 └──────┬──────────────────────────────────────────┬───────────┘
        │ :3000                                     │ :4000
 ┌──────▼──────┐                          ┌────────▼────────┐
@@ -184,10 +186,10 @@
 │  │   8GB RAM, 4 Core         │  │
 │  │   100GB SSD               │  │
 │  │                           │  │
-│  │   ┌─────────────────┐    │  │
-│  │   │ Aerospace ERP   │    │  │
-│  │   │ (12 Services)   │    │  │
-│  │   └─────────────────┘    │  │
+│  │   ┌─────────────────┐     │  │
+│  │   │ Aerospace ERP   │     │  │
+│  │   │ (12 Services)   │     │  │
+│  │   └─────────────────┘     │  │
 │  └───────────────────────────┘  │
 └─────────────────────────────────┘
 ```
@@ -546,16 +548,96 @@ echo "INTERNAL_API_KEY=$(openssl rand -hex 16)"
 echo "ENCRYPTION_KEY=$(openssl rand -hex 32)"
 ```
 
-### Step 3: Seed Initial Data
+### Step 3: Migrate & Seed Initial Data
+
+Schema first, data second (full flow in section 15):
 
 ```bash
-# Full seed (departments, roles, permissions, users)
-npm run seed:auth
+# 1) Create the schema — MUST run before seeding
+npm run migrate
+
+# 2) Initial data (both idempotent — safe to run again)
+npm run seed:initial        # departments, roles, users (incl. super-admin)
+npm run seed:permissions    # full permission catalog
 
 # Verify
 psql -U postgres -d aerospace_erp -c "SELECT count(*) FROM permissions;"
 # Should return 200+
 ```
+
+> **Warning:** do not use `npm run seed:auth` on a database that has data —
+> it force-drops and rebuilds the auth tables (users, roles, permissions…).
+
+#### What `npm run migrate` does — where the code lives
+
+| Step | Code |
+|------|------|
+| `npm run migrate` | `backend/package.json` script → runs `node scripts/migrate.js` |
+| Service loop | `backend/scripts/migrate.js` — the `SERVICES` list (all 11); for each service it opens that service's own connection (`apps/<service>/src/config/database`) and points at its `apps/<service>/migrations/` folder |
+| Engine | `backend/packages/shared-utils/src/migrations.js` — builds an **umzug** migrator per service and compares the folder's files against that service's `migrations_meta_<service>` table |
+| Execute | files not yet recorded run in timestamp order — each file's `up(queryInterface, Sequelize)` is the only code that touches the schema |
+| Record | after each file its name is written to `migrations_meta_<service>` → it never runs twice (a second `npm run migrate` prints `0 applied`) |
+| Safety net | after the runner, `server.js` calls `sequelize.sync({ alter: true })` (e.g. `apps/material-service/src/server.js:63`) |
+
+The same engine also runs on **every service boot**, right before sync
+(`apps/material-service/src/server.js:60`) — so a plain `pm2 restart` applies
+pending migrations too. Emergency kill switch: `MIGRATIONS_ENABLED=false`.
+Full internals in [section 15](#15-database-migrations--seeders).
+
+#### Adding a column (or a whole new table) later — material-service example
+
+A schema change is always **model file + migration file + `npm run migrate`** —
+nothing else in the codebase changes, the runner discovers `migrations/*.js`
+by itself.
+
+**A. Add one column to an existing table** (example: `gstin` on `customers`):
+
+```bash
+cd backend
+
+# 1) Generate the migration — a ready-made addColumn file, just review it
+npm run migrate:new -- material-service add-customers-gstin --table customers --column gstin --type 'STRING(15)'
+#    (quote the type — in zsh, STRING(15) unquoted is parsed as a glob qualifier)
+#    → apps/material-service/migrations/<YYYYMMDDHHMMSS>_add-customers-gstin.js
+#      (up: addColumn / down: removeColumn — written by scripts/generate-migration.js,
+#       with a comment naming the exact model file to update)
+
+# 2) Mirror it in the model — apps/material-service/src/models/Customer.js:
+#      gstin: { type: DataTypes.STRING(15), allowNull: true },
+
+# 3) Apply (records the file in migrations_meta_material_service)
+npm run migrate -- material-service
+
+# 4) Verify — must list it as executed
+npm run migrate:status
+```
+
+**B. Create a brand-new table** (example: `widgets`):
+
+```bash
+cd backend
+
+# 1) Write the model  apps/material-service/src/models/Widget.js:
+#      class Widget extends Model {}
+#      Widget.init({ id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+#                    name: { type: DataTypes.STRING(200), allowNull: false } },
+#                  { sequelize, tableName: 'widgets' })
+#    and register it in src/models/index.js (require + export) so routes can use it
+
+# 2) Generate the create-table migration FROM your model
+npm run migrate:baseline -- material-service
+#    → apps/material-service/migrations/<ts>_create_widgets.js
+#      (header says GENERATED FROM MODELS: to_regclass existence guard, FK-ordered;
+#       rewrites only its own generated files — never your migrate:new files)
+
+# 3) Apply + verify
+npm run migrate -- material-service
+npm run migrate:status
+```
+
+Commit the **model and the migration together** in the same change. Ongoing
+rules (append-only, `down` mirrors `up`, etc.) are in
+[section 15 → Adding a schema change](#adding-a-schema-change-developer-convention).
 
 ### Step 4: Start Services
 
@@ -1139,6 +1221,8 @@ bash start-services.sh
 - [ ] Database `aerospace_erp` created
 - [ ] PostgreSQL `max_locks_per_transaction` increased to 256
 - [ ] Database user created with proper permissions
+- [ ] Schema migrated on empty DB (`npm run migrate` from `backend/`)
+- [ ] Migration status clean (`npm run migrate:status` → all `pending (0)`)
 - [ ] Database backups configured (daily)
 
 ### Backend Deployment
@@ -1146,7 +1230,8 @@ bash start-services.sh
 - [ ] Repository cloned
 - [ ] Dependencies installed (`npm install`)
 - [ ] `.env` file configured with secure secrets
-- [ ] Initial data seeded (`npm run seed:auth`)
+- [ ] Schema migrated (`npm run migrate`) — run BEFORE seeding
+- [ ] Initial data seeded (`npm run seed:initial`, then `npm run seed:permissions`)
 - [ ] All 12 services running (`pm2 list`)
 - [ ] Auto-restart configured (`pm2 save && pm2 startup`)
 
@@ -1197,7 +1282,309 @@ bash start-services.sh
 
 ---
 
-## Quick Reference Commands
+## 15. Database Migrations & Seeders
+
+How the database gets **built** (migrations) and **populated** (seeders).
+One fixed order — everything below follows from it.
+
+### The flow
+
+```
+┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐
+│      MODELS      │   │    MIGRATIONS    │   │   sync (alter)   │   │     SEEDERS      │
+│ src/models/*.js  │──▶│ migrations/*.js  │──▶│  every server.js │──▶│    seed-*.js     │
+│ application code │   │  schema = truth  │   │    safety net    │   │   initial data   │
+└──────────────────┘   └──────────────────┘   └──────────────────┘   └──────────────────┘
+```
+
+**In words:**
+
+1. **Model** (`src/models/*.js`) — declares the tables and columns your code
+   reads/writes. Never edited just to run a migration.
+2. **Migration** (`migrations/*.js`) — creates them in the database.
+   **Source of truth for the schema.** Standard sequelize-cli format
+   (`up(queryInterface, Sequelize)` + `queryInterface.createTable`) — exactly
+   the examples in the [official Sequelize docs](https://sequelize.org/docs/v6/other-topics/migrations/).
+   The runner is umzug (the engine sequelize-cli itself wraps). Applied once,
+   recorded, never re-run.
+3. **Sync** — `sequelize.sync({ alter: true })` in every `server.js`, runs right
+   after migrations on every boot: a safety net that catches drift. Migrations
+   stay authoritative (project convention — never remove the sync call).
+4. **Seeder** (`src/utils/seed-*.js`) — inserts the initial rows. Runs **last,
+   only after the schema exists**.
+
+**Boot order (every service):**
+`connect → run pending migrations → sync({ alter: true })`
+
+**Fresh install / deploy order:**
+`npm run migrate → seeders → start services`
+
+### Where files live
+
+```
+apps/material-service/
+  src/models/
+    PurchaseOrder.js          ← the model (source of truth, never touched for migrations)
+    PurchaseOrderLine.js
+  migrations/
+    20261009000100_create_customers.js          ← one clean file per table
+    20261009000200_create_suppliers.js             (createTable exactly like the
+    ...                                            docs' examples)
+    20261009010000_add_performance_indexes.js   ← extra one-time index files
+    20261009010001_add_uq_mr_component.js
+```
+
+Every `create_<table>` file is generated **from the models** (`npm run migrate:baseline`)
+and carries a `GENERATED FROM MODELS` header — never edit them; change the model and
+regenerate. New changes are always NEW files (see "Adding a schema change" below).
+
+### The ORM flow — how adding a column works
+
+Exactly how Sequelize ORM migrations are meant to work — **two edits, one command**:
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ 1. MODEL       apps/<service>/src/models/Part.js                         │
+│      foo: { type: DataTypes.TEXT, allowNull: true }                      │
+│    → tells your Node code the field exists                               │
+│                                                                          │
+│ 2. MIGRATION   apps/<service>/migrations/20261015103000_add-foo.js       │
+│      up:   queryInterface.addColumn('parts', 'foo',                      │
+│            { type: Sequelize.TEXT })                                     │
+│      down: queryInterface.removeColumn('parts', 'foo')                   │
+│    → tells the DATABASE to actually create/remove the column             │
+│                                                                          │
+│ 3. RUN         npm run migrate -- <service>   (or restart the service)   │
+│    → migration executes ONCE → column exists → recorded in               │
+│      migrations_meta_<service> so it never runs twice                    │
+└──────────────────────────────────────────────────────────────────────────┘
+
+MODEL = what the application sees.   MIGRATION = what the database gets.
+Both must describe the same thing.   sync({ alter: true }) is a safety net
+that runs afterwards; the migration is the source of truth.
+```
+
+New to this? Run **`npm run migrate:new -- <service> <name>`** — it creates the
+migration file for you (template + all recipes inside); add `--table <t> --column <c>`
+and the `addColumn` code is pre-written too.
+
+### How it works
+
+- Migrations live in `backend/apps/<service>/migrations/` — each is a `*.js` file
+  with the standard signature `async up(queryInterface, Sequelize)` /
+  `async down(queryInterface, Sequelize)` (only `*.js` files are discovered)
+- **One `create_<table>.js` per table** (110 across 11 services) — generated from
+  the models, in foreign-key dependency order (parents get earlier timestamps),
+  each with an existence guard so it no-ops on the already-existing production DB
+- Each service tracks executed migrations in its own table
+  `migrations_meta_<service>` (e.g. `migrations_meta_quality_service`) — all
+  services share one database, so per-service tables keep them independent
+  (same idea as sequelize-cli's `SequelizeMeta` table, just per service)
+- Emergency kill switch: `MIGRATIONS_ENABLED=false` in `.env` skips the runner
+  (sync still runs, as before)
+
+### File counts (as generated)
+
+| Service | `create_<table>` files | Extra files |
+|---------|------------------------|-------------|
+| auth-service | 10 | `add_performance_indexes` (7 idx) |
+| file-service | 1 | — |
+| material-service | 23 | `add_performance_indexes` (21 idx), `add_uq_mr_component` |
+| sales-service | 8 | `add_performance_indexes` (3 idx) |
+| engineering-service | 7 | `add_performance_indexes` (6 idx) |
+| production-service | 7 | `add_performance_indexes` (9 idx) |
+| maintenance-service | 4 | `add_performance_indexes` (7 idx) |
+| quality-service | 27 | `add_performance_indexes` (25 idx) |
+| settings-service | 9 | — |
+| training-service | 9 | — |
+| notification-service | 5 | — |
+
+The `create_*` files also contain everything sync alone would not fully describe:
+model-declared indexes, the `belongsToMany` composite uniques
+(`role_permissions`, `user_permissions`), enum types, and `security_audit`
+(defined outside `models/` — see the generator's header). The
+`add_performance_indexes` files capture production-only indexes so fresh
+installs get the same query plans.
+
+### Commands
+
+**Run for ALL services at once / for ONE particular service:**
+
+```bash
+cd backend
+
+npm run migrate                      # ALL services — apply everything pending
+npm run migrate -- material-service  # ONE service only
+npm run migrate:status               # Show executed/pending for all services
+
+# CREATE a new migration file (sequelize-cli's migration:generate equivalent)
+npm run migrate:new -- material-service add-foo-column
+#   → skeleton file (all recipes commented) with the service name as argument
+npm run migrate:new -- material-service add-foo-column --table parts --column foo
+#   → same, but the addColumn migration is pre-written for you
+#     (review it, update the model, run npm run migrate)
+
+# REGENERATE the create_<table> files from the models (rare — only when a model
+# gained/renamed a table or index; never touches your own migrate:new files)
+npm run migrate:baseline                     # all services
+npm run migrate:baseline -- material-service # one service
+
+npm run migrate -- all status        # Same as migrate:status, explicit form
+npm run migrate -- all down          # Revert the last migration of each service
+npm run migrate -- all baseline      # Mark pending as executed WITHOUT running them
+                                     # (one-time adoption of a pre-migration DB)
+
+# Run against a different database (rehearsal / testing)
+DB_NAME=aerospace_erp_migtest npm run migrate
+
+# Emergency: skip migrations entirely
+MIGRATIONS_ENABLED=false npm run migrate
+```
+
+### Seeders
+
+Initial data lives in seeders. **Always run them after `npm run migrate`** —
+never before. All three are idempotent (safe to run again and again):
+
+| Order | Command | What it creates |
+|-------|---------|-----------------|
+| 1 | `npm run seed:initial` | Departments, roles, base permissions, admin + demo users (super-admin `sanjay.m@jurysoft.com`) |
+| 2 | `npm run seed:permissions` | Full CRUD permission catalog for every module, linked to roles |
+| 3 | `npm run seed:demo` | Quality demo data — 5 instruments + calibration plans (optional, dev/test only) |
+
+> **Warning — `npm run seed:auth` is a destructive legacy one-shot seeder.**
+> It runs `sync({ force: true })`, which **drops and rebuilds every auth table**
+> (users, roles, permissions, sessions…) and wipes existing data. Only ever use
+> it on an empty database; otherwise use `seed:initial` + `seed:permissions`.
+
+### Fresh installation (new server / new database)
+
+Exact order for bringing up a brand-new environment — **migrate first, seed second**:
+
+```bash
+# 1. Create the empty database
+psql -U postgres -c "CREATE DATABASE aerospace_erp"
+
+# 2. Install backend dependencies and configure .env
+cd backend
+npm install
+# edit .env: DB_HOST/DB_NAME/DB_USER/DB_PASSWORD, JWT_SECRET, encryption keys
+
+# 3. Run migrations — creates the complete schema for all 11 services
+npm run migrate
+
+# 4. Seed initial data (ONLY after migrations succeed)
+npm run seed:initial        # admin user, roles, permissions
+npm run seed:permissions    # permission catalog
+npm run seed:demo           # quality demo data (optional — dev only)
+
+# 5. Verify — every service must show pending (0)
+npm run migrate:status
+
+# 6. Start services
+npx pm2 start ecosystem.config.js --env production && pm2 save
+
+# 7. Health check
+curl http://localhost:4001/api/health
+```
+
+> **Note:** If step 3 is skipped, services will still run pending migrations
+> automatically at boot (before sync) — but running `npm run migrate` explicitly
+> first is cleaner: errors surface immediately, and seeding never races the schema.
+
+### Adding a schema change (developer convention)
+
+There is a **fully commented template** for this — copy it, don't start from scratch:
+
+```
+backend/scripts/migration-template.js
+```
+
+It contains ready-made, commented recipes for the 7 most common changes
+(add column, add index, drop column, rename column, change type, enum value,
+backfill data) plus a step-by-step header a newcomer can follow.
+
+**Steps:**
+
+1. Generate the migration file with one command
+   (sequelize-cli's `migration:generate` equivalent — no need to copy anything):
+
+   ```bash
+   # ready-made addColumn migration (recommended):
+   npm run migrate:new -- material-service add-foo-column --table parts --column foo
+
+   # or a plain skeleton with all recipes commented:
+   npm run migrate:new -- material-service add-foo-column
+   ```
+
+   The file is created at
+   `backend/apps/material-service/migrations/<YYYYMMDDHHMMSS>_add-foo-column.js`
+   (format: `YYYYMMDDHHMMSS_<what-it-does>.js`). With `--table/--column` the
+   `addColumn` code is **already written for you** — just review it.
+
+2. Open it, scroll to the recipe you need, **uncomment it**, edit the
+   table/column names — use the **same type as in your model**:
+
+   ```js
+   /** @type {import('sequelize-cli').Migration} */
+   module.exports = {
+     async up(queryInterface, Sequelize) {
+       // This column can be added like this (mirrors the model field 1:1):
+       await queryInterface.addColumn('parts', 'foo', {
+         type: Sequelize.TEXT,      // ⇔ model:  foo: { type: DataTypes.TEXT }
+         allowNull: true,
+       })
+     },
+     async down(queryInterface, Sequelize) {
+       await queryInterface.removeColumn('parts', 'foo')
+     },
+   }
+   ```
+
+3. Update the Sequelize model to match the change (`foo: { type: DataTypes.TEXT, allowNull: true }`)
+4. Apply it: `npm run migrate -- material-service` (or just restart the service)
+5. Verify: `npm run migrate:status` — your file should now be `executed`
+6. Commit the migration file **together with** the model change
+
+Rules:
+
+- Migrations are **append-only** — never edit a migration that has already been applied
+  (wrong change? add a NEW migration that fixes it)
+- `up` must run exactly once and be safe; `down` must mirror it
+- Keep `sequelize.sync({ alter: true })` in every `server.js` (project convention) —
+  migrations are the source of truth for intentional changes; sync catches drift
+- Declare unique constraints as **named `indexes: [...]` entries in the model** —
+  never attribute-level `unique: true`. Attribute-level uniques cannot be matched
+  by name during alter-sync, so sync re-adds a duplicate constraint on every boot
+  (attribute-level uniques are how the ~17k `*_key<N>` cruft accumulated —
+  dropped 2026-10-09, see First-run notes below)
+- The `*_create_<table>.js` files are **auto-generated from the models — never edit
+  them** (their headers say so too). Model changed a table's shape? Update the model,
+  then `npm run migrate:baseline -- <service>` and ship both together
+- `npm run migrate:status` after a deploy should show `pending (0)` for every service
+
+### First-run / deploy behavior
+
+| Scenario | What happens |
+|----------|--------------|
+| Existing database (this project today) | Each `create_*` file checks `to_regclass` → table exists → no-op, recorded as executed (zero DDL) |
+| Brand-new empty database | `create_*` files build the full schema in FK order, then sync takes over |
+| Migration fails at boot | Service logs the error and does not start — fix and restart |
+| Need to bypass migrations | Set `MIGRATIONS_ENABLED=false`, restart the service |
+
+Verified on 2026-10-09: a migrations-only fresh DB is **schema-identical to live**
+(110/110 tables, all enums and FKs exact, 0 fresh-only constraints/indexes — the
+only column difference is one cosmetic legacy default). The ~17k duplicate
+`*_key<N>` unique indexes accumulated over years of `sync({ alter: true })` were
+**dropped on 2026-10-09** (17,130 removed by
+`backend/scripts/cleanup-duplicate-constraints.sql`, unique coverage verified
+unchanged — see `AUDIT.md`). Remaining cosmetic live-only leftovers: 1 cross-name
+duplicate `_key` unique, a legacy `gen_random_uuid()` default on
+`quality_plan_lines.id`, and `security_audit.deleted_at` (model is not paranoid).
+
+---
+
+## 16. Quick Reference Commands
 
 ```bash
 # === SERVICE MANAGEMENT ===
@@ -1211,7 +1598,18 @@ pm2 delete all                    # Delete all services
 # === DATABASE ===
 psql -U postgres -d aerospace_erp # Connect to database
 pg_dump -U postgres aerospace_erp > backup.sql  # Backup
-pg_restore -U postgres aerospace_erp < backup.sql  # Restore
+psql -U postgres -d aerospace_erp < backup.sql  # Restore (plain-text dump)
+npm run migrate                    # Apply pending migrations (all services)
+npm run migrate:status             # Migration status (executed/pending)
+npm run migrate -- <service>       # Apply migrations for one service
+npm run migrate:new -- <service> <name> --table <t> --column <c>  # New addColumn migration
+npm run migrate:baseline -- <service>  # Regenerate create_* files from models
+
+# === SEEDERS (always AFTER npm run migrate) ===
+npm run seed:initial        # Departments, roles, users (idempotent)
+npm run seed:permissions    # Permission catalog (idempotent)
+npm run seed:demo           # Quality demo data (optional, dev only)
+# NEVER on a database with data: npm run seed:auth  (force-drops auth tables)
 
 # === MONITORING ===
 curl http://localhost:4001/api/health  # Health check
@@ -1219,7 +1617,6 @@ redis-cli ping                         # Redis check
 sudo systemctl status postgresql       # PostgreSQL status
 
 # === MAINTENANCE ===
-npm run seed:auth                 # Reseed permissions
 bash start-services.sh           # Staggered restart
 pm2 save && pm2 startup         # Save and auto-start
 ```

@@ -99,31 +99,49 @@ function invalidateCache(prefix) {
     try {
       const redis = getRedisClient()
 
-      // Intercept res.json to invalidate after response is sent
+      // Intercept res.json to invalidate before the response is sent, so a
+      // read that races the write can never be served from a stale key.
       const originalJson = res.json.bind(res)
-      res.json = (body) => {
+      res.json = async (body) => {
         // Only invalidate on successful mutations
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          // Use SCAN to find and delete all keys matching the prefix
-          const pattern = `cache:${prefix}:*`
-          const baseKey = `cache:${prefix}`
+          try {
+            const pattern = `cache:${prefix}:*`
+            const baseKey = `cache:${prefix}`
 
-          // Delete the base list cache too
-          redis.del(baseKey).catch(() => {})
+            // Delete the base list cache too
+            await redis.del(baseKey)
 
-          // Find and delete all matching keys
-          const stream = redis.scanStream({ match: pattern, count: 100 })
-          const keysToDelete = []
-          stream.on('data', (keys) => {
-            if (keys && keys.length) {
-              keysToDelete.push(...keys)
-            }
-          })
-          stream.on('end', () => {
+            // Find and delete all matching keys (SCAN, with a hard deadline so
+            // a slow/hung Redis can never stall the response indefinitely)
+            const keysToDelete = []
+            await new Promise((resolve) => {
+              let done = false
+              const finish = () => {
+                if (done) return
+                done = true
+                clearTimeout(timer)
+                resolve()
+              }
+              const timer = setTimeout(finish, 2000)
+              try {
+                const stream = redis.scanStream({ match: pattern, count: 100 })
+                stream.on('data', (keys) => {
+                  if (keys && keys.length) keysToDelete.push(...keys)
+                })
+                stream.on('end', finish)
+                stream.on('error', finish)
+              } catch (_) {
+                finish()
+              }
+            })
+
             if (keysToDelete.length > 0) {
-              redis.del(...keysToDelete).catch(() => {})
+              await redis.del(...keysToDelete)
             }
-          })
+          } catch (_) {
+            // Cache errors never fail the mutation
+          }
         }
         return originalJson(body)
       }

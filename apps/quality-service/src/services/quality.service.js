@@ -2136,7 +2136,6 @@ class QualityService {
     const inspection = await FinalInspection.findByPk(finalInspectionId)
     if (!inspection) throw new NotFoundError('Final inspection not found')
     if (inspection.status !== 'Completed') throw new ValidationError('Only completed final inspections can be moved to FG')
-    if (inspection.result !== 'Accepted') throw new ValidationError('Only accepted final inspections can be credited to FG')
     const qtyAccepted = Number(inspection.quantityAccepted) || 0
     if (qtyAccepted <= 0) throw new ValidationError('No accepted quantity to credit')
     await this.assertFinalLogsEntered(inspection)

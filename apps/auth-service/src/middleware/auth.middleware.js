@@ -1,5 +1,6 @@
-const { verifyToken, sendError } = require('@aerospace/shared-utils')
+const { verifyToken, sendError, isSessionActive } = require('@aerospace/shared-utils')
 const { config } = require('../config')
+const sequelize = require('../config/database')
 const { User, Role, RolePermission, Permission, UserPermission } = require('../models')
 const { Op } = require('sequelize')
 const { isIpAllowed, getClientIp } = require('./ipWhitelist')
@@ -56,6 +57,12 @@ const authenticate = async (req, res, next) => {
     const token = authHeader.split(' ')[1]
     const decoded = verifyToken(token, config.jwt.secret)
 
+    // Single-session enforcement: token must carry a live session id
+    // (kicked immediately when the same account logs in elsewhere).
+    if (!decoded.sid || !(await isSessionActive(sequelize, decoded.sid))) {
+      return sendError(res, 'Session expired, please login again', 401)
+    }
+
     const user = await User.findByPk(decoded.id, {
       attributes: ['id', 'email', 'roleId', 'departmentId', 'isActive'],
       include: [{ association: 'role', attributes: ['slug'] }],
@@ -90,6 +97,7 @@ const authenticate = async (req, res, next) => {
       permissions: slugs,
       allAccess,
       userActions: actions,
+      sid: decoded.sid,
     }
 
     next()

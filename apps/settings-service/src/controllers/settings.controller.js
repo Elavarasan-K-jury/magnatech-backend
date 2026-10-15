@@ -1,5 +1,6 @@
 const { settingsService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { SkillMatrixField } = require('../models')
 
 class SettingsController {
   /* ─────────── SUPPLIER SCOPE ─────────── */
@@ -113,6 +114,11 @@ class SettingsController {
   }
 
   /* ─────────── SKILL MATRIX FIELDS ─────────── */
+
+  async getOptions(_req, res, next) {
+    try { sendSuccess(res, await SkillMatrixField.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] })) }
+    catch (e) { next(e) }
+  }
 
   async findAllSkillMatrixFields(req, res, next) {
     try { const result = await settingsService.findAllSkillMatrixFields(req.query); sendSuccess(res, result.data, 'Skill matrix fields fetched') }

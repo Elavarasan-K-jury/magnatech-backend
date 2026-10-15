@@ -113,6 +113,15 @@ const CreateFinalInspectionInput = z.object({
 
 const UpdateFinalInspectionInput = CreateFinalInspectionInput.partial().openapi('UpdateFinalInspectionInput')
 
+/* ─────────── FG CREDIT ─────────── */
+
+const UpdateFGCreditInput = z.object({
+  quantityCredited: z.number().int().positive().nullish().openapi({ example: 50 }),
+  remarks: z.string().nullish().openapi({ example: 'Rework done and moved' }),
+  status: z.enum(['Draft', 'Credited', 'Verified', 'Invoiced', 'Cancelled']).nullish().openapi({ example: 'Verified' }),
+  invoiceId: z.string().uuid().nullish(),
+}).openapi('UpdateFGCreditInput')
+
 /* ─────────── FAI REPORT (AS9102 Rev C) ─────────── */
 
 const FAIIndexPartSchema = z.object({
@@ -422,6 +431,7 @@ module.exports = {
   CreateIncomingInspectionInput, UpdateIncomingInspectionInput,
   CreateInprocessInspectionInput, UpdateInprocessInspectionInput,
   CreateFinalInspectionInput, UpdateFinalInspectionInput,
+  UpdateFGCreditInput,
   CreateInspectionReadingInput,
   CreateFAIReportInput, UpdateFAIReportInput,
   CreateDimensionReportInput, UpdateDimensionReportInput,

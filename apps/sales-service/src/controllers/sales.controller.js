@@ -1,5 +1,6 @@
 const { salesService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice } = require('../models')
 
 function meta(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
@@ -29,6 +30,13 @@ class SalesController {
     try { await salesService.deleteCustomer(req.params.id, meta(req)); sendSuccess(res, null, 'Customer deleted') }
     catch (e) { next(e) }
   }
+  async getCustomerOptions(_req, res, next) {
+    try {
+      const rows = await SalesCustomer.findAll({ attributes: ['id', 'customerId', 'customerName'], order: [['customerName', 'ASC']] })
+      sendSuccess(res, rows)
+    }
+    catch (e) { next(e) }
+  }
 
   /* ─────────── QUOTATION ─────────── */
 
@@ -50,6 +58,17 @@ class SalesController {
   }
   async deleteQuotation(req, res, next) {
     try { await salesService.deleteQuotation(req.params.id, meta(req)); sendSuccess(res, null, 'Quotation deleted') }
+    catch (e) { next(e) }
+  }
+  async getQuotationOptions(_req, res, next) {
+    try {
+      const rows = await Quotation.findAll({
+        attributes: ['id', 'quotationReference', 'customerName'],
+        include: [{ model: QuotationLine, as: 'lines', attributes: ['id', 'productNoName', 'revision'] }],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    }
     catch (e) { next(e) }
   }
 
@@ -75,6 +94,17 @@ class SalesController {
     try { await salesService.deleteCustomerOrder(req.params.id, meta(req)); sendSuccess(res, null, 'Customer order deleted') }
     catch (e) { next(e) }
   }
+  async getCustomerOrderOptions(_req, res, next) {
+    try {
+      const rows = await CustomerOrder.findAll({
+        attributes: ['id', 'orderNumber', 'customerName', 'partNumberName'],
+        include: [{ model: CustomerOrderLine, as: 'lines', attributes: ['id', 'productNoName', 'quantity', 'revision'] }],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    }
+    catch (e) { next(e) }
+  }
 
   /* ─────────── WORK ORDER / SALE ORDER ─────────── */
 
@@ -98,6 +128,16 @@ class SalesController {
     try { await salesService.deleteWorkOrder(req.params.id, meta(req)); sendSuccess(res, null, 'Work order deleted') }
     catch (e) { next(e) }
   }
+  async getWorkOrderOptions(_req, res, next) {
+    try {
+      const rows = await WorkOrder.findAll({
+        attributes: ['id', 'workOrderBatchNumber', 'customerOrderNumber', 'partNumberName', 'revision', 'quantity'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    }
+    catch (e) { next(e) }
+  }
 
   /* ─────────── SALE INVOICE ─────────── */
 
@@ -119,6 +159,16 @@ class SalesController {
   }
   async deleteSaleInvoice(req, res, next) {
     try { await salesService.deleteSaleInvoice(req.params.id, meta(req)); sendSuccess(res, null, 'Sale invoice deleted') }
+    catch (e) { next(e) }
+  }
+  async getSaleInvoiceOptions(_req, res, next) {
+    try {
+      const rows = await SaleInvoice.findAll({
+        attributes: ['id', 'invoiceNumber', 'customerName', 'status'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    }
     catch (e) { next(e) }
   }
 

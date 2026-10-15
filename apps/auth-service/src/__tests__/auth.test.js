@@ -83,6 +83,13 @@ jest.mock('@aerospace/shared-utils', () => {
   redisDel: jest.fn().mockResolvedValue(),
   redisGet: jest.fn().mockResolvedValue(null),
   redisSet: jest.fn().mockResolvedValue('OK'),
+  // Single-session registry (auth_sessions)
+  startExclusiveSession: jest.fn().mockResolvedValue({ sid: 'test-sid', revokedSids: [] }),
+  isSessionActive: jest.fn().mockResolvedValue(true),
+  isRefreshTokenActive: jest.fn().mockResolvedValue(true),
+  touchSessionAfterRefresh: jest.fn().mockResolvedValue(),
+  revokeSession: jest.fn().mockResolvedValue(true),
+  hashSessionToken: jest.fn().mockReturnValue('hash'),
   decryptAssociations: jest.fn(),
   emitEvent: jest.fn().mockResolvedValue(),
   verifyJwt: jest.fn().mockReturnValue({ id: 'user-uuid' }),

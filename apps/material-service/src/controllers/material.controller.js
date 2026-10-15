@@ -1,6 +1,10 @@
 const { materialService } = require('../services')
 const { shortageService } = require('../services/shortage.service')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const {
+  Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm,
+  StockRegister, Location, MaterialRequirement, PurchaseInward, PurchaseInwardLine, Batch,
+} = require('../models')
 
 async function notifyShortageEval(input) {
   try { await shortageService.evaluateRequirements(input) } catch (e) { console.error('[shortage] evaluate:', e.message) }
@@ -472,6 +476,73 @@ class MaterialController {
   }
   async updatePOTerm(req, res, next) {
     try { const result = await materialService.updatePOTerm(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'PO term updated') }
+    catch (e) { next(e) }
+  }
+
+  /* ─────────── PICKER OPTIONS (permission-free) ─────────── */
+
+  async getVendorOptions(_req, res, next) {
+    try { const rows = await Supplier.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] }); sendSuccess(res, rows, 'Vendor options fetched') }
+    catch (e) { next(e) }
+  }
+
+  async getPurchaseOrderOptions(_req, res, next) {
+    try {
+      const rows = await PurchaseOrder.findAll({
+        attributes: ['id', 'poNumber', 'status', 'supplierId', 'supplierReference'],
+        include: [
+          { model: Supplier, as: 'supplier', attributes: ['id', 'name', 'code'] },
+          { model: PurchaseOrderLine, as: 'lines', attributes: ['id', 'partNumber', 'description', 'quantity'] },
+        ],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows, 'Purchase order options fetched')
+    }
+    catch (e) { next(e) }
+  }
+
+  async getPOTermOptions(_req, res, next) {
+    try { const rows = await PurchaseOrderTerm.findAll({ attributes: ['id', 'text'], order: [['text', 'ASC']] }); sendSuccess(res, rows, 'PO term options fetched') }
+    catch (e) { next(e) }
+  }
+
+  async getStockRegisterOptions(_req, res, next) {
+    try { const rows = await StockRegister.findAll({ attributes: ['id', 'partNumber', 'locationBin', 'currentStock'], order: [['partNumber', 'ASC']] }); sendSuccess(res, rows, 'Stock register options fetched') }
+    catch (e) { next(e) }
+  }
+
+  async getLocationOptions(_req, res, next) {
+    try { const rows = await Location.findAll({ attributes: ['id', 'name', 'code'], order: [['name', 'ASC']] }); sendSuccess(res, rows, 'Location options fetched') }
+    catch (e) { next(e) }
+  }
+
+  async getMaterialRequirementOptions(_req, res, next) {
+    try {
+      const rows = await MaterialRequirement.findAll({
+        attributes: ['id', 'mrNumber', 'componentPartNo', 'quantityRequired'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows, 'Material requirement options fetched')
+    }
+    catch (e) { next(e) }
+  }
+
+  async getPurchaseInwardOptions(_req, res, next) {
+    try {
+      const rows = await PurchaseInward.findAll({
+        attributes: ['id', 'orderNumber', 'status', 'supplierId', 'supplierName'],
+        include: [
+          { model: PurchaseInwardLine, as: 'lines', attributes: ['id', 'partNumber', 'quantityOrdered', 'quantityReceived', 'inspectionStatus'] },
+        ],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows, 'Purchase inward options fetched')
+    }
+    catch (e) { next(e) }
+  }
+
+  async getBatchOptions(_req, res, next) {
+    try { const rows = await Batch.findAll({ attributes: ['id', 'batchNumber'], order: [['createdAt', 'DESC']] }); sendSuccess(res, rows, 'Batch options fetched') }
     catch (e) { next(e) }
   }
 }

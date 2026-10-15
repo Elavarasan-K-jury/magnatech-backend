@@ -46,6 +46,8 @@ class FileController {
       const record = await File.findByPk(req.params.id)
       if (!record) return sendError(res, 'File not found', 404)
 
+      await storageService.getProvider()
+
       sendSuccess(res, {
         id: record.id,
         originalName: record.originalName,
@@ -66,6 +68,8 @@ class FileController {
         limit: Math.min(parseInt(req.query.limit || '50', 10), 200),
         offset: parseInt(req.query.offset || '0', 10),
       })
+
+      if (records.length) await storageService.getProvider()
 
       const data = records.map((r) => ({
         id: r.id,

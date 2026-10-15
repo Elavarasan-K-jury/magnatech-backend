@@ -9,6 +9,7 @@ router.use(authenticate)
 
 router.get('/', requirePermission('PRODUCTION_ROUTE_CARD_VIEW'), cacheMiddleware('production:route-cards', 60), productionController.findAllRouteCards)
 router.post('/', requirePermission('PRODUCTION_ROUTE_CARD_CREATE'), validateZod(SaveRouteCardInput), invalidateCache('production:route-cards'), productionController.createRouteCard)
+router.get('/options', productionController.getRouteCardOptions)
 router.get('/:id', requirePermission('PRODUCTION_ROUTE_CARD_VIEW'), cacheMiddleware('production:route-cards', 120), productionController.findRouteCardById)
 router.put('/:id', requirePermission('PRODUCTION_ROUTE_CARD_EDIT'), validateZod(UpdateSaveRouteCardInput), invalidateCache('production:route-cards'), productionController.updateRouteCard)
 router.delete('/:id', requirePermission('PRODUCTION_ROUTE_CARD_DELETE'), invalidateCache('production:route-cards'), productionController.deleteRouteCard)

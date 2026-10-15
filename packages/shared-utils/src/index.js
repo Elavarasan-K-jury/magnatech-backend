@@ -22,6 +22,22 @@ const {
 // Redis Cache Middleware
 const { cacheMiddleware, invalidateCache, cacheGet, cacheSet, cacheDel, cacheInvalidatePattern } = require('./cacheMiddleware')
 
+// Database migrations (Umzug)
+const { createServiceMigrator, runServiceMigrations, serviceMigrationStatus, revertServiceMigration, baselineServiceMigrations } = require('./migrations')
+
+// List-pagination clamp (limit/page guard)
+const { clampQueryLimits, MAX_LIMIT } = require('./pagination')
+
+// Single-session registry (auth_sessions)
+const {
+  hashToken: hashSessionToken,
+  startExclusiveSession,
+  isSessionActive,
+  isRefreshTokenActive,
+  touchSessionAfterRefresh,
+  revokeSession,
+} = require('./sessions')
+
 module.exports = {
   hashPassword, verifyPassword,
   signToken, verifyToken,
@@ -45,4 +61,13 @@ module.exports = {
 
   // Redis Cache Middleware
   cacheMiddleware, invalidateCache, cacheGet, cacheSet, cacheDel, cacheInvalidatePattern,
+
+  // Database migrations
+  createServiceMigrator, runServiceMigrations, serviceMigrationStatus, revertServiceMigration, baselineServiceMigrations,
+
+  // List-pagination clamp
+  clampQueryLimits, MAX_LIMIT,
+
+  // Single-session registry
+  hashSessionToken, startExclusiveSession, isSessionActive, isRefreshTokenActive, touchSessionAfterRefresh, revokeSession,
 }

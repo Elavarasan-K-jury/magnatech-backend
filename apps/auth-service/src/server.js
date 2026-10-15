@@ -10,7 +10,7 @@ const { swaggerSpec } = require('./utils/swagger')
 const routes = require('./routes')
 const internalRoutes = require('./routes/internal.routes')
 const { sequelize } = require('./models')
-const { setInternalApiKey } = require('@aerospace/shared-utils')
+const { setInternalApiKey, clampQueryLimits, runServiceMigrations } = require('@aerospace/shared-utils')
 const { requestTimer, setupQueryLogger } = require('./middleware/performance')
 
 setInternalApiKey(config.internalApiKey)
@@ -28,6 +28,7 @@ app.use(requestTimer)
 
 app.get('/api-docs.json', (req, res) => res.json(swaggerSpec))
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(null, { swaggerUrl: '/api-docs.json' }))
+app.use(clampQueryLimits)
 app.use('/api', routes)
 app.use('/internal', internalRoutes)
 
@@ -40,6 +41,8 @@ async function start() {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
     setupQueryLogger()
+
+    await runServiceMigrations(sequelize, 'auth-service', __dirname + '/../../migrations')
 
     await sequelize.sync({ alter: true })
     console.log('Database synced')

@@ -1,11 +1,64 @@
 const { productionService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { Batch, RouteCard, RouteCardLine, Tool, FixtureDetail } = require('../models')
 
 function meta(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
 }
 
 class ProductionController {
+
+  /* ─────────── OPTIONS (lightweight pickers) ─────────── */
+
+  async getBatchOptions(_req, res, next) {
+    try {
+      const rows = await Batch.findAll({
+        attributes: ['id', 'batchNumber', 'productId', 'productNo', 'productName', 'batchQuantity'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
+
+  async getRouteCardOptions(_req, res, next) {
+    try {
+      const cards = await RouteCard.findAll({
+        attributes: ['id', 'routeCardNo', 'partNumberName', 'workOrderBatchNumber', 'status'],
+        order: [['createdAt', 'DESC']],
+      })
+      const lines = await RouteCardLine.findAll({
+        attributes: ['id', 'routeCardId'],
+        where: { routeCardId: cards.map((c) => c.id) },
+      })
+      const byCard = {}
+      for (const l of lines) {
+        if (!byCard[l.routeCardId]) byCard[l.routeCardId] = []
+        byCard[l.routeCardId].push({ id: l.id })
+      }
+      const rows = cards.map((c) => ({ ...c.toJSON(), lines: byCard[c.id] || [] }))
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
+
+  async getToolOptions(_req, res, next) {
+    try {
+      const rows = await Tool.findAll({
+        attributes: ['id', 'partNumber', 'description'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
+
+  async getFixtureDetailOptions(_req, res, next) {
+    try {
+      const rows = await FixtureDetail.findAll({
+        attributes: ['id', 'fixtureId', 'fixtureName', 'linkedMachine'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
 
   /* ─────────── ROUTE CARD ─────────── */
 

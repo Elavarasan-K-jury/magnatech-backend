@@ -9,6 +9,10 @@
   "scripts": {
     "dev": "npm run dev --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "migrate": "node scripts/migrate.js",
+    "migrate:status": "node scripts/migrate.js all status",
+    "migrate:new": "node scripts/generate-migration.js",
+    "migrate:baseline": "node scripts/generate-baselines-from-models.js",
     "dev:auth": "npm run dev --workspace=apps/auth-service",
     "seed:auth": "npm run seed --workspace=apps/auth-service",
     "seed:permissions": "npm run seed:permissions --workspace=apps/auth-service",

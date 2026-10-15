@@ -1,11 +1,26 @@
 const { trainingService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { TrainingCategory, TrainingItem, TrainingPlan } = require('../models')
 
 function meta(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id, email: req.user?.email }
 }
 
 class TrainingController {
+  async getCategoryOptions(_req, res, next) {
+    try { sendSuccess(res, await TrainingCategory.findAll({ attributes: ['id', 'name'], order: [['name', 'ASC']] })) }
+    catch (e) { next(e) }
+  }
+
+  async getItemOptions(_req, res, next) {
+    try { sendSuccess(res, await TrainingItem.findAll({ where: { status: 'active' }, attributes: ['id', 'itemId', 'name'], order: [['name', 'ASC']] })) }
+    catch (e) { next(e) }
+  }
+
+  async getPlanOptions(_req, res, next) {
+    try { sendSuccess(res, await TrainingPlan.findAll({ where: { status: 'active' }, attributes: ['id', 'planId', 'name'], order: [['name', 'ASC']] })) }
+    catch (e) { next(e) }
+  }
 
   /* ─────────── CATEGORIES ─────────── */
 

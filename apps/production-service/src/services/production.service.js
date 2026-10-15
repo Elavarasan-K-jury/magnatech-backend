@@ -596,14 +596,46 @@ class ProductionService {
     return batch
   }
 
+  /**
+   * ERP lock: a batch is editable only while its route has not executed.
+   * Once any process (route card line) on the batch's route card is Completed,
+   * planning data (qty, series, challan, heat code, dates) is frozen — actuals
+   * exist against it and editing would desync plan vs. execution.
+   */
+  async assertBatchRouteNotCompleted(batch, action = 'edit') {
+    const rcs = await RouteCard.findAll({
+      where: {
+        [Op.or]: [
+          { batchId: batch.id },
+          { workOrderBatchNumber: batch.batchNumber },
+        ],
+      },
+      attributes: ['id', 'routeCardNo'],
+      paranoid: true,
+    })
+    if (!rcs.length) return
+    const completedProcesses = await RouteCardLine.count({
+      where: {
+        routeCardId: { [Op.in]: rcs.map((r) => r.id) },
+        status: 'Completed',
+      },
+      paranoid: true,
+    })
+    if (completedProcesses > 0) {
+      throw new AppError(409, `Route card already started — not able to ${action} this batch.`)
+    }
+  }
+
   async updateBatch(id, data) {
     const batch = await this.findBatchById(id)
+    await this.assertBatchRouteNotCompleted(batch)
     await batch.update(data)
     return batch
   }
 
   async deleteBatch(id) {
     const batch = await this.findBatchById(id)
+    await this.assertBatchRouteNotCompleted(batch, 'delete')
     await batch.destroy()
     return { id }
   }

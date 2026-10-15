@@ -1,41 +1,50 @@
 -- cleanup-duplicate-constraints.sql
--- Run this to remove ALL duplicate unique constraints created by Sequelize sync
--- Usage: sudo -u postgres psql -d aerospace_erp -f cleanup-duplicate-constraints.sql
+-- Removes duplicate unique constraints created by repeated sequelize sync({ alter: true })
+-- (the numbered *_key<N> family). Keeps exactly one unique per column group — always the
+-- clean base name (e.g. users_email_key) when it exists. Constraints that are targets of
+-- foreign keys are SKIPPED (never dropped, never CASCADEd).
+--
+-- Usage: psql -v ON_ERROR_STOP=1 -d aerospace_erp -f cleanup-duplicate-constraints.sql
 
 DO $$
 DECLARE
   r RECORD;
   constraint_count INTEGER;
   base_name TEXT;
+  dropped INTEGER := 0;
+  skipped INTEGER := 0;
 BEGIN
-  -- Find all tables with duplicate unique constraints
   FOR r IN
-    SELECT conrelid::regclass AS table_name, conname
+    SELECT conrelid, conrelid::regclass AS table_name, conname
     FROM pg_constraint
     WHERE contype = 'u'
-    AND conname LIKE '%_key%'
+      AND conname ~ '_key[0-9]+$'      -- only the numbered duplicates
+    ORDER BY conrelid, conname
   LOOP
-    -- Extract base constraint name (remove trailing numbers)
-    base_name := regexp_replace(r.conname, '_key\d+$', '_key');
+    base_name := regexp_replace(r.conname, '_key[0-9]+$', '_key');
 
-    -- Count constraints with same base name on same table
     SELECT count(*) INTO constraint_count
     FROM pg_constraint
-    WHERE conrelid = r.table_name
-    AND contype = 'u'
-    AND conname LIKE base_name || '%';
+    WHERE conrelid = r.conrelid
+      AND contype = 'u'
+      AND conname LIKE base_name || '%';   -- base + all numbered siblings
 
-    -- If more than 1, drop all except the base
     IF constraint_count > 1 THEN
-      EXECUTE 'ALTER TABLE ' || r.table_name || ' DROP CONSTRAINT IF EXISTS ' || quote_ident(r.conname);
-      RAISE NOTICE 'Dropped: %.%', r.table_name, r.conname;
+      BEGIN
+        EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', r.table_name, r.conname);
+        dropped := dropped + 1;
+      EXCEPTION WHEN dependent_objects_still_exist THEN
+        skipped := skipped + 1;
+        RAISE NOTICE 'SKIPPED (FK target): %.%', r.table_name, r.conname;
+      END;
     END IF;
   END LOOP;
 
-  RAISE NOTICE 'Cleanup complete!';
+  RAISE NOTICE 'Cleanup complete: % duplicate constraint(s) dropped, % skipped (FK targets)',
+    dropped, skipped;
 END $$;
 
--- Verify: show remaining unique constraints per table
+-- Verify: remaining unique constraints per table
 SELECT
   conrelid::regclass AS table_name,
   count(*) AS unique_constraints
@@ -43,3 +52,8 @@ FROM pg_constraint
 WHERE contype = 'u'
 GROUP BY conrelid
 ORDER BY unique_constraints DESC;
+
+-- Verify: any numbered duplicates left?
+SELECT count(*) AS numbered_dups_left
+FROM pg_constraint
+WHERE contype = 'u' AND conname ~ '_key[0-9]+$';

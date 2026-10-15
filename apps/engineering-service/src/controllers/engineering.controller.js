@@ -1,4 +1,5 @@
 const { engineeringService } = require('../services')
+const { Product, Part, BOM, ProcessDetail, ProcessMachineMapping } = require('../models')
 const { sendSuccess } = require('@aerospace/shared-utils')
 
 function meta(req) {
@@ -33,6 +34,15 @@ class EngineeringController {
     try { await engineeringService.deleteProduct(req.params.id, meta(req)); sendSuccess(res, null, 'Product deleted') }
     catch (e) { next(e) }
   }
+  async getProductOptions(req, res, next) {
+    try {
+      const rows = await Product.findAll({
+        attributes: ['id', 'productNo', 'name', 'status', 'approvalStatus', 'revision'],
+        order: [['productNo', 'ASC']],
+      })
+      sendSuccess(res, rows, 'Product options fetched')
+    } catch (e) { next(e) }
+  }
 
   /* ─────────── PART ─────────── */
 
@@ -56,6 +66,15 @@ class EngineeringController {
     try { await engineeringService.deletePart(req.params.id, meta(req)); sendSuccess(res, null, 'Part deleted') }
     catch (e) { next(e) }
   }
+  async getPartOptions(req, res, next) {
+    try {
+      const rows = await Part.findAll({
+        attributes: ['id', 'partNo', 'name', 'revision', 'make', 'manufacturingNo'],
+        order: [['partNo', 'ASC']],
+      })
+      sendSuccess(res, rows, 'Part options fetched')
+    } catch (e) { next(e) }
+  }
 
   /* ─────────── BOM ─────────── */
 
@@ -78,6 +97,15 @@ class EngineeringController {
   async deleteBOM(req, res, next) {
     try { await engineeringService.deleteBOM(req.params.id, meta(req)); sendSuccess(res, null, 'BOM deleted') }
     catch (e) { next(e) }
+  }
+  async getBOMOptions(req, res, next) {
+    try {
+      const rows = await BOM.findAll({
+        attributes: ['id', 'productPartNo', 'componentPartNo', 'componentPartName', 'quantityRequired', 'unit'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows, 'BOM options fetched')
+    } catch (e) { next(e) }
   }
 
   /* ─────────── ENGINEERING CHANGE NOTE ─────────── */
@@ -137,6 +165,15 @@ class EngineeringController {
     try { await engineeringService.deleteProcessDetail(req.params.id, meta(req)); sendSuccess(res, null, 'Process detail deleted') }
     catch (e) { next(e) }
   }
+  async getProcessDetailOptions(req, res, next) {
+    try {
+      const rows = await ProcessDetail.findAll({
+        attributes: ['id', 'productId', 'operationDetail', 'machine', 'description'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows, 'Process detail options fetched')
+    } catch (e) { next(e) }
+  }
 
   /* ─────────── PROCESS MACHINE MAPPING ─────────── */
 
@@ -159,6 +196,15 @@ class EngineeringController {
   async deleteProcessMachineMapping(req, res, next) {
     try { await engineeringService.deleteProcessMachineMapping(req.params.id, meta(req)); sendSuccess(res, null, 'Process machine mapping deleted') }
     catch (e) { next(e) }
+  }
+  async getProcessMachineMappingOptions(req, res, next) {
+    try {
+      const rows = await ProcessMachineMapping.findAll({
+        attributes: ['id', 'productId', 'operationDetail', 'machineName', 'machineId'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows, 'Process machine mapping options fetched')
+    } catch (e) { next(e) }
   }
   async getStats(req, res, next) {
     try { const result = await engineeringService.getStats(req.query); sendSuccess(res, result, 'Engineering stats fetched') }

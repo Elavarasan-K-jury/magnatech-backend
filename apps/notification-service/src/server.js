@@ -6,7 +6,7 @@ const { config } = require('./config')
 const { errorHandler } = require('./middleware')
 const routes = require('./routes')
 const { sequelize, NotificationPreference } = require('./models')
-const { setInternalApiKey, configurePermissionMiddleware } = require('@aerospace/shared-utils')
+const { setInternalApiKey, configurePermissionMiddleware, clampQueryLimits, runServiceMigrations } = require('@aerospace/shared-utils')
 const { startConsumer } = require('./services/kafkaConsumer')
 
 setInternalApiKey(config.internalApiKey)
@@ -21,6 +21,7 @@ app.use(express.json())
 app.use(express.urlencoded({ extended: true }))
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'notification-service' }))
+app.use(clampQueryLimits)
 app.use('/api', routes)
 app.use(errorHandler)
 
@@ -76,6 +77,8 @@ async function start() {
   try {
     await sequelize.authenticate()
     console.log('PostgreSQL connected')
+
+    await runServiceMigrations(sequelize, 'notification-service', __dirname + '/../../migrations')
 
     await sequelize.sync({ alter: true })
     console.log('Database synced')

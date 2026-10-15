@@ -1,11 +1,44 @@
 const { maintenanceService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { MachineDetail, PlannedMaintenance, SparesManagement } = require('../models')
 
 function meta(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id }
 }
 
 class MaintenanceController {
+
+  /* ─────────── OPTIONS (lightweight pickers) ─────────── */
+
+  async getMachineOptions(_req, res, next) {
+    try {
+      const rows = await MachineDetail.findAll({
+        attributes: ['id', 'machineId', 'machineName', 'machineType', 'makeModel'],
+        order: [['machineName', 'ASC']],
+      })
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
+
+  async getSpareOptions(_req, res, next) {
+    try {
+      const rows = await SparesManagement.findAll({
+        attributes: ['id', 'sparePartId', 'sparePartName'],
+        order: [['sparePartName', 'ASC']],
+      })
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
+
+  async getPlannedMaintenanceOptions(_req, res, next) {
+    try {
+      const rows = await PlannedMaintenance.findAll({
+        attributes: ['id', 'pmId', 'maintenanceType', 'machineId', 'machineName'],
+        order: [['createdAt', 'DESC']],
+      })
+      sendSuccess(res, rows)
+    } catch (e) { next(e) }
+  }
 
   /* ─────────── MACHINE ─────────── */
 

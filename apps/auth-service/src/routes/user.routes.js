@@ -10,6 +10,7 @@ router.use(authenticate)
 
 router.get('/', requirePermission('USERS_VIEW'), cacheMiddleware('auth:users', 60), userController.findAll)
 router.post('/', requirePermission('USERS_CREATE'), validateZod(CreateUserInput), invalidateCache('auth:users'), userController.create)
+router.get('/options', userController.getOptions)
 router.get('/:id', requirePermission('USERS_VIEW'), cacheMiddleware('auth:users', 120), userController.findById)
 router.put('/:id', requirePermission('USERS_EDIT'), validateZod(UpdateUserInput), invalidateCache('auth:users'), userController.update)
 router.delete('/:id', requirePermission('USERS_DELETE'), invalidateCache('auth:users'), userController.delete)

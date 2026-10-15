@@ -1,11 +1,39 @@
 const { qualityService } = require('../services')
 const { sendSuccess } = require('@aerospace/shared-utils')
+const { Instrument, QualityPlan, IncomingInspection, InprocessInspection, FinalInspection, FGCredit } = require('../models')
 
 function meta(req) {
   return { ip: req.ip, userAgent: req.headers['user-agent'], userId: req.user?.id, email: req.user?.email }
 }
 
 class QualityController {
+
+  /* ─────────── OPTIONS (permission-free pickers) ─────────── */
+
+  async getInstrumentOptions(_req, res, next) {
+    try { sendSuccess(res, await Instrument.findAll({ attributes: ['id', 'instrumentId', 'instrumentName'], order: [['instrumentName', 'ASC']] })) }
+    catch (e) { next(e) }
+  }
+  async getQualityPlanOptions(_req, res, next) {
+    try { sendSuccess(res, await QualityPlan.findAll({ attributes: ['id', 'planId', 'productPartNo', 'productName', 'processId', 'processName'], order: [['createdAt', 'DESC']] })) }
+    catch (e) { next(e) }
+  }
+  async getIncomingInspectionOptions(_req, res, next) {
+    try { sendSuccess(res, await IncomingInspection.findAll({ attributes: ['id', 'inspectionNo', 'partNumber', 'supplierName'], order: [['createdAt', 'DESC']] })) }
+    catch (e) { next(e) }
+  }
+  async getInprocessInspectionOptions(_req, res, next) {
+    try { sendSuccess(res, await InprocessInspection.findAll({ attributes: ['id', 'inspectionNo', 'batchNumber', 'operationDetail', 'status'], order: [['createdAt', 'DESC']] })) }
+    catch (e) { next(e) }
+  }
+  async getFinalInspectionOptions(_req, res, next) {
+    try { sendSuccess(res, await FinalInspection.findAll({ attributes: ['id', 'inspectionNo', 'workOrderBatchNumber', 'status'], order: [['createdAt', 'DESC']] })) }
+    catch (e) { next(e) }
+  }
+  async getFgCreditOptions(_req, res, next) {
+    try { sendSuccess(res, await FGCredit.findAll({ attributes: ['id', 'fgCreditNo', 'partNumberName', 'quantityCredited'], order: [['createdAt', 'DESC']] })) }
+    catch (e) { next(e) }
+  }
 
   /* ─────────── QUALITY PLAN ─────────── */
 
