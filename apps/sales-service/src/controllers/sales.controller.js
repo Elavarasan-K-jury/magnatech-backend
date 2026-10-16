@@ -97,7 +97,7 @@ class SalesController {
   async getCustomerOrderOptions(_req, res, next) {
     try {
       const rows = await CustomerOrder.findAll({
-        attributes: ['id', 'orderNumber', 'customerName', 'partNumberName'],
+        attributes: ['id', 'orderNumber', 'customerName', 'partNumberName', 'isRepeatOrder'],
         include: [{ model: CustomerOrderLine, as: 'lines', attributes: ['id', 'productNoName', 'quantity', 'revision'] }],
         order: [['createdAt', 'DESC']],
       })

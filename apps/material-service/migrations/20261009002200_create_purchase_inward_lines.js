@@ -51,6 +51,7 @@ module.exports = {
       returned_at: { type: Sequelize.DATE },
       make: { type: Sequelize.STRING(200) },
       manufacturer: { type: Sequelize.STRING(200) },
+      heat_code: { type: Sequelize.STRING(100) },
       created_at: {
         type: Sequelize.DATE,
         allowNull: false,

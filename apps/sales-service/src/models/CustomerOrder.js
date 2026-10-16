@@ -20,6 +20,7 @@ CustomerOrder.init(
     agreedDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'agreed_date' },
     deliveryDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'delivery_date' },
     requiredDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'required_date' },
+    isRepeatOrder: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'is_repeat_order' },
   },
   { sequelize, tableName: 'customer_orders', paranoid: true }
 )

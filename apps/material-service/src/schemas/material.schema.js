@@ -230,6 +230,7 @@ const CreateMaterialIssueInput = z.object({
   remarks: z.string().nullish(),
   make: z.string().nullish(),
   manufacturer: z.string().nullish(),
+  heatCode: z.string().max(100).nullish(),
 }).openapi('CreateMaterialIssueInput')
 
 const UpdateMaterialIssueInput = CreateMaterialIssueInput.partial().openapi('UpdateMaterialIssueInput')
@@ -323,6 +324,7 @@ const PurchaseInwardLineInput = z.object({
   quantityOrdered: z.number().nonnegative().nullable().nullish(),
   quantityReceived: z.number().positive(),
   requiredDate: z.string().nullable().nullish(),
+  heatCode: z.string().max(100).nullable().nullish(),
 })
 
 const CreatePurchaseInwardInput = z.object({

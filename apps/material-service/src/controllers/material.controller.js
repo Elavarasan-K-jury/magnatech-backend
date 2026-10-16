@@ -532,7 +532,7 @@ class MaterialController {
       const rows = await PurchaseInward.findAll({
         attributes: ['id', 'orderNumber', 'status', 'supplierId', 'supplierName'],
         include: [
-          { model: PurchaseInwardLine, as: 'lines', attributes: ['id', 'partNumber', 'quantityOrdered', 'quantityReceived', 'inspectionStatus'] },
+          { model: PurchaseInwardLine, as: 'lines', attributes: ['id', 'partNumber', 'quantityOrdered', 'quantityReceived', 'inspectionStatus', 'heatCode'] },
         ],
         order: [['createdAt', 'DESC']],
       })

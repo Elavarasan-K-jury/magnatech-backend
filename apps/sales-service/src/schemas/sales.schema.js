@@ -127,6 +127,7 @@ const CreateCustomerOrderInput = z.object({
   agreedDate: z.string().nullish().openapi({ example: '2024-02-10' }),
   deliveryDate: z.string().nullish().openapi({ example: '2024-03-15' }),
   requiredDate: z.string().nullish().openapi({ example: '2024-03-20' }),
+  isRepeatOrder: z.boolean().nullish().openapi({ example: false }),
 }).openapi('CreateCustomerOrderInput')
 
 const UpdateCustomerOrderInput = CreateCustomerOrderInput.partial().openapi('UpdateCustomerOrderInput')
@@ -147,6 +148,7 @@ const SaveCustomerOrderInput = z.object({
     agreedDate: z.string().nullish().openapi({ example: '2024-02-10' }),
     deliveryDate: z.string().nullish().openapi({ example: '2024-03-15' }),
     requiredDate: z.string().nullish().openapi({ example: '2024-03-20' }),
+    isRepeatOrder: z.boolean().nullish().openapi({ example: false }),
   }),
   lines: z.array(CreateCustomerOrderLineInput).nullish(),
 }).openapi('SaveCustomerOrderInput')
