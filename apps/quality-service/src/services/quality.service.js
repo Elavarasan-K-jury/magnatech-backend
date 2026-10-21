@@ -627,8 +627,45 @@ class QualityService {
     } catch { return [] }
   }
 
+  async getTestedSerials(productNumber, serialNumber) {
+    if (!productNumber) return []
+    const plans = await QualityPlan.findAll({ where: { productPartNo: productNumber }, include: ['lines'] })
+    if (!plans.length) return []
+    const lineMap = new Map()
+    plans.forEach((p) => (p.lines || []).forEach((l) => lineMap.set(l.id, l)))
+    const readings = await InspectionReading.findAll({
+      where: {
+        qualityPlanId: { [Op.in]: plans.map((p) => p.id) },
+        inspectionType: { [Op.in]: ['Final', 'In-process'] },
+        serialNumber: serialNumber ? serialNumber : { [Op.ne]: '' },
+      },
+      order: [['serialNumber', 'ASC'], ['createdAt', 'ASC']],
+    })
+    const bySerial = new Map()
+    for (const r of readings) {
+      if (!bySerial.has(r.serialNumber)) bySerial.set(r.serialNumber, { serialNumber: r.serialNumber, sources: [], readings: [] })
+      const entry = bySerial.get(r.serialNumber)
+      if (!entry.sources.includes(r.inspectionType)) entry.sources.push(r.inspectionType)
+      const line = lineMap.get(r.qualityPlanLineId)
+      entry.readings.push({
+        balloonNo: line?.balloonNo || null,
+        zone: line?.zone || null,
+        characteristic: line?.characteristic || null,
+        tolUpper: line?.tolUpper || null,
+        tolLower: line?.tolLower || null,
+        instrumentRequired: line?.instrumentRequired || null,
+        actualValue: r.actualValue,
+        result: r.result,
+        inspectionType: r.inspectionType,
+      })
+    }
+    return [...bySerial.values()]
+  }
+
   async createFAIReport(data, meta) {
     const { indexParts, materialProcesses, characteristics, ...headerData } = data
+    const dateFields = ['preparedByDate', 'reviewedByDate', 'customerApprovedDate']
+    dateFields.forEach((f) => { if (headerData[f] === '' || headerData[f] === undefined) headerData[f] = null })
     const faiNo = await this.nextFaiNo()
     const report = await FAIReport.create({ ...headerData, faiNo })
     if (indexParts?.length) await FAIIndexPart.bulkCreate(indexParts.map((p) => ({ ...p, faiReportId: report.id })))
@@ -652,6 +689,8 @@ class QualityService {
 
   async updateFAIReport(id, data) {
     const { indexParts, materialProcesses, characteristics, ...headerData } = data
+    const dateFields = ['preparedByDate', 'reviewedByDate', 'customerApprovedDate']
+    dateFields.forEach((f) => { if (headerData[f] === '') headerData[f] = null })
     const report = await FAIReport.findByPk(id)
     if (!report) throw new NotFoundError('FAI Report')
     const oldStatus = report.status

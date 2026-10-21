@@ -66,6 +66,11 @@ class InternalController {
       userPerms.forEach((up) => permSlugs.push(up.permission.slug))
       const userAllAccess = allAccess || userPerms.some((up) => up.permission.module === 'All')
 
+      // Every employee can see their own assigned trainings (My Trainings) by default.
+      // All other Training pages require an explicit permission grant.
+      const DEFAULT_TRAINING_VIEW = ['TRAINING_ASSIGNMENT_VIEW']
+      DEFAULT_TRAINING_VIEW.forEach((slug) => { if (!permSlugs.includes(slug)) permSlugs.push(slug) })
+
       if (userAllAccess || permSlugs.includes('SYSTEM_ADMIN')) {
         return sendSuccess(res, { hasPermission: true, permissions: permSlugs })
       }

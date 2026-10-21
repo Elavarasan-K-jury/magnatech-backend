@@ -300,7 +300,12 @@ class AuthService {
     const userSlugs = userPerms.map((up) => up.permission.slug)
     const userAllAccess = allAccess || userPerms.some((up) => up.permission.module === 'All')
 
-    let slugs = [...new Set([...roleSlugs, ...userSlugs])]
+    // Every employee can see their own assigned trainings (My Trainings) by default.
+    // All other Training pages (Categories, Items, Plans, Assign Training,
+    // Competency, External, Skill Matrix) require an explicit permission grant.
+    const DEFAULT_TRAINING_VIEW = ['TRAINING_ASSIGNMENT_VIEW']
+
+    let slugs = [...new Set([...roleSlugs, ...userSlugs, ...DEFAULT_TRAINING_VIEW])]
     if (userAllAccess) slugs = [...new Set([...slugs, 'ALL_ACCESS'])]
 
     try {

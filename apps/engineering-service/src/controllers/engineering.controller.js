@@ -37,7 +37,7 @@ class EngineeringController {
   async getProductOptions(req, res, next) {
     try {
       const rows = await Product.findAll({
-        attributes: ['id', 'productNo', 'name', 'status', 'approvalStatus', 'revision'],
+        attributes: ['id', 'productNo', 'name', 'status', 'approvalStatus', 'revision', 'sourceCustomer', 'sourceOrderNumber', 'drawingNo', 'drawingRevision'],
         order: [['productNo', 'ASC']],
       })
       sendSuccess(res, rows, 'Product options fetched')

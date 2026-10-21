@@ -1,9 +1,25 @@
 const { Op } = require('sequelize')
 const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord, ExternalTraining, SkillMatrix, Competency } = require('../models')
-const { AppError, NotFoundError, ValidationError, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
 
 function generateId(prefix, num) {
   return `${prefix}-${new Date().getFullYear()}-${String(num).padStart(3, '0')}`
+}
+
+/**
+ * Sequence ID from the highest existing number (including soft-deleted rows),
+ * so deletes never cause duplicate-ID insert failures.
+ */
+async function nextSeqId(Model, attr, prefix) {
+  const year = new Date().getFullYear()
+  const rows = await Model.findAll({ paranoid: false, attributes: [attr] })
+  const re = new RegExp(`^${prefix}-(\\d{4})-(\\d+)$`)
+  let max = 0
+  for (const r of rows) {
+    const m = re.exec(r[attr] || '')
+    if (m && Number(m[1]) === year) max = Math.max(max, Number(m[2]))
+  }
+  return generateId(prefix, max + 1)
 }
 
 class TrainingService {
@@ -70,8 +86,7 @@ class TrainingService {
   }
 
   async createItem(data, meta = {}) {
-    const count = await TrainingItem.count()
-    const itemId = generateId('TRN', count + 1)
+    const itemId = await nextSeqId(TrainingItem, 'itemId', 'TRN')
     const item = await TrainingItem.create({ ...data, itemId, createdBy: meta.userId, updatedBy: meta.userId })
     return this.findItemById(item.id)
   }
@@ -127,8 +142,7 @@ class TrainingService {
   }
 
   async createPlan(data, meta = {}) {
-    const count = await TrainingPlan.count()
-    const planId = generateId('PLN', count + 1)
+    const planId = await nextSeqId(TrainingPlan, 'planId', 'PLN')
     const { items, ...planData } = data
     const plan = await TrainingPlan.create({ ...planData, planId, createdBy: meta.userId, updatedBy: meta.userId })
     if (items && items.length > 0) {
@@ -205,6 +219,7 @@ class TrainingService {
       include: [
         { model: TrainingPlan, as: 'trainingPlan', attributes: ['id', 'planId', 'name'] },
         { model: TrainingItem, as: 'trainingItem', attributes: ['id', 'itemId', 'name'] },
+        { model: TrainingRecord, as: 'records', attributes: ['id', 'status', 'score', 'completedAt'], include: [{ model: TrainingItem, as: 'trainingItem', attributes: ['id', 'itemId', 'name'] }] },
       ],
     })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
@@ -214,14 +229,14 @@ class TrainingService {
     if (!data.trainingPlanId && !data.trainingItemId) {
       throw new ValidationError('Either trainingPlanId or trainingItemId is required')
     }
-    const count = await TrainingAssignment.count()
-    const assignmentId = generateId('TRAS', count + 1)
+    const assignmentId = await nextSeqId(TrainingAssignment, 'assignmentId', 'TRAS')
     const assignment = await TrainingAssignment.create({
       ...data,
       assignmentId,
       assignedBy: meta.userId,
       assignedByName: meta.email,
     })
+    let notifyBody = ''
     if (data.trainingPlanId) {
       const plan = await TrainingPlan.findByPk(data.trainingPlanId, {
         include: [{ model: TrainingPlanItem, as: 'planItems' }],
@@ -235,6 +250,7 @@ class TrainingService {
           })
         }
       }
+      notifyBody = `You have been assigned training plan${plan?.name ? ` "${plan.name}"` : ''}${data.dueDate ? `, due ${data.dueDate}` : ''}`
       emitEvent('training.assigned', { assignmentId: assignment.id, assignmentId2: assignment.assignmentId, userId: data.userId, planName: plan?.name })
     } else if (data.trainingItemId) {
       await TrainingRecord.create({
@@ -242,7 +258,17 @@ class TrainingService {
         trainingItemId: data.trainingItemId,
         userId: data.userId,
       })
+      const item = await TrainingItem.findByPk(data.trainingItemId)
+      notifyBody = `You have been assigned training${item?.name ? ` "${item.name}"` : ''}${data.dueDate ? `, due ${data.dueDate}` : ''}`
     }
+    notifyInApp({
+      eventKey: 'training_assigned',
+      title: 'New training assigned',
+      body: notifyBody,
+      link: '/dashboard/training/my-trainings',
+      data: { assignmentId: assignment.id, assignmentNo: assignment.assignmentId, dueDate: data.dueDate || null },
+      target: { userId: data.userId },
+    })
     return this.findAssignmentById(assignment.id)
   }
 
@@ -306,9 +332,39 @@ class TrainingService {
       const completed = records.filter(r => r.status === 'completed').length
       const percent = records.length > 0 ? Math.round((completed / records.length) * 100) : 0
       const newStatus = percent === 100 ? 'completed' : percent > 0 ? 'in_progress' : assignment.status
-      await assignment.update({ progressPercent: percent, status: newStatus })
+      const patch = { progressPercent: percent, status: newStatus }
+      if (newStatus === 'completed' && !assignment.completedAt) patch.completedAt = new Date()
+      if (newStatus === 'in_progress' && !assignment.startedAt) patch.startedAt = new Date()
+      await assignment.update(patch)
     }
     return record
+  }
+
+  /* ─────────── SELF-SERVICE (employee owns the assignment) ─────────── */
+
+  async selfStartAssignment(id, userId) {
+    const assignment = await TrainingAssignment.findByPk(id)
+    if (!assignment || assignment.userId !== userId) throw new NotFoundError('Training Assignment')
+    if (assignment.status === 'pending') {
+      await assignment.update({ status: 'in_progress', startedAt: new Date() })
+    } else if (assignment.status === 'in_progress' && !assignment.startedAt) {
+      await assignment.update({ startedAt: new Date() })
+    }
+    return this.findAssignmentById(assignment.id)
+  }
+
+  async selfUpdateRecord(id, userId, data) {
+    const record = await TrainingRecord.findByPk(id)
+    if (!record || record.userId !== userId) throw new NotFoundError('Training Record')
+    const allowed = {}
+    if (data.status !== undefined) allowed.status = data.status
+    if (data.score !== undefined) allowed.score = data.score
+    if (data.timeSpentMinutes !== undefined) allowed.timeSpentMinutes = data.timeSpentMinutes
+    if (data.notes !== undefined) allowed.notes = data.notes
+    if (data.documentViewed !== undefined) allowed.documentViewed = data.documentViewed
+    if (data.videoWatched !== undefined) allowed.videoWatched = data.videoWatched
+    if (data.videoWatchPercent !== undefined) allowed.videoWatchPercent = data.videoWatchPercent
+    return this.updateRecord(record.id, allowed)
   }
 
   /* ─────────── STATS ─────────── */

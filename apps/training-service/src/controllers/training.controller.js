@@ -186,6 +186,22 @@ class TrainingController {
     } catch (e) { next(e) }
   }
 
+  /* ─────────── SELF-SERVICE (employee) ─────────── */
+
+  async selfStartAssignment(req, res, next) {
+    try {
+      const result = await trainingService.selfStartAssignment(req.params.id, req.user.id)
+      sendSuccess(res, result, 'Training started')
+    } catch (e) { next(e) }
+  }
+
+  async selfUpdateRecord(req, res, next) {
+    try {
+      const result = await trainingService.selfUpdateRecord(req.params.id, req.user.id, req.body)
+      sendSuccess(res, result, 'Training record updated')
+    } catch (e) { next(e) }
+  }
+
   /* ─────────── STATS ─────────── */
 
   async getStats(req, res, next) {

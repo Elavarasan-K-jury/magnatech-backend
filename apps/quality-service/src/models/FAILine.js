@@ -7,7 +7,7 @@ FAILine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     faiReportId: { type: DataTypes.UUID, allowNull: false, field: 'fai_report_id' },
-    charNo: { type: DataTypes.INTEGER, allowNull: true, field: 'char_no' },
+    charNo: { type: DataTypes.STRING(100), allowNull: true, field: 'char_no' },
     referenceLocation: { type: DataTypes.STRING(500), allowNull: true, field: 'reference_location' },
     characteristicDesignator: { type: DataTypes.STRING(255), allowNull: true, field: 'characteristic_designator' },
     engineeringRequirement: { type: DataTypes.TEXT, allowNull: true, field: 'engineering_requirement' },
