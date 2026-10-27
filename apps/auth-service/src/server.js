@@ -13,7 +13,7 @@ const { sequelize } = require('./models')
 const { setInternalApiKey, clampQueryLimits, runServiceMigrations } = require('@aerospace/shared-utils')
 const { requestTimer, setupQueryLogger } = require('./middleware/performance')
 
-setInternalApiKey(config.internalApiKey)
+// setInternalApiKey(config.internalApiKey)
 
 const app = express()
 

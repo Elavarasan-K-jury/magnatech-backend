@@ -57,6 +57,52 @@ const redisConfig = {
 
 const internalApiKey = process.env.INTERNAL_API_KEY || DEV_DEFAULTS.INTERNAL_API_KEY
 
+const boolEnv = (key, def = false) => {
+  const v = process.env[key]
+  if (v === undefined || v === '') return def
+  return String(v).toLowerCase() === 'true'
+}
+
+const licenseGuard = {
+  enabled: boolEnv('LICENSE_GUARD_ENABLED', false),
+  urls: (process.env.MASTER_CONTROLLER_URLS || process.env.MASTER_CONTROLLER_URL || '')
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean),
+  credentialId: process.env.DEVICE_CREDENTIAL_ID || null,
+  credentialSecret: process.env.DEVICE_CREDENTIAL_SECRET || null,
+  refreshIntervalMs: parseInt(process.env.LICENSE_REFRESH_INTERVAL_MS || '60000', 10),
+  strictTls: boolEnv('LICENSE_STRICT_TLS', false),
+  // PEM (literal \n allowed) or file path to the MC CA/cert — used as the only
+  // trusted issuer when LICENSE_STRICT_TLS=true (certificate pinning).
+  caPin: process.env.LICENSE_MC_CA || '',
+  redisUrl: process.env.LICENSE_REDIS_URL || (process.env.REDIS_URL || 'redis://localhost:6379'),
+  auditEnabled: boolEnv('LICENSE_AUDIT_ENABLED', false),
+  seatEnforce: boolEnv('LICENSE_SEAT_ENFORCE', false),
+  metricsEnabled: boolEnv('LICENSE_METRICS_ENABLED', false),
+  portalUrl: process.env.MC_PORTAL_URL || null,
+  // Air-gapped mode (#35): when set, verdicts load from this signed claims
+  // bundle (issued by MC `GET /api/exports/airgap/{id}`) instead of HTTP.
+  airgapFile: process.env.LICENSE_AIRGAP_FILE || '',
+}
+// The guard only engages when switched on AND fully configured; anything less
+// is treated as "licence system off" (see licence.md §12 — clean disable).
+// Air-gapped sites (#35) configure LICENSE_AIRGAP_FILE instead of MC URLs +
+// device credential.
+licenseGuard.active = Boolean(
+  licenseGuard.enabled &&
+    ((licenseGuard.urls.length > 0 && licenseGuard.credentialId && licenseGuard.credentialSecret) ||
+      licenseGuard.airgapFile)
+)
+
+if (nodeEnv === 'production' && licenseGuard.enabled && !licenseGuard.active) {
+  throw new Error(
+    '[config] Refusing to boot in production: LICENSE_GUARD_ENABLED=true but ' +
+      'MASTER_CONTROLLER_URLS / DEVICE_CREDENTIAL_ID / DEVICE_CREDENTIAL_SECRET is missing ' +
+      '(and LICENSE_AIRGAP_FILE is unset). Set them or LICENSE_GUARD_ENABLED=false.'
+  )
+}
+
 const authServiceConfig = {
   port: parseInt(process.env.AUTH_SERVICE_PORT || '4001', 10),
   nodeEnv,
@@ -173,6 +219,7 @@ const gatewayConfig = {
   settingsServicePort: parseInt(process.env.SETTINGS_SERVICE_PORT || '4010', 10),
   trainingServicePort: parseInt(process.env.TRAINING_SERVICE_PORT || '4011', 10),
   notificationServicePort: parseInt(process.env.NOTIFICATION_SERVICE_PORT || '4012', 10),
+  licenseGuard,
 }
 
-module.exports = { authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
+module.exports = { licenseGuard, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }

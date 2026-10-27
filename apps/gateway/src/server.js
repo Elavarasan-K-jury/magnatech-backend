@@ -50,6 +50,28 @@ const authLimiter = rateLimit({
 app.use('/api', rateLimitEnabled ? generalLimiter : (req, res, next) => next())
 app.use('/api/v1/auth', rateLimitEnabled ? authLimiter : (req, res, next) => next())
 
+// ---------------------------------------------------------------------------
+// Licence guard (licence.md) — exempt routes + middleware in front of every
+// proxy. Disabled mode = no-op. Status is mounted AFTER the middleware on
+// purpose: it then traverses it and reports `enforced` from the mount proof
+// (GAP-1), so commenting out `app.use(licence.middleware)` shows up as
+// `enforced:false` on /license/status instead of staying silently green.
+const licence = require('./license').init()
+// Route-level JSON parsing only (global express.json would swallow proxy bodies).
+app.post('/api/v1/license/renew-link', express.json({ limit: '16kb' }), licence.renewLinkHandler)
+app.get('/metrics', licence.metricsHandler)
+app.use(licence.middleware)
+app.get('/api/v1/license/status', licence.statusHandler)
+
+const flushLicence = () => {
+  try {
+    licence.shutdown()
+  } catch (_) { /* ignore */ }
+}
+process.on('SIGTERM', () => { flushLicence(); process.exit(0) })
+process.on('SIGINT', () => { flushLicence(); process.exit(0) })
+// ---------------------------------------------------------------------------
+
 function pathStartsWith(prefix) {
   return path => path === prefix || path.startsWith(prefix + '/')
 }
@@ -76,6 +98,12 @@ const qualityServiceTarget = `http://localhost:${config.qualityServicePort}`
 const settingsServiceTarget = `http://localhost:${config.settingsServicePort}`
 const trainingServiceTarget = `http://localhost:${config.trainingServicePort}`
 const notificationServiceTarget = `http://localhost:${config.notificationServicePort}`
+
+// Master Controller itself — portal auth/billing + public payment links
+// (Milestone N). Target = first entry of the same ordered list the licence
+// client fails over against, so both features point at the same MC.
+const MC_PREFIX = '/api/v1/mc'
+const mcTarget = (config.licenseGuard?.urls && config.licenseGuard.urls[0]) || 'http://localhost:8001'
 
 const proxyRoutes = [
   {
@@ -194,6 +222,25 @@ const proxyRoutes = [
       return '/api' + rest
     },
   },
+  {
+    prefix: MC_PREFIX,
+    target: mcTarget,
+    pathRewrite(path) {
+      return '/api' + path.slice(MC_PREFIX.length)
+    },
+    on: {
+      // MC pins its refresh cookie to Path=/api/auth; through this proxy the
+      // browser must replay it under /api/v1/mc/auth instead (Milestone N).
+      proxyRes: (proxyRes) => {
+        const cookies = proxyRes.headers['set-cookie']
+        if (cookies) {
+          proxyRes.headers['set-cookie'] = cookies.map((c) =>
+            c.replace(/Path=\/api\/auth(?=[;&\s]|$)/i, 'Path=/api/v1/mc/auth')
+          )
+        }
+      },
+    },
+  },
 ]
 
 for (const route of proxyRoutes) {
@@ -204,6 +251,7 @@ for (const route of proxyRoutes) {
       pathFilter: pathStartsWith(route.prefix),
       pathRewrite: route.pathRewrite,
       on: {
+        ...route.on,
         error: (err, _req, res) => {
           if (res && !res.headersSent && typeof res.writeHead === 'function') {
             res.writeHead(503, { 'Content-Type': 'application/json' })
@@ -231,7 +279,20 @@ app.get('/api/v1/health', async (_req, res) => {
     })
   )
   const allUp = checks.every(c => c.status === 'up')
-  res.status(allUp ? 200 : 503).json({ status: allUp ? 'ok' : 'degraded', gateway: 'up', checks })
+  // Licence section (licence.md §7c) — memory peek only, never triggers I/O.
+  let licence = { enforced: false }
+  try {
+    const { config: cfg } = require('./config')
+    if (cfg.licenseGuard && cfg.licenseGuard.active) {
+      const entry = require('./license/store').peek()
+      licence = {
+        enforced: true,
+        state: entry ? (entry.rejected ? 'locked' : 'cached') : 'warming',
+        lastRefreshAt: entry ? new Date(entry.fetchedAt).toISOString() : null,
+      }
+    }
+  } catch (_) { /* guard module issue must not fail health */ }
+  res.status(allUp ? 200 : 503).json({ status: allUp ? 'ok' : 'degraded', gateway: 'up', licence, checks })
 })
 
 async function start() {
