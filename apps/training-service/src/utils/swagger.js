@@ -7,7 +7,7 @@ const swaggerSpec = generator.generateDocument({
   info: {
     title: 'Training Service API',
     version: '1.0.0',
-    description: 'Training & competency management microservice for Aerospace ERP',
+    description: 'Training & competency management microservice for ERP',
   },
   servers: [{ url: '/api', description: 'Training Service API' }],
   components: {

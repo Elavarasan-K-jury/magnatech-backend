@@ -185,7 +185,7 @@ function baseHtml(title, rows) {
   return `
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;">
       <div style="background:#1B2A4A;padding:20px;text-align:center;">
-        <h1 style="color:#D4AF37;margin:0;font-size:20px;">Aerospace ERP</h1>
+        <h1 style="color:#D4AF37;margin:0;font-size:20px;">ERP</h1>
       </div>
       <div style="padding:20px;background:#f9f9f9;">
         <h2 style="color:#1B2A4A;">${title}</h2>
@@ -194,7 +194,7 @@ function baseHtml(title, rows) {
         </table>
       </div>
       <div style="padding:10px;text-align:center;color:#999;font-size:12px;">
-        This is an automated notification from Aerospace ERP.
+        This is an automated notification from ERP.
       </div>
     </div>
   `

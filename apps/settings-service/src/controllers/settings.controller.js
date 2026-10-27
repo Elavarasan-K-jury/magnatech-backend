@@ -113,6 +113,11 @@ class SettingsController {
     catch (e) { next(e) }
   }
 
+  async getBranding(req, res, next) {
+    try { const result = await settingsService.getBranding(); sendSuccess(res, result, 'Branding fetched') }
+    catch (e) { next(e) }
+  }
+
   /* ─────────── SKILL MATRIX FIELDS ─────────── */
 
   async getOptions(_req, res, next) {

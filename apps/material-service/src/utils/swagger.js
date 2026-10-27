@@ -7,7 +7,7 @@ const swaggerSpec = generator.generateDocument({
   info: {
     title: 'Material Service API',
     version: '1.0.0',
-    description: 'Material Management microservice for Aerospace ERP',
+    description: 'Material Management microservice for ERP',
   },
   servers: [{ url: '/api', description: 'Material Service API' }],
   components: {

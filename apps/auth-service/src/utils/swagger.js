@@ -9,7 +9,7 @@ const generator = new OpenApiGeneratorV3(registry.definitions)
 const swaggerSpec = generator.generateDocument({
   openapi: '3.0.0',
   info: {
-    title: 'Aerospace ERP - Auth Service',
+    title: 'ERP - Auth Service',
     version: '1.0.0',
     description: 'Authentication & RBAC management microservice',
   },

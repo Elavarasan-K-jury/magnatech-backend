@@ -7,7 +7,7 @@ const swaggerSpec = generator.generateDocument({
   info: {
     title: 'Sales Service API',
     version: '1.0.0',
-    description: 'Sales / Marketing microservice for Aerospace ERP',
+    description: 'Sales / Marketing microservice for ERP',
   },
   servers: [{ url: '/api', description: 'Sales Service API' }],
   components: {

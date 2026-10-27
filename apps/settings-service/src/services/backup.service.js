@@ -163,8 +163,8 @@ async function emailBackupIfEnabled(row, fileName, archivePath) {
   await transporter.sendMail({
     from: `"${smtp.from_name}" <${smtp.from_email}>`,
     to: cfg.emailTo,
-    subject: `Aerospace ERP Backup — ${new Date(row.createdAt).toISOString().slice(0, 10)}`,
-    text: `Automatic ${row.type} backup of the Aerospace ERP database and uploaded files.\n\nCreated: ${row.createdAt.toISOString()}\nSize: ${(row.sizeBytes / 1048576).toFixed(1)} MB\n\nThe archive is attached (contains database.dump + uploaded files).`,
+    subject: `ERP Backup — ${new Date(row.createdAt).toISOString().slice(0, 10)}`,
+    text: `Automatic ${row.type} backup of the ERP database and uploaded files.\n\nCreated: ${row.createdAt.toISOString()}\nSize: ${(row.sizeBytes / 1048576).toFixed(1)} MB\n\nThe archive is attached (contains database.dump + uploaded files).`,
     attachments: [{ filename: fileName, path: archivePath }],
   })
   return true

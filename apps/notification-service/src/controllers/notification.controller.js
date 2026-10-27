@@ -18,7 +18,7 @@ exports.saveSmtpConfig = async (req, res, next) => {
       throw new AppError('All SMTP fields are required', 400)
     }
     await EmailConfig.update({ isActive: false }, { where: {} })
-    const config = await EmailConfig.create({ smtpHost, smtpPort: parseInt(smtpPort), smtpUser, smtpPass, fromName: fromName || 'Aerospace ERP', fromEmail, useTls: useTls !== false, isActive: true })
+    const config = await EmailConfig.create({ smtpHost, smtpPort: parseInt(smtpPort), smtpUser, smtpPass, fromName: fromName || 'ERP', fromEmail, useTls: useTls !== false, isActive: true })
     resetTransporter()
     res.json({ success: true, data: { id: config.id, smtpHost: config.smtpHost, smtpPort: config.smtpPort, fromName: config.fromName, fromEmail: config.fromEmail, useTls: config.useTls, isActive: config.isActive } })
   } catch (err) { next(err) }
@@ -77,7 +77,7 @@ exports.sendTestEmail = async (req, res, next) => {
   try {
     const { to, subject, body } = req.body
     if (!to) throw new AppError('Recipient email required', 400)
-    const log = await sendNotification('test_email', { to, subject: subject || 'Test Email', body: body || 'This is a test email from Aerospace ERP.' })
+    const log = await sendNotification('test_email', { to, subject: subject || 'Test Email', body: body || 'This is a test email from ERP.' })
     res.json({ success: true, data: log, message: 'Test email sent' })
   } catch (err) { next(new AppError(err.message, 400)) }
 }

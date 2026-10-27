@@ -39,7 +39,7 @@ module.exports = {
       from_name: {
         type: Sequelize.STRING(200),
         allowNull: false,
-        defaultValue: "Aerospace ERP",
+        defaultValue: "ERP",
       },
       from_email: {
         type: Sequelize.STRING(200),

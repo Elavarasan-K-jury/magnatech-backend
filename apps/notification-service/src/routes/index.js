@@ -30,4 +30,7 @@ router.post('/logs/:id/resend', ctrl.resendEmail)
 
 router.post('/test-email', ctrl.sendTestEmail)
 
+/* ─── Support tickets (proxied to the Master Controller, device auth) ─── */
+router.use(require('./support.routes'))
+
 module.exports = router

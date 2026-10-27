@@ -63,7 +63,7 @@ async function sendNotification(eventKey, data) {
       : renderSubject(eventKey, data)
 
     await transport.sendMail({
-      from: `"${transport.options.auth?.user || 'Aerospace ERP'}" <${transport.options.auth?.user || 'erp@localhost'}>`,
+      from: `"${transport.options.auth?.user || 'ERP'}" <${transport.options.auth?.user || 'erp@localhost'}>`,
       to: (preference.recipients || []).join(', '),
       cc: (preference.ccRecipients || []).join(', ') || undefined,
       subject,
@@ -87,7 +87,7 @@ async function resendNotification(logId) {
   if (!transport) throw new Error('No SMTP configuration')
 
   await transport.sendMail({
-    from: `"${transport.options.auth?.user || 'Aerospace ERP'}" <${transport.options.auth?.user || 'erp@localhost'}>`,
+    from: `"${transport.options.auth?.user || 'ERP'}" <${transport.options.auth?.user || 'erp@localhost'}>`,
     to: (log.recipients || []).join(', '),
     cc: (log.ccRecipients || []).join(', ') || undefined,
     subject: log.subject,

@@ -1,7 +1,8 @@
 # Aerospace ERP — Complete Deployment Guide
 
-> **Version:** 2.0 | **Last Updated:** September 2026
+> **Version:** 2.4 | **Last Updated:** October 2026
 > **System:** Aerospace & Defense ERP (12 Microservices + Next.js Frontend)
+> **Changelog 2.4:** Full **Kafka (KRaft) setup section** (§5); Redis hardening (loopback bind, 512 MB, `volatile-lru`, AOF — old `sed` patterns were no-ops); `kafka` + hardened `redis` in the compose example; Kafka health-check in monitor script; Kafka troubleshooting rows; fixed Service Restart Order (Redis is not a pm2 process)
 
 ---
 
@@ -23,6 +24,7 @@
 14. [Client Handover Checklist](#14-client-handover-checklist)
 15. [Database Migrations & Seeders](#15-database-migrations--seeders)
 16. [Quick Reference Commands](#16-quick-reference-commands)
+17. [Licence Enforcement — per-client setup](#17-licence-enforcement--per-client-setup)
 
 ---
 
@@ -289,8 +291,32 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: redis-server --bind 127.0.0.1 --appendonly yes --maxmemory 512mb --maxmemory-policy volatile-lru
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"     # loopback only — never expose to internet
+
+  kafka:                          # KRaft — no ZooKeeper (see §5 Kafka Setup)
+    image: apache/kafka:3.9.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://127.0.0.1:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "127.0.0.1:9092:29092"    # host apps → KAFKA_BROKER=localhost:9092
+    volumes:
+      - kafka-data:/var/lib/kafka/data
 
   gateway:
     build: ./backend/apps/gateway
@@ -345,14 +371,18 @@ volumes:
 | PM2 | latest | Process manager | `sudo npm install -g pm2` |
 | Git | latest | Version control | `sudo apt-get install -y git` |
 | Nginx | latest | Reverse proxy | `sudo apt-get install -y nginx` |
+| Kafka | ≥ 3.x (KRaft) | Event bus — event-driven in-app notifications | See [§5 Kafka Setup](#5-database-configuration) (Docker, single host) |
+
+> Kafka degrades gracefully if absent (services still run), but ~20
+> event-driven notification types stay dead and pm2 logs fill with
+> `ECONNREFUSED` retries — **set it up on every customer server.**
 
 ### Optional Software
 
 | Software | Version | Purpose |
 |----------|---------|---------|
 | Certbot | latest | SSL certificates |
-| Kafka | ≥ 3.x | Real-time notifications |
-| Docker | ≥ 20.x | Containerized deployment |
+| Docker | ≥ 20.x | Containerized deployment (incl. Kafka/Redis — §5) |
 
 ### Node.js Installation (All OS)
 
@@ -437,14 +467,21 @@ effective_io_concurrency = 200    # SSD storage
 
 ### Redis Setup
 
+Redis backs the response cache (`X-Cache`), the cross-service cache and the
+licence-guard verdict cache. **Bind loopback only** and use `volatile-lru`
+(so only TTL'd cache keys are evicted — never licence-guard keys, which
+have no TTL).
+
 ```bash
 # Install Redis
 sudo apt-get install -y redis-server
 
-# Configure
-sudo sed -i 's/bind 127.0.0.1/bind 127.0.0.1/' /etc/redis/redis.conf
-sudo sed -i 's/maxmemory <bytes>/maxmemory 256mb/' /etc/redis/redis.conf
-sudo sed -i 's/maxmemory-policy .*/maxmemory-policy allkeys-lru/' /etc/redis/redis.conf
+# Harden (note: these patterns also uncomment the defaults —
+# plain `s/maxmemory …/…/` sed leaves them commented = no-op)
+sudo sed -i 's/^bind .*/bind 127.0.0.1/' /etc/redis/redis.conf
+sudo sed -i 's/^#\? *maxmemory .*/maxmemory 512mb/' /etc/redis/redis.conf
+sudo sed -i 's/^#\? *maxmemory-policy .*/maxmemory-policy volatile-lru/' /etc/redis/redis.conf
+sudo sed -i 's/^#\? *appendonly .*/appendonly yes/' /etc/redis/redis.conf
 
 # Start
 sudo systemctl restart redis-server
@@ -453,6 +490,96 @@ sudo systemctl enable redis-server
 # Verify
 redis-cli ping  # Should return PONG
 ```
+
+### Kafka Setup (KRaft — no ZooKeeper)
+
+Kafka is the event bus: it drives ~20 event-driven in-app notification
+types (`quotation.created`, `purchase_order.approved`, FAI/NCR events,
+`user.created`, …) and pushes `storage-config-updated` to file-service.
+Code degrades gracefully without it, but those features are silently dead
+and every restart logs `ECONNREFUSED localhost:9092` retries.
+
+`.env` needs **no change** — defaults already match:
+`KAFKA_BROKER=localhost:9092`, `KAFKA_CLIENT_ID=aerospace-erp`,
+`REDIS_URL=redis://localhost:6379`.
+
+Recommended: single-host Docker Compose — save as
+`/opt/erp/docker-compose.infra.yml` (Redis alternative if not using apt):
+
+```yaml
+services:
+  redis:
+    image: redis:7-alpine
+    command: >
+      redis-server --bind 127.0.0.1 --appendonly yes
+      --maxmemory 512mb --maxmemory-policy volatile-lru
+    restart: unless-stopped
+    volumes: [redis-data:/data]
+    ports: ["127.0.0.1:6379:6379"]
+
+  kafka:
+    image: apache/kafka:3.9.0               # KRaft mode — no ZooKeeper
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093,PLAINTEXT_HOST://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://127.0.0.1:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"   # producers use allowAutoTopicCreation
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+    ports: ["127.0.0.1:9092:29092"]             # host pm2 apps → localhost:9092
+    volumes: [kafka-data:/var/lib/kafka/data]
+
+volumes:
+  redis-data:
+  kafka-data:
+```
+
+Dual listeners: in-compose services bootstrap `kafka:9092`, host (pm2)
+apps bootstrap `localhost:9092` — the `PLAINTEXT_HOST` listener on
+container port `29092` maps to host `9092`, so both sides get a
+resolvable advertised address.
+
+```bash
+# Start infra
+docker compose -f /opt/erp/docker-compose.infra.yml up -d
+
+# Verify broker
+docker compose -f /opt/erp/docker-compose.infra.yml ps
+docker compose -f /opt/erp/docker-compose.infra.yml exec kafka \
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+  # empty list = broker OK (topics auto-create on first produce/subscribe)
+
+# Start the apps (start-services.sh / pm2), then verify FROM THE APP LOGS:
+grep -h "Kafka" ~/.pm2/logs/*.log | grep -i connect
+#   [Kafka] Producer connected to 127.0.0.1:9092
+#   [Notification] Kafka consumer connected
+```
+
+Notes:
+- **Ports 6379/9092 bind `127.0.0.1` only** — firewall allows 22/80/443;
+  never expose Redis/Kafka to the internet (both are unauthenticated by
+  default here).
+- **Memory budget**: Kafka heap 512 MB + Redis ≤ 512 MB + Postgres + 12
+  pm2 services → **8 GB RAM minimum, 16 GB comfortable**.
+- **Autostart**: `restart: unless-stopped` covers reboots;
+  `pm2 save` (done by `start-services.sh`) covers the apps.
+- **Apps on a different host** than the broker: replace the
+  `KAFKA_ADVERTISED_LISTENERS` host entry and port mapping with the
+  private LAN IP, open 9092/6379 between hosts, and set
+  `KAFKA_BROKER` / `REDIS_URL` to that IP in `.env`.
+- **Optional password** (if policy requires): add
+  `--requirepass CHANGE_ME` to the redis command and set
+  `REDIS_URL=redis://:CHANGE_ME@localhost:6379`, then restart pm2.
 
 ### Database Backup Script
 
@@ -534,7 +661,7 @@ ENCRYPTION_KEY=generate_with_openssl_rand_hex_32
 # === REDIS ===
 REDIS_URL=redis://localhost:6379
 
-# === KAFKA (Optional) ===
+# === KAFKA (event bus — set up per §5 "Kafka Setup") ===
 KAFKA_BROKER=localhost:9092
 KAFKA_CLIENT_ID=aerospace-erp
 
@@ -1134,6 +1261,11 @@ free -h | head -2
 echo ""
 echo "--- Redis ---"
 redis-cli ping 2>/dev/null || echo "Redis DOWN"
+
+# 6. Kafka status
+echo ""
+echo "--- Kafka ---"
+(echo > /dev/tcp/127.0.0.1/9092) 2>/dev/null && echo "Kafka UP" || echo "Kafka DOWN"
 ```
 
 ```bash
@@ -1153,6 +1285,8 @@ crontab -e
 | `max_locks_per_transaction` error | Too many services starting simultaneously | Increase to 256 in postgresql.conf |
 | `503 Service Unavailable` | Service not started | `pm2 restart <service-name>` |
 | `ECONNREFUSED` | Database/Redis not running | `sudo systemctl start postgresql redis-server` |
+| `ECONNREFUSED localhost:9092` repeating in pm2 logs | Kafka broker not running | `docker compose -f /opt/erp/docker-compose.infra.yml up -d` ([§5 Kafka Setup](#5-database-configuration)) |
+| Event-driven in-app notifications missing | notification-service Kafka consumer never connected | Check broker, then `grep -h 'consumer connected' ~/.pm2/logs/*.log` |
 | `JWT verification failed` | Secret mismatch | Regenerate JWT_SECRET, update .env |
 | `ENOENT` on uploads | Directory not created | `mkdir -p /home/aerospace/AERO/uploads` |
 | Frontend can't reach API | CORS or proxy issue | Check NEXT_PUBLIC_API_URL in .env.local |
@@ -1162,8 +1296,11 @@ crontab -e
 ### Service Restart Order
 
 ```bash
-# Always restart in this order:
-pm2 restart redis-server    # 1. Cache first
+# Infra first — these are NOT pm2 processes:
+sudo systemctl restart redis-server                                  # 1. Cache first
+docker compose -f /opt/erp/docker-compose.infra.yml restart kafka   # 1b. Event bus (if used)
+
+# Then the app services:
 pm2 restart auth-service    # 2. Auth second
 pm2 restart gateway         # 3. Gateway third
 pm2 restart all             # 4. Then all others
@@ -1252,6 +1389,7 @@ bash start-services.sh
 - [ ] Firewall configured
 - [ ] SSH key-based authentication enabled
 - [ ] Unnecessary ports closed
+- [ ] Licence guard provisioned for this client ([§17](#17-licence-enforcement--per-client-setup)) — guard vars in `.env`, installation heartbeat green in MC admin
 
 ### Testing
 
@@ -1261,6 +1399,7 @@ bash start-services.sh
 - [ ] Reports generate correctly
 - [ ] RBAC permissions working
 - [ ] All CRUD operations functional
+- [ ] `GET /api/v1/license/status` → `valid: true` (guard on) or `enforced: false` (guard off)
 
 ### Documentation Provided
 
@@ -1623,6 +1762,414 @@ pm2 save && pm2 startup         # Save and auto-start
 
 ---
 
+## 17. Licence Enforcement — per-client setup
+
+End-to-end runbook for onboarding **one client** onto the licence guard.
+Applies to every new client — same steps, same time, every time.
+Full design and threat model: `licence.md`.
+
+### Topology — who hosts what
+
+```
+  ┌───────────────────────────── CLIENT'S SERVER ─────────────────────────────┐
+  │  Aerospace ERP                                                            │
+  │  ├─ backend  :4000  GATEWAY (licence guard lives here)                    │
+  │  │            :4001–4012  services (private, localhost only)              │
+  │  └─ frontend :3000  Next.js (/license status page, grace banner)          │
+  │                                                                           │
+  │   device calls OUT (60 s) ──────────────┐                                 │
+  └─────────────────────────────────────────┼─────────────────────────────────┘
+                                            │  HTTPS + Device <credId>:<secret>
+                                            ▼
+  ┌───────────────────────── OUR SERVER (vendor) ─────────────────────────────┐
+  │  Master Controller                                                         │
+  │  ├─ backend :8001  device API, Ed25519 claims, sweeps, reminders, mail     │
+  │  └─ admin   :8002  our console (customers, licences, fleet, portal users)  │
+  └───────────────────────────────────────────────────────────────────────────┘
+```
+
+- The client **only needs outbound HTTPS** to our MC. No inbound ports, no
+  access to their DB, no credentials in their frontend.
+- Their gateway never sees our private key — only Ed25519-signed claims
+  (verdicts are additionally JWS-wrapped so cache tampering is useless).
+- The device credential secret is shown **once** in MC admin at issue time;
+  store it in the client's secret manager, never in git.
+
+### Environment variables (client's `backend/.env`)
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `LICENSE_GUARD_ENABLED` | yes | `false` | Master switch. `false` = plain proxy, zero behaviour change |
+| `MASTER_CONTROLLER_URLS` | yes¹ | — | MC base URL(s), comma-separated = failover order, no trailing slash |
+| `DEVICE_CREDENTIAL_ID` | yes¹ | — | Public credential id (safe to log) |
+| `DEVICE_CREDENTIAL_SECRET` | yes¹ | — | Secret — shown ONCE when issued in MC admin |
+| `LICENSE_AIRGAP_FILE` | alt¹ | — | Air-gapped mode: signed claims bundle instead of URLs+credential |
+| `LICENSE_REFRESH_INTERVAL_MS` | no | `60000` | Verdict refresh cadence (also the heartbeat cadence) |
+| `LICENSE_STRICT_TLS` | prod | `false` | Verify MC's TLS chain strictly |
+| `LICENSE_MC_CA` | prod rec. | — | Pin our CA/server-cert PEM (or file path); used only when strict TLS is on |
+| `LICENSE_REDIS_URL` | no | `REDIS_URL` | Shared verdict + seat cache (multi-gateway safe) |
+| `LICENSE_AUDIT_ENABLED` | rec. | `false` | Ship block events to MC (`license_events` / audit trail) |
+| `LICENSE_SEAT_ENFORCE` | rec. | `false` | Concurrent-user limit vs `installations.seatCount` |
+| `LICENSE_METRICS_ENABLED` | rec. | `false` | Prometheus `/metrics` on the gateway (keep internal!) |
+| `MC_PORTAL_URL` | no | — | Renewal deep link shown on the `/license` page |
+
+¹ **Production + enabled + incomplete config refuses to boot** (by design) —
+set the three live-mode vars, set `LICENSE_AIRGAP_FILE`, or turn the guard off.
+
+MC-side (our server's `.env`, defaults are fine for most fleets):
+`LICENSE_OFFLINE_MAX_DAYS` (30 — bounds how long any cached claim may be
+honoured without contact), `LICENSE_SWEEPS_ENABLED` (true),
+`HEARTBEAT_ALERT_MINUTES` (75), `AUTO_REVOKE_ENABLED` (false),
+`REMINDER_DAYS` (30,7,1). Runtime overrides live in MC admin →
+**Settings → Licence fleet guard** (heartbeat window, auto-revoke, T-N days).
+
+### Onboarding runbook (per client)
+
+**A. On our MC (admin :8002, our staff)**
+
+1. **Customer** — Customers → New: code, contact email (expiry reminders go
+   here), billing email.
+2. **Plan** — Plans → New (or reuse): `seats`, `gracePeriodDays` (licence
+   grace after expiry), `features` JSONB = the entitlement matrix
+   (`erp.sales`, `erp.materials`, `erp.engineering`, `erp.production`,
+   `erp.maintenance`, `erp.quality`, `erp.training`, `erp.settings`).
+3. **Subscription** — Subscriptions → New: customer + plan + start/expiry.
+   Status `active` (or `trialing`); renewals extend *this* record.
+4. **Licence** — Licenses → New: customer + subscription + product code +
+   seats. The `LIC-…` key is generated automatically.
+5. **Installation** — Installations → New: customer, licence, product code,
+   `environment=production`, `seatCount`, hostname/version. On save the
+   **device credential modal opens once** — copy `DEVICE_CREDENTIAL_ID` and
+   the secret before closing it. (Staging/DR environments get their **own**
+   installation + credential — never share one.)
+6. *(Optional)* **Portal user** — Users → New user, role `customer`, bound
+   to this customer. They get a read-only `/portal` view (their
+   subscriptions, licences, installations) at `:8002` and nothing else.
+   The same credentials sign in to the client ERP's **Billing** page
+   (`/dashboard/billing`) when that frontend ships — it is a *separate*
+   account from their ERP login.
+
+**B. On the client's server (their `.env`, handed over by us)**
+
+```bash
+# backend/.env — live mode
+LICENSE_GUARD_ENABLED=true
+MASTER_CONTROLLER_URLS=https://mc.vendor.com:8001
+DEVICE_CREDENTIAL_ID=cred_...
+DEVICE_CREDENTIAL_SECRET=...            # shown once in MC admin — secret manager!
+LICENSE_STRICT_TLS=true
+LICENSE_MC_CA=/etc/ssl/mc-ca.pem        # our CA — recommended in production
+LICENSE_REFRESH_INTERVAL_MS=60000
+LICENSE_AUDIT_ENABLED=true
+LICENSE_SEAT_ENFORCE=true
+LICENSE_METRICS_ENABLED=true            # scrape internally only
+MC_PORTAL_URL=https://mc.vendor.com:8002
+```
+
+Air-gapped site (no egress) — use **instead** of the URL/credential trio:
+
+```bash
+LICENSE_GUARD_ENABLED=true
+LICENSE_AIRGAP_FILE=/etc/aerospace/airgap-claims.json
+```
+
+Bundle comes from MC admin → **Air-gap bundles** (single installation or
+bulk; super admin only). Re-download whenever the licence changes — the
+bundle is only as fresh as its `generatedAt`.
+
+**C. Verify (both sides)**
+
+```bash
+# 1. client gateway is up and sees a valid licence
+curl -s https://client.example.com/api/v1/license/status | jq .
+#    → { "success": true, "data": { "valid": true, "enforced": true,
+#        "state": "normal", "expiresAt": "...", "features": [...] } }
+
+# 2. normal API traffic is NOT blocked (any non-licence error is fine)
+curl -si -X POST https://client.example.com/api/v1/auth/login | head -1
+#    → 401/400 … NOT "403 LICENSE_*"
+
+# 3. metrics (if enabled) — internal interface only
+curl -s http://localhost:4000/metrics | grep license_state
+#    → license_state{state="normal"} 1
+
+# 4. MC admin → Installations → Usage: heartbeat "Online" within ~60 s
+# 5. MC admin → Audit: no license block events for this installation
+```
+
+**D. Hand over**
+
+- Client portal link (`MC_PORTAL_URL`) + the portal login we created (role
+  `customer`), renewal/support contacts, and this runbook's day-2 section.
+
+### Customer-facing Billing — ERP ↔ MC proxy (Milestone N)
+
+The customer renews **inside their own ERP** (`/dashboard/billing`), never
+by logging into our console:
+
+```
+browser → client frontend :3000/api/v1/mc/*
+           └ Next.js rewrite (MC_PROXY_TARGET, default http://localhost:4000)
+             → client gateway :4000/api/v1/mc/*
+               └ proxy (path remap → our MC /api/*, Set-Cookie Path=/api/v1/mc/auth)
+                 → MC :8001
+```
+
+- Frontend env: `NEXT_PUBLIC_API_URL_MC=/api/v1/mc`. Everything stays
+  **same-origin** on :3000 on purpose — credentialed axios can't ride
+  CORS `*`, and a browser call to MC `:8001` directly would be blocked.
+- The portal session (step A6 credentials) is scoped to its own customer
+  (`/api/portal/payments*`, `…/renew-link` — cross-customer reads 404/403).
+- Flow: renew-link → public summary → order → verify (mock in dev, Razorpay
+  live) → payment `succeeded` → renewal `renewed` → licence forward-dated
+  (same ≤60 s cascade as an admin renew).
+- Invoices: customer prints from the Billing page; we print from MC admin
+  (InvoiceModal — unchanged).
+
+### Renewal pay flow & renewal contact (2026-10-24)
+
+Two customer entry points, **one public mint** — and the admin console is
+never part of it:
+
+```
+ERP /license (grace/expired/blocked)  ─┐
+ERP /dashboard/billing → Renew        ─┴→ POST :4000/api/v1/license/renew-link   (public, pre-guard)
+                                            → MC POST /api/device/renew-link (Device auth)
+                                            → payment-link mint → { url: :8002/pay/<48hex> }
+                                          OR (online payments OFF) 200:
+                                            { onlinePaymentsEnabled:false, contactEmail,
+                                              contactPhone, contactMessage }
+```
+
+- **Rule:** `/license` and Billing must never link customers to
+  `:8002/dashboard` (internal console). The only customer-facing MC URL is
+  the tokenised `/pay/<token>` page.
+- ON → ERP opens the pay page in a new tab (Razorpay checkout live,
+  Simulate payment in dev) and re-checks the licence when the tab closes.
+  OFF → both screens render *"Online payment is not available…"* with the
+  **renewal contact** — no checkout URL, no console URL.
+- **Contact target is configurable:** MC admin → Settings → **Renewal
+  contact** (email/phone/message; API `GET/PUT /api/settings/renewal-contact`,
+  PUT = super-admin, audit `setting.renewalContact.update`). Effective email
+  falls back to company invoice/email. This is the address customers send
+  renewal-request tickets to; it drives `mailto:` subjects on the ERP side.
+- `subscriptionStatus` (device API) carries the same
+  `{onlinePaymentsEnabled, contactEmail, contactPhone, contactMessage}` so
+  a locked/guarded client can still render guidance. Changes show up on the
+  next status poll (600 s) or immediately with `?refresh=1`.
+
+### Frontend ↔ MC direct check — tamper guard (2026-10-24)
+
+The ERP frontend keeps its **own line to MC** (independent of the local
+gateway), so a stripped/disabled guard can't make a dead licence look free:
+
+```
+browser :3000  ─ Next rewrite /api/v1/lic/*  ─▶  MC :8001/api/license/public-status?uid=<installationUid>
+               (NEXT_PUBLIC_LICENSE_CHECK_URL)     no auth — public uid key, rate-limited 120/min
+```
+
+- Client build env (`frontend/.env`): `NEXT_PUBLIC_LICENSE_CHECK_URL`,
+  `NEXT_PUBLIC_INSTALL_UID` (empty = direct check OFF), and
+  `NEXT_PUBLIC_LICENSE_OFFLINE_DAYS` (default 7 — unreachable MC is tolerated
+  for that long using the last cached answer, mirroring the gateway's
+  offline allowance).
+- Truth order mirrors the gateway: account suspension → licence
+  revoked/suspended → subscription states → expiry+grace. MC-locked → the
+  frontend forces `/license` (gateway state is overridden).
+- **Alarm:** gateway reports `enforced:false`/`disabled` while
+  `enforceRequired` is on → licence screen "Licence enforcement disabled",
+  no Renew button, throttled (1/h) `POST /api/license/public-report` →
+  **MC admin → Audits → `license.not_enforcing`** (actor `frontend-check:<uid>`).
+- Escape hatch for the documented §12 run-without-a-licence deployments:
+  `PUT /api/settings/frontend-guard {"enforceRequired": false}`
+  (super-admin; audited) — MC then tolerates a disabled gateway instead of
+  forcing the screen.
+- Honest ceiling: browser code stays trustless — a determined party can
+  block the MC domain or rebuild the app; this raises the bar and gives you
+  a live "not enforcing" signal, nothing more.
+
+### Disabling or removing the licence controls (ops runbook)
+
+The system has **two enforcement controls** (gateway guard = layer 1,
+frontend direct check = layer 2) and one **billing layer** (layer 3 — pay
+links, invoices, renewals). You can switch enforcement off or delete its
+code without touching billing. Full file-by-file explanation of every
+layer/file/value: **`master-controller.md` §9**; full removal checklist:
+**`master-controller.md` §10**.
+
+**Way A — configuration off (2 minutes, reversible, recommended):**
+
+```bash
+# 1) Gateway guard OFF (client box)  → status reports "disabled"
+cd backend
+sed -i '' 's/^LICENSE_GUARD_ENABLED=.*/LICENSE_GUARD_ENABLED=false/' .env
+/Users/jsm1p2/.npm/_npx/5f7878ce38f1eb13/node_modules/pm2/bin/pm2 restart gateway
+curl -s localhost:4000/api/v1/license/status | jq .data.state     # expect: "disabled"
+
+# 2) Frontend direct check OFF (client box)  → checkMc() becomes a no-op
+cd frontend
+sed -i '' 's/^NEXT_PUBLIC_INSTALL_UID=.*/NEXT_PUBLIC_INSTALL_UID=/' .env
+# dev box: clear it in .env.local too if present (Next.js reads that first)
+/Users/jsm1p2/.npm/_npx/5f7878ce38f1eb13/node_modules/pm2/bin/pm2 restart frontend
+# expect: browser devtools shows NO /api/v1/lic/* requests
+
+# 3) Only needed if you KEEP step 2's uid: let MC tolerate the disabled guard
+curl -X PUT localhost:8001/api/settings/frontend-guard \
+  -H "Authorization: Bearer $MC_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"enforceRequired":false}'
+```
+
+- **Effect:** ERP runs unrestricted — no `403 LICENSE_*`, no licence screen,
+  no `license.not_enforcing` alarm.
+- **Still works:** Billing page, renew → `/pay/<token>` page, invoices,
+  MC admin, mail/sweeps (layer 3 untouched).
+- **Rollback:** `LICENSE_GUARD_ENABLED=true`, restore
+  `NEXT_PUBLIC_INSTALL_UID=<uid>`, `{"enforceRequired":true}` → restart both.
+
+**Way B — delete the code (source surgery):** follow the ordered checklist in
+`master-controller.md` §10 (B0 git safety → B1 gateway files → B2 frontend
+direct check → B3 optional full licence UI → B4 MC public endpoints). Three
+gotchas:
+1. Deleting `backend/apps/gateway/src/license/` **also deletes renew-link**
+   — keep `renew-link.js` + `client.js#renewLink` if customers must renew.
+2. The `/api/v1/mc` billing proxy target is read from
+   `config.licenseGuard.urls[0]` (`server.js` ~line 102) — re-point it to an
+   explicit URL when removing the config block.
+3. Removing the whole `/license` page (B3) removes the customer's renew
+   entry on that screen (Billing-page renew survives).
+
+**Verify after either way:**
+```bash
+cd master-controller/backend && npm test    # green (− deleted tests if B)
+cd backend/apps/gateway       && npm test    # green (− deleted tests if B)
+cd frontend                   && npx tsc --noEmit && npx vitest run
+# ERP: login → dashboard loads, browser network tab free of
+# /api/v1/license/* and /api/v1/lic/* calls (B), or answering "disabled" (A)
+```
+
+### Browser E2E drills — headless Chrome over WebSocket (CDP)
+
+Unit tests can't prove UI behaviour (a click opens a pay tab, a redirect
+lands on `/license`). The drills drive a **real headless Chrome** through
+Chrome's DevTools Protocol, whose transport is a **WebSocket** — that's the
+`ws` require you see in the scripts. Full newcomer explanation:
+**`master-controller.md` §11**.
+
+**How it works (the 30-second version):**
+1. Spawn Chrome: `--headless=new --remote-debugging-port=9337
+   --user-data-dir=/tmp/<fresh> --disable-popup-blocking`.
+2. HTTP: poll `GET /json/version` until up → `PUT /json/new?<url>` creates a
+   tab and returns its **`webSocketDebuggerUrl`**.
+3. `new WebSocket(thatUrl)` = this tab's CDP session. Messages are JSON:
+   request `{id,method,params}` → response `{id,result|error}`; unsolicited
+   **events** arrive as `{method,params}` (drills use
+   `Runtime.exceptionThrown`; tab changes are read from HTTP `GET /json/list`
+   — that's how "a pay tab opened" / "print window opened" are asserted).
+4. Commands: `Runtime.enable` + `Page.enable`, then `Runtime.evaluate
+   {returnByValue, awaitPromise}` runs page JS (clicks via `.click()`, form
+   fills, `location.href`, `document.body.innerText` assertions).
+5. The `ws` **library** is loaded from the npx cache
+   (`/Users/jsm1p2/.npm/_npx/5f7878ce38f1eb13/node_modules/ws`) so the
+   drills keep working regardless of any project `node_modules` state (Node
+   ships no WebSocket client).
+
+**The drills (session dir `/var/folders/…/T/opencode/`):**
+
+| Script (port) | Proves |
+|---|---|
+| `cdp-license-renew.js` (9337) | grace `/license` → Renew → **pay tab**, never `:8002/dashboard`; payments OFF → contact banner, no Renew-pay |
+| `cdp-billing-v2.js` (9333) | login → Billing → Renew → Simulate → term+1; OFF banner + info on click; **invoice Download/Print** (Simulate step is mock-era — fails while gateway=razorpay) |
+| `cdp-renew-razorpay.js` (9342) | login → Billing → Renew → **`Pay ₹…` + live `order_…` + Razorpay iframe** → verify → **auto-redirect back to the ERP billing URL** (`returnUrl`); gateway-hop `/license/renew-link` stores `returnUrl`; OFF → banner/no-tab → restored |
+| `cdp-guard-drill.js` (9337, modes `dashboard/disabled/restored`) | healthy no-false-screen → guard off forces `/license` + **MC audit row** → restored clears |
+
+**Operational gotchas (all hit once — the scripts assume them):**
+- `pkill -f "headless=new"` **before every run** — an orphaned Chrome holds
+  the port, spikes CPU (times out even unit-test hooks) and breaks the
+  `/json/version` poll (it would talk to the *stale* instance).
+- Fresh `--user-data-dir` per run (no profile locks, deterministic
+  localStorage); one port per script to avoid collisions.
+- After editing frontend code, the first Next-dev compile can exceed the
+  25 s assertion window → one retry, not a regression.
+- Fail paths must still `chrome.kill()` or the port leaks.
+
+**Run sequence used for the full acceptance pass (2026-10-24, all green):**
+suites (MC 287/287, gateway 71/71, frontend tsc/vitest 18/eslint, admin
+build) → license drill (patch grace → run → restore expiry) → billing drill
+→ guard drill 3 modes (flip `LICENSE_GUARD_ENABLED` + `pm2 restart gateway`
+between modes) → final state check (payments ON, guard ON, licence expiry
+aligned to the current subscription term).
+
+### Day-2 operations
+
+| Event | Where | Result |
+|---|---|---|
+| Renewal payment | MC → Subscriptions → Renew/Extend (or Licenses → Renew) | Unblocks ≤60 s, **no client restart**; the subscription path cascades into the bound licence |
+| Plan change at renewal | MC → Subscriptions → **Extend** (plan dropdown) or Renew modal → **Change plan** | Re-snapshots price/seats/period on the subscription; seats cascade to the licence + installations immediately; the added periods follow the **new** plan. Also `POST /api/subscriptions/{id}/plan` |
+| Online checkout off/on | MC → Settings → **Online payments** (Razorpay) | Off: both `/license` and Billing show "online payment is not available — contact" + the **Renewal contact** details; On: Renew mints a `/pay/<token>` link and opens the checkout page. Never the admin console. No client redeploy — rides the device status call |
+| Renewal contact (ticket target) | MC admin → Settings → **Renewal contact** | Email/phone/message shown in every "contact admin" state (ERP `/license` + Billing banner, `mailto:` pre-filled). Falls back to company invoice/email when empty |
+| Client tampered / guard removed | MC → **Audits → `license.not_enforcing`** | Frontend direct-check reports a non-enforcing gateway (1/h) and forces the licence screen; `PUT /api/settings/frontend-guard {enforceRequired:false}` opts a §12 deployment out of that screen |
+| Plan/feature change | MC → Plans → `features` JSONB | Next refresh: sidebar re-gates, new paths 403 `LICENCE_FEATURE_NOT_ENTITLED` |
+| Expiry approaching | MC mail (T-30/T-7/T-1/day) | Automated to billing contact; then `gracePeriodDays` window with banner; then `403 LICENSE_EXPIRED` |
+| Client "lost" their server | MC → Installations → **Transfer server** | Fresh uid + credential (secret once) → update client `.env` |
+| Credential rotation / leak | MC → Installations → Re-issue / Revoke | Rotate = update `.env`; Revoke = instant block until reinstated |
+| Guard removed on their box | MC sweeps (hourly/daily) | Heartbeat stops → silent alert after the fleet window → optional **auto-revoke after 24 h** |
+| MC unreachable from client | gateway circuit breaker | Serves cached verdicts (DEGRADED) up to `min(expiresAt+grace, issuedAt+offlineMaxDays)`, then fails closed |
+| Turn the system off entirely | client `.env` | `LICENSE_GUARD_ENABLED=false` + restart → identical to pre-licence behaviour |
+| Suspend / resume a whole account | MC → Customers → **Suspend/Resume** (reason required) | Suspended: every device locks ≤15 s with `LICENSE_SUSPENDED` / `account_suspended` (licences and data untouched). **Resume must go direct to MC :8001** — while locked, the client gateway guards its own `/api/v1/mc` proxy too, so admin PATCHes through it die in the same 403 loop |
+| Customer self-renew | client ERP → **Billing** → Renew (portal login, step A6) | Same cascade as an admin renew; invoice printable in-app |
+| Dev mock payments | MC `.env` `PAYMENT_GATEWAY=mock` + PayPage **Simulate payment (dev)** | Dev/staging only — MC **refuses to boot** `mock` with `NODE_ENV=production`; the capture then runs the real payment cascade |
+| Billing-buffer plans | MC → Plans → `trialDays` | Subscription is `trialing`: free until the buffer end (expiry = buffer end), first charge scheduled there; preview in the subscription modal |
+| Perpetual subscription | MC → Subscriptions → **Perpetual** | Expiry pinned to 9999-…; renew/extend/applyPayment never re-date it; portal renew-link refuses (400); switching OFF requires a new `expiryDate` and force-expires the bound licence |
+| Manual sweep / reminder one-shot | from `mc/backend`: `node -e "require('./src/services/sweep.service').run().then(console.log)"` | Returns the stats object (`licensesExpired`, `subscriptionsPastRenewal`, …). **cwd must be `mc/backend`** — config loads `.env` relative to cwd; same for `reminder.service` |
+
+### Troubleshooting `403 LICENSE_*`
+
+| Code | Meaning | Fix |
+|---|---|---|
+| `LICENSE_EXPIRED` | Past expiry **and** past grace | MC → renew/extend the subscription |
+| `LICENSE_REVOKED` | Installation or licence revoked | MC → reinstate (installations/licenses → status) |
+| `LICENSE_SUSPENDED` | Subscription suspended / past due | MC → reactivate subscription |
+| `LICENSE_UNAVAILABLE` | No verdict: MC unreachable + no usable cache | Check `MASTER_CONTROLLER_URLS`, egress/firewall, MC up, TLS pin (`LICENSE_MC_CA`), clock skew; airgap: bundle path/freshness |
+| `LICENCE_FEATURE_NOT_ENTITLED` | Path requires a feature the plan lacks | MC → Plans → add the `erp.*` key (client refreshes ≤60 s) |
+| `LICENCE_SEAT_LIMIT` | Concurrent sessions > `seatCount` | Raise seats on plan/licence/installation; stale sessions end on logout |
+| `LICENSE_KEY_MISMATCH` | Deployment anchor: the signed licenceKey ≠ this build's `ANCHOR.LICENSE_KEY` (or a stale Redis blob) | Paste this deployment's `LIC-…` key into `anchor.js` `ANCHOR.LICENSE_KEY` (`''` disables the check), restart; stale flags self-clear on the next refresh |
+| `LICENSE_SUSPENDED` + `account_suspended` | The whole **customer** is suspended in MC (outranks licence/subscription state) | MC → Customers → Resume **direct to MC :8001** (see day-2 caveat); then force the client: `GET /api/v1/license/status?refresh=1` |
+| verdict flap / stale lock after an MC restart | MC was down while the client refreshed; `Redis entry failed signature check` (blob discarded), circuit breaker open | Hit `?refresh=1`; discarded cache entries re-fetch on refresh, breaker closes on the next success. Verdict cache TTL is 600 s — a forced refresh always wins |
+| boot refused — anchor | Production + guard on + empty `ANCHOR.LICENSE_KEY` | Boot self-check (licence.md Milestone J) refuses by design — paste the deployment key |
+| boot refused (production) | Guard enabled but incomplete config | Set the trio (or airgap file), or disable the guard |
+
+Block page: the frontend routes these to the branded `/license` page
+(retry / renew / back). The **gateway** is authoritative regardless of UI.
+
+### Process runners & restarts
+
+| Process | Runner | Restart recipe |
+|---|---|---|
+| client gateway :4000 | PM2 (logs `~/.pm2/logs/gateway-*.log`) | `restart` → probe `GET /api/v1/license/status` (expect 200 + `valid`/`state`), then one non-licence API call |
+| our MC :8001 | managed node from `mc/backend` (`nohup node src/index.js`) — **not** a childless nodemon | Kill the PID **first** (a surviving nodemon has no child to respawn), respawn, probe a login + `GET /api/settings/fleet`; the sweep/reminder scheduler re-registers on boot |
+| frontend :3000 | PM2 app `frontend` (`next dev`) in dev | `.env` rewrites (`MC_PROXY_TARGET`) are re-read on restart |
+| MC admin :8002 | `npm run dev` (Vite) from `master-controller/admin`, nohup | kill PID → re-run; port-only failure = stale process holding :8002 |
+
+> `pm2` may be absent from PATH — full CLI:
+> `/Users/jsm1p2/.npm/_npx/5f7878ce38f1eb13/node_modules/pm2/bin/pm2`.
+> If a service dies with `MODULE_NOT_FOUND … server.js`, its
+> `node_modules` is gone (wiped/deleted) — re-run `npm install` in that
+> package; PM2 crash-loops until then. After `npm install` in `backend/`,
+> the gateway recovers by itself on its next restart.
+
+### Alerts & metrics
+
+- Gateway `/metrics` (internal only — never expose via nginx): `license_state`,
+  `license_seconds_to_expiry`, `license_refresh_total`, `license_block_total`,
+  `mc_up`.
+- Suggested alerts: `mc_up == 0` (client can't reach us), `license_seconds_to_expiry < 7d`,
+  `rate(license_block_total[5m]) > 0`.
+- Fleet-side (our MC): silent-installation email after the heartbeat window,
+  optional auto-revoke, nightly expiry sweep — all editable in
+  Settings → Licence fleet guard.
+
+---
+
 ## Contact & Support
 
 | Role | Contact |
@@ -1633,6 +2180,6 @@ pm2 save && pm2 startup         # Save and auto-start
 
 ---
 
-**Document Version:** 2.0
-**Last Updated:** September 2026
+**Document Version:** 2.4
+**Last Updated:** October 2026
 **Classification:** Client Confidential

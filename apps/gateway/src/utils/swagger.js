@@ -62,7 +62,7 @@ async function buildMergedSpec(services, gatewayPort) {
   const merged = {
     openapi: '3.0.0',
     info: {
-      title: 'Aerospace ERP API Gateway',
+      title: 'ERP API Gateway',
       version: '1.0.0',
       description: 'Unified API gateway combining all microservice endpoints.',
     },

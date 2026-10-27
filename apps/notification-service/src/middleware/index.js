@@ -4,8 +4,14 @@ const { verifyToken } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 
 function errorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500
-  const message = err.message || 'Internal Server Error'
+  // body-parser rejects malformed JSON (entity.parse.failed → 400) or an
+  // oversized body (entity.too.large → 413) — must never surface as a 500.
+  const isEntity = err.type && String(err.type).startsWith('entity.')
+  const statusCode = isEntity ? err.status || 400 : err.statusCode || 500
+  const message =
+    err.type === 'entity.parse.failed'
+      ? 'Malformed JSON in request body'
+      : err.message || 'Internal Server Error'
   console.error(`[Notification Error] ${statusCode} ${message}`)
   res.status(statusCode).json({ success: false, message })
 }

@@ -1,6 +1,6 @@
 # @aerospace/shared-utils
 
-Shared utilities for all Aerospace ERP microservices.
+Shared utilities for all ERP microservices.
 
 ## Exports
 

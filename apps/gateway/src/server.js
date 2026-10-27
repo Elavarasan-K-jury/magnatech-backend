@@ -91,6 +91,10 @@ const QUALITY_PREFIX = '/api/v1/quality'
 const SETTINGS_PREFIX = '/api/v1/settings'
 const TRAINING_PREFIX = '/api/v1/training'
 const NOTIFICATION_PREFIX = '/api/v1/notifications'
+const SUPPORT_PREFIX = '/api/v1/support'
+// Frontend direct-check namespace (licenseStore.ts MC_CHECK_PATH) — kept
+// separate from /api/v1/mc because it is public and rate-limited on MC.
+const LIC_PREFIX = '/api/v1/lic'
 const engineeringServiceTarget = `http://localhost:${config.engineeringServicePort}`
 const productionServiceTarget = `http://localhost:${config.productionServicePort}`
 const maintenanceServiceTarget = `http://localhost:${config.maintenanceServicePort}`
@@ -223,6 +227,16 @@ const proxyRoutes = [
     },
   },
   {
+    // Support tickets: frontend → gateway → notification-service → MC (device auth)
+    prefix: SUPPORT_PREFIX,
+    target: notificationServiceTarget,
+    pathRewrite(path) {
+      const rest = path.slice(SUPPORT_PREFIX.length)
+      // notification-service mounts support.routes at /api/support/*
+      return '/api/support' + rest
+    },
+  },
+  {
     prefix: MC_PREFIX,
     target: mcTarget,
     pathRewrite(path) {
@@ -239,6 +253,15 @@ const proxyRoutes = [
           )
         }
       },
+    },
+  },
+  {
+    // Direct licence truth for one installation (frontend tamper guard):
+    // /api/v1/lic/public-status|report → MC /api/license/public-status|report
+    prefix: LIC_PREFIX,
+    target: mcTarget,
+    pathRewrite(path) {
+      return '/api/license' + path.slice(LIC_PREFIX.length)
     },
   },
 ]

@@ -237,6 +237,12 @@ class SettingsService {
     return company
   }
 
+  // Public subset for unauthenticated surfaces (login page, favicon, tab title).
+  async getBranding() {
+    const company = await this.getCompany()
+    return { name: company.name, logoUrl: company.logoUrl, logoUrlDark: company.logoUrlDark }
+  }
+
   /* ─────────── SKILL MATRIX FIELDS ─────────── */
 
   async findAllSkillMatrixFields(query) {
