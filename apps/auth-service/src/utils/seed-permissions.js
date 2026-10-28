@@ -1,6 +1,22 @@
 const { sequelize, Role, Permission, RolePermission } = require('../models')
 const { Op } = require('sequelize')
+const { getRedisClient } = require('@aerospace/shared-utils')
 const { invalidatePermissionTree } = require('./permission-tree')
+const { invalidateRolePermsCache } = require('../services/role.service')
+
+async function invalidateModulesCache() {
+  try {
+    const redis = getRedisClient()
+    let cursor = '0'
+    do {
+      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', 'cache:auth:permissions:modules*', 'COUNT', 200)
+      cursor = nextCursor
+      if (keys.length > 0) await redis.del(...keys)
+    } while (cursor !== '0')
+  } catch (err) {
+    console.error('modules cache flush error:', err.message)
+  }
+}
 
 const ACTION_WORDS = { VIEW: 'View', CREATE: 'Add', EDIT: 'Edit', DELETE: 'Delete' }
 
@@ -290,6 +306,8 @@ async function upsertPermission(values) {
 
 async function seedPermissions() {
   invalidatePermissionTree()
+  await invalidateRolePermsCache()
+  await invalidateModulesCache()
 
   const permMap = {}
   let created = 0
@@ -390,6 +408,8 @@ async function seedPermissions() {
   }
 
   invalidatePermissionTree()
+  await invalidateRolePermsCache()
+  await invalidateModulesCache()
 
   const total = await Permission.count()
   console.log('Permissions seeding completed!')

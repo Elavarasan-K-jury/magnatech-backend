@@ -30,7 +30,16 @@ class PermissionService {
   }
 
   async getModulesWithActions() {
-    const perms = await Permission.findAll({ order: [['module', 'ASC'], ['name', 'ASC']] })
+    // The role picker mirrors the sidebar exactly: only curated-tree slugs
+    // (from seed-permissions HEADLINES + ALL_ACCESS) are grantable. Legacy or
+    // ad-hoc permissions stay manageable on the Permissions page but never
+    // appear as extra options here.
+    const { ALL_PERMISSIONS } = require('../utils/seed-permissions')
+    const curatedSlugs = new Set(ALL_PERMISSIONS.map((p) => p.slug))
+    curatedSlugs.add('ALL_ACCESS')
+
+    const allPerms = await Permission.findAll({ order: [['module', 'ASC'], ['name', 'ASC']] })
+    const perms = allPerms.filter((p) => curatedSlugs.has(p.slug))
 
     const headlineById = new Map()
     const headlineByModule = new Map()
