@@ -6,6 +6,7 @@ const {
 const { config } = require('../config')
 const { User, RolePermission, Permission, LoginLog, UserPermission, sequelize } = require('../models')
 const { Op } = require('sequelize')
+const { expandSlugs } = require('../utils/permission-tree')
 
 const OTP_TTL_SECONDS = 300
 const PERMS_CACHE_TTL_SECONDS = 300
@@ -307,6 +308,7 @@ class AuthService {
 
     let slugs = [...new Set([...roleSlugs, ...userSlugs, ...DEFAULT_TRAINING_VIEW])]
     if (userAllAccess) slugs = [...new Set([...slugs, 'ALL_ACCESS'])]
+    slugs = await expandSlugs(slugs)
 
     try {
       await redisSet(cacheKey, JSON.stringify(slugs), PERMS_CACHE_TTL_SECONDS)

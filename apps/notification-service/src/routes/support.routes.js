@@ -11,6 +11,7 @@ const ctrl = require('../controllers/support.controller')
  */
 const router = express.Router()
 
+router.get('/support/status', requireAuth, ctrl.status)
 router.get('/support/tickets', requireAuth, ctrl.list)
 router.get('/support/tickets/:id', requireAuth, ctrl.get)
 router.post('/support/tickets', requireAuth, ctrl.create)

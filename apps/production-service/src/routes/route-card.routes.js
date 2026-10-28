@@ -14,10 +14,10 @@ router.get('/:id', requirePermission('PRODUCTION_ROUTE_CARD_VIEW'), cacheMiddlew
 router.put('/:id', requirePermission('PRODUCTION_ROUTE_CARD_EDIT'), validateZod(UpdateSaveRouteCardInput), invalidateCache('production:route-cards'), productionController.updateRouteCard)
 router.delete('/:id', requirePermission('PRODUCTION_ROUTE_CARD_DELETE'), invalidateCache('production:route-cards'), productionController.deleteRouteCard)
 
-router.get('/:routeCardId/lines', requirePermission('PRODUCTION_ROUTE_CARD_LINE_VIEW'), cacheMiddleware('production:route-card-lines', 60), productionController.findAllRouteCardLines)
-router.post('/:routeCardId/lines', requirePermission('PRODUCTION_ROUTE_CARD_LINE_CREATE'), validateZod(CreateRouteCardLineInput), invalidateCache('production:route-card-lines'), productionController.createRouteCardLine)
-router.get('/:routeCardId/lines/:id', requirePermission('PRODUCTION_ROUTE_CARD_LINE_VIEW'), cacheMiddleware('production:route-card-lines', 120), productionController.findRouteCardLineById)
-router.put('/:routeCardId/lines/:id', requirePermission('PRODUCTION_ROUTE_CARD_LINE_EDIT'), validateZod(UpdateRouteCardLineInput), invalidateCache('production:route-card-lines'), productionController.updateRouteCardLine)
-router.delete('/:routeCardId/lines/:id', requirePermission('PRODUCTION_ROUTE_CARD_LINE_DELETE'), invalidateCache('production:route-card-lines'), productionController.deleteRouteCardLine)
+router.get('/:routeCardId/lines', requirePermission(['PRODUCTION_ROUTE_CARD_LINE_VIEW', 'PRODUCTION_ROUTE_CARD_VIEW']), cacheMiddleware('production:route-card-lines', 60), productionController.findAllRouteCardLines)
+router.post('/:routeCardId/lines', requirePermission(['PRODUCTION_ROUTE_CARD_LINE_CREATE', 'PRODUCTION_ROUTE_CARD_CREATE']), validateZod(CreateRouteCardLineInput), invalidateCache('production:route-card-lines'), productionController.createRouteCardLine)
+router.get('/:routeCardId/lines/:id', requirePermission(['PRODUCTION_ROUTE_CARD_LINE_VIEW', 'PRODUCTION_ROUTE_CARD_VIEW']), cacheMiddleware('production:route-card-lines', 120), productionController.findRouteCardLineById)
+router.put('/:routeCardId/lines/:id', requirePermission(['PRODUCTION_ROUTE_CARD_LINE_EDIT', 'PRODUCTION_ROUTE_CARD_EDIT']), validateZod(UpdateRouteCardLineInput), invalidateCache('production:route-card-lines'), productionController.updateRouteCardLine)
+router.delete('/:routeCardId/lines/:id', requirePermission(['PRODUCTION_ROUTE_CARD_LINE_DELETE', 'PRODUCTION_ROUTE_CARD_DELETE']), invalidateCache('production:route-card-lines'), productionController.deleteRouteCardLine)
 
 module.exports = router

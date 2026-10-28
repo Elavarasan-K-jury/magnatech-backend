@@ -72,4 +72,4 @@ const callMc = async (method, path, payload) => {
   return { data: body ? body.data : null, meta: body ? body.meta : undefined }
 }
 
-module.exports = { callMc }
+module.exports = { callMc, isConfigured: () => Boolean(mcBase()) }

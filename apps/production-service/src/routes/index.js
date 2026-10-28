@@ -1,5 +1,5 @@
 const { Router } = require('express')
-const { authenticate, requirePermission } = require('../middleware')
+const { authenticate } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const routeCardRoutes = require('./route-card.routes')
 const machineScheduleRoutes = require('./machine-schedule.routes')
@@ -18,7 +18,7 @@ router.use('/log-entries', logEntryRoutes)
 router.use('/fixture-details', fixtureDetailRoutes)
 router.use('/batches', batchRoutes)
 router.use('/tools', toolRoutes)
-router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), productionController.getStats)
+router.get('/stats', authenticate, productionController.getStats)
 
 const depMap = {
   routecard: [

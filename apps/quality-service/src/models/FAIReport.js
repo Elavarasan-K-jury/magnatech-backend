@@ -8,11 +8,12 @@ FAIReport.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     faiNo: { type: DataTypes.STRING, allowNull: false, field: 'fai_no' },
-    status: { type: DataTypes.ENUM('draft', 'step1_complete', 'step2_complete', 'step3_complete', 'submitted', 'approved'), allowNull: false, defaultValue: 'draft', field: 'status' },
+    status: { type: DataTypes.ENUM('draft', 'step1_complete', 'step2_complete', 'step3_complete', 'submitted', 'approved'), allowNull: true, defaultValue: 'draft', field: 'status' },
 
     /* Step 1 — Form 1: Part Number Accountability */
     productNumber: { type: DataTypes.STRING, allowNull: true, field: 'product_number' },
     productName: { type: DataTypes.STRING(500), allowNull: true, field: 'product_name' },
+    batchNumber: { type: DataTypes.STRING(255), allowNull: true, field: 'batch_number' },
     serialNumber: { type: DataTypes.STRING(255), allowNull: true, field: 'serial_number' },
     fairIdentifier: { type: DataTypes.STRING(255), allowNull: true, field: 'fair_identifier' },
     productRevision: { type: DataTypes.STRING(100), allowNull: true, field: 'product_revision' },

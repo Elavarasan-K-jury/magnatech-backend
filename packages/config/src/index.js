@@ -103,6 +103,13 @@ if (nodeEnv === 'production' && licenseGuard.enabled && !licenseGuard.active) {
   )
 }
 
+// Fallback support channel for ERP-only installs (no Master Controller): when
+// the support proxy has no MC behind it, the widget offers this WhatsApp line
+// instead of a dead form. E.164 digits with optional '+' (e.g. +919876543210).
+const supportConfig = {
+  whatsappNumber: (process.env.SUPPORT_WHATSAPP_NUMBER || '').trim() || null,
+}
+
 const authServiceConfig = {
   port: parseInt(process.env.AUTH_SERVICE_PORT || '4001', 10),
   nodeEnv,
@@ -222,4 +229,4 @@ const gatewayConfig = {
   licenseGuard,
 }
 
-module.exports = { licenseGuard, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
+module.exports = { licenseGuard, supportConfig, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }

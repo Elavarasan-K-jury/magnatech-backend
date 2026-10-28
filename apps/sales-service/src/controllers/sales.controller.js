@@ -64,7 +64,7 @@ class SalesController {
     try {
       const rows = await Quotation.findAll({
         attributes: ['id', 'quotationReference', 'customerName'],
-        include: [{ model: QuotationLine, as: 'lines', attributes: ['id', 'productNoName', 'revision'] }],
+        include: [{ model: QuotationLine, as: 'lines', attributes: ['id', 'productNoName', 'revision', 'orderReceived', 'productId'] }],
         order: [['createdAt', 'DESC']],
       })
       sendSuccess(res, rows)

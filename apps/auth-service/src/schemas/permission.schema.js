@@ -7,6 +7,9 @@ const Permission = z.object({
   name: z.string(),
   slug: z.string(),
   module: z.string(),
+  feature: z.string().nullable().optional(),
+  scope: z.string().optional(),
+  parentId: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
   isActive: z.boolean().optional(),
   createdAt: z.string().datetime().optional(),
@@ -18,6 +21,8 @@ const CreatePermissionInput = z.object({
   slug: z.string().min(1).max(100).openapi({ example: 'part:create' }),
   description: z.string().max(500).nullable().optional().openapi({ example: 'Can create parts' }),
   module: z.string().min(1).max(100).openapi({ example: 'parts' }),
+  feature: z.string().min(1).max(100).nullable().optional().openapi({ example: 'Customer Detail' }),
+  headline: z.string().min(1).max(100).nullable().optional().openapi({ example: 'Sales / Marketing' }),
 }).openapi('CreatePermissionInput')
 
 const UpdatePermissionInput = z.object({
@@ -150,6 +155,7 @@ registry.registerPath({
 
 const CreateModuleSetInput = z.object({
   module: z.string().min(1).max(100).openapi({ example: 'User Control' }),
+  headline: z.string().min(1).max(100).nullable().optional().openapi({ example: 'Administration' }),
   actions: z.array(z.enum(['VIEW', 'CREATE', 'EDIT', 'DELETE'])).min(1).openapi({ example: ['VIEW', 'CREATE'] }),
   description: z.string().max(500).nullable().optional().openapi({ example: 'User Control module permissions' }),
 }).openapi('CreateModuleSetInput')

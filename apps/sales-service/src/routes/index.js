@@ -1,5 +1,5 @@
 const { Router } = require('express')
-const { authenticate, requirePermission } = require('../middleware')
+const { authenticate } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const customerRoutes = require('./customer.routes')
 const quotationRoutes = require('./quotation.routes')
@@ -16,7 +16,7 @@ router.use('/quotations', quotationRoutes)
 router.use('/customer-orders', customerOrderRoutes)
 router.use('/work-orders', workOrderRoutes)
 router.use('/sale-invoices', saleInvoiceRoutes)
-router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), salesController.getStats)
+router.get('/stats', authenticate, salesController.getStats)
 
 const depMap = {
   quotation: [

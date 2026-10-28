@@ -1,5 +1,5 @@
 const { Router } = require('express')
-const { authenticate, requirePermission } = require('../middleware')
+const { authenticate } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const categoryRoutes = require('./category.routes')
 const itemRoutes = require('./item.routes')
@@ -20,7 +20,7 @@ router.use('/assignments', assignmentRoutes)
 router.use('/external-trainings', externalTrainingRoutes)
 router.use('/skill-matrices', skillMatrixRoutes)
 router.use('/competencies', competencyRoutes)
-router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), trainingController.getStats)
+router.get('/stats', authenticate, trainingController.getStats)
 
 const depMap = {
   trainingcategory: [

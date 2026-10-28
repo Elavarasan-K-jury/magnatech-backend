@@ -1,6 +1,7 @@
 const { sendSuccess, sendError } = require('@aerospace/shared-utils')
 const { StorageConfig, User, RolePermission, Permission, UserPermission } = require('../models')
 const { config } = require('../config')
+const { expandSlugs, getHeadlineSlugFor } = require('../utils/permission-tree')
 
 const internalAuth = (req, res, next) => {
   const key = req.headers['x-api-key']
@@ -56,20 +57,24 @@ class InternalController {
         where: { roleId: user.roleId },
         include: [{ association: 'permission', attributes: ['slug', 'module'], where: { isActive: true }, required: true }],
       }) : []
-      const permSlugs = rolePerms.map((rp) => rp.permission.slug)
+      const roleSlugs = rolePerms.map((rp) => rp.permission.slug)
       const allAccess = rolePerms.some((rp) => rp.permission.module === 'All')
 
       const userPerms = await UserPermission.findAll({
         where: { userId },
         include: [{ association: 'permission', attributes: ['slug', 'module'], where: { isActive: true }, required: true }],
       })
-      userPerms.forEach((up) => permSlugs.push(up.permission.slug))
+      const userSlugs = userPerms.map((up) => up.permission.slug)
       const userAllAccess = allAccess || userPerms.some((up) => up.permission.module === 'All')
 
       // Every employee can see their own assigned trainings (My Trainings) by default.
       // All other Training pages require an explicit permission grant.
       const DEFAULT_TRAINING_VIEW = ['TRAINING_ASSIGNMENT_VIEW']
-      DEFAULT_TRAINING_VIEW.forEach((slug) => { if (!permSlugs.includes(slug)) permSlugs.push(slug) })
+
+      // A headline grant (e.g. SECTION_PRODUCTION) expands to every feature
+      // permission beneath it.
+      let permSlugs = await expandSlugs([...roleSlugs, ...userSlugs, ...DEFAULT_TRAINING_VIEW])
+      if (userAllAccess) permSlugs = [...new Set([...permSlugs, 'ALL_ACCESS'])]
 
       if (userAllAccess || permSlugs.includes('SYSTEM_ADMIN')) {
         return sendSuccess(res, { hasPermission: true, permissions: permSlugs })
@@ -80,7 +85,11 @@ class InternalController {
           return sendSuccess(res, { hasPermission: false, permissions: permSlugs })
         }
         if (action) {
-          const up = userPerms.find((x) => x.permission.slug === permission)
+          let up = userPerms.find((x) => x.permission.slug === permission)
+          if (!up) {
+            const headlineSlug = await getHeadlineSlugFor(permission)
+            if (headlineSlug) up = userPerms.find((x) => x.permission.slug === headlineSlug)
+          }
           if (!up) {
             if (permSlugs.includes(permission)) {
               return sendSuccess(res, { hasPermission: true, permissions: permSlugs })

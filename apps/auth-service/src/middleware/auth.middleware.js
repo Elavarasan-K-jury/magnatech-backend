@@ -5,6 +5,7 @@ const { User, Role, RolePermission, Permission, UserPermission } = require('../m
 const { Op } = require('sequelize')
 const { isIpAllowed, getClientIp } = require('./ipWhitelist')
 const { auditSecurity } = require('../utils/audit')
+const { expandSlugs, getChildrenOf } = require('../utils/permission-tree')
 
 async function getUserPermissions(userId) {
   const user = await User.findByPk(userId, {
@@ -31,7 +32,7 @@ async function getUserPermissions(userId) {
   const userSlugs = userPerms.map((up) => up.permission.slug)
   const userAllAccess = allAccess || userPerms.some((up) => up.permission.module === 'All')
 
-  const slugs = [...new Set([...roleSlugs, ...userSlugs])]
+  const slugs = await expandSlugs([...new Set([...roleSlugs, ...userSlugs])])
   if (userAllAccess) slugs.push('ALL_ACCESS')
 
   const actions = {}
@@ -41,6 +42,21 @@ async function getUserPermissions(userId) {
       canView: up.canView,
       canEdit: up.canEdit,
       canDelete: up.canDelete,
+    }
+  }
+
+  // Action flags granted on a headline apply to every feature beneath it,
+  // unless the feature itself carries an explicit override.
+  for (const up of userPerms) {
+    const children = await getChildrenOf(up.permission.slug)
+    for (const child of children) {
+      if (actions[child]) continue
+      actions[child] = {
+        canCreate: up.canCreate,
+        canView: up.canView,
+        canEdit: up.canEdit,
+        canDelete: up.canDelete,
+      }
     }
   }
 

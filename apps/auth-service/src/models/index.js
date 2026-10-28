@@ -33,5 +33,8 @@ Permission.belongsToMany(User, { through: UserPermission, foreignKey: 'permissio
 UserPermission.belongsTo(Permission, { foreignKey: 'permissionId', as: 'permission' })
 UserPermission.belongsTo(User, { foreignKey: 'userId', as: 'user' })
 
+Permission.belongsTo(Permission, { foreignKey: 'parentId', as: 'parent' })
+Permission.hasMany(Permission, { foreignKey: 'parentId', as: 'children' })
+
 module.exports = { Department, Role, Permission, RolePermission, User, LoginLog, UserPermission, StorageConfig, AuthSession, sequelize }
 module.exports.default = sequelize

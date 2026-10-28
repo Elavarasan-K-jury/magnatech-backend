@@ -20,8 +20,8 @@ function deriveAction(slug, explicit) {
 }
 
 function requirePermission(...args) {
-  const slug = args[0]
-  const action = deriveAction(slug, args.length > 1 ? args[1] : null)
+  const slugs = Array.isArray(args[0]) ? args[0] : [args[0]]
+  const explicit = Array.isArray(args[0]) ? null : (args.length > 1 ? args[1] : null)
   return async (req, res, next) => {
     try {
       const authHeader = req.headers.authorization
@@ -41,10 +41,15 @@ function requirePermission(...args) {
 
       if (authServiceBaseUrl) {
         try {
-          const url = `${authServiceBaseUrl}/internal/check-permission?userId=${decoded.id}&permission=${slug || ''}${action ? `&action=${action}` : ''}`
-          const result = await callInternalApi(url)
-          if (result.data && result.data.hasPermission) {
-            req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: result.data.permissions || [] }
+          let granted = null
+          for (const slug of slugs) {
+            const action = deriveAction(slug, explicit)
+            const url = `${authServiceBaseUrl}/internal/check-permission?userId=${decoded.id}&permission=${slug || ''}${action ? `&action=${action}` : ''}`
+            const result = await callInternalApi(url)
+            if (result.data && result.data.hasPermission) { granted = result; break }
+          }
+          if (granted) {
+            req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: granted.data.permissions || [] }
             return next()
           }
           return sendError(res, 'Insufficient permissions', 403)
@@ -55,7 +60,8 @@ function requirePermission(...args) {
       }
 
       if (decoded.permissions) {
-        if (slug && !decoded.permissions.includes(slug)) {
+        const named = slugs.filter(Boolean)
+        if (named.length && !named.some((slug) => decoded.permissions.includes(slug))) {
           return sendError(res, 'Insufficient permissions', 403)
         }
         req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: decoded.permissions }

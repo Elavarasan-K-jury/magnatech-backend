@@ -1,6 +1,7 @@
 const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog } = require('../models')
 const { Op } = require('sequelize')
 const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
+const { getChildrenOf } = require('../utils/permission-tree')
 
 async function invalidateUserPermsCache(userId) {
   if (userId) await redisDel(`perms:${userId}`)
@@ -203,7 +204,7 @@ class UserService {
 
     const rolePermissions = await RolePermission.findAll({
       where: { roleId: user.roleId },
-      include: [{ association: 'permission', attributes: ['id', 'name', 'slug', 'module'], where: { isActive: true }, required: true }],
+      include: [{ association: 'permission', attributes: ['id', 'name', 'slug', 'module', 'feature', 'scope', 'parentId'], where: { isActive: true }, required: true }],
     })
 
     return rolePermissions.map((rp) => rp.permission)
@@ -253,14 +254,16 @@ class UserService {
     const user = await User.findByPk(id)
     if (!user) throw new NotFoundError('User')
 
+    const permAttrs = ['id', 'slug', 'name', 'module', 'feature', 'scope', 'parentId']
+
     const rolePerms = await RolePermission.findAll({
       where: { roleId: user.roleId },
-      include: [{ association: 'permission', attributes: ['id', 'slug', 'name', 'module'] }],
+      include: [{ association: 'permission', attributes: permAttrs }],
     })
 
     const userPerms = await UserPermission.findAll({
       where: { userId: id },
-      include: [{ association: 'permission', attributes: ['id', 'slug', 'name', 'module'] }],
+      include: [{ association: 'permission', attributes: permAttrs }],
     })
 
     const roleHasAllAccess = rolePerms.some((rp) => rp.permission.module === 'All')
@@ -275,6 +278,24 @@ class UserService {
       }
     }
 
+    const grantedSlugs = [...new Set([
+      ...rolePerms.map((rp) => rp.permission.slug),
+      ...userPerms.map((up) => up.permission.slug),
+    ])]
+
+    // A headline grant covers every feature permission beneath it.
+    const headlineCovered = new Set()
+    for (const slug of grantedSlugs) {
+      const children = await getChildrenOf(slug)
+      for (const child of children) headlineCovered.add(child)
+    }
+
+    const rows = await Permission.findAll({
+      where: { slug: [...new Set([...grantedSlugs, ...headlineCovered])] },
+      attributes: permAttrs,
+      order: [['module', 'ASC'], ['name', 'ASC']],
+    })
+
     const ownActionBySuffix = {
       VIEW: 'canView', CREATE: 'canCreate', EDIT: 'canEdit', DELETE: 'canDelete',
     }
@@ -284,15 +305,19 @@ class UserService {
       const key = ownActionBySuffix[m[1]]
       return { canCreate: false, canView: false, canEdit: false, canDelete: false, [key]: true }
     }
+    const ALL_ACTIONS = { canCreate: true, canView: true, canEdit: true, canDelete: true }
 
     return {
       allAccess: roleHasAllAccess,
-      permissions: rolePerms.map((rp) => ({
-        permissionId: rp.permissionId,
-        slug: rp.permission.slug,
-        name: rp.permission.name,
-        module: rp.permission.module,
-        actions: actionMap[rp.permissionId] || defaultActions(rp.permission.slug),
+      permissions: rows.map((p) => ({
+        permissionId: p.id,
+        slug: p.slug,
+        name: p.name,
+        module: p.module,
+        feature: p.feature,
+        scope: p.scope,
+        parentId: p.parentId,
+        actions: actionMap[p.id] || (headlineCovered.has(p.slug) ? ALL_ACTIONS : defaultActions(p.slug)),
       })),
     }
   }

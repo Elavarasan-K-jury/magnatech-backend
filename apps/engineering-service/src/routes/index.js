@@ -1,5 +1,5 @@
 const { Router } = require('express')
-const { authenticate, requirePermission } = require('../middleware')
+const { authenticate } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const productRoutes = require('./product.routes')
 const partRoutes = require('./part.routes')
@@ -19,7 +19,7 @@ router.use('/boms', bomRoutes)
 router.use('/ecns', ecnRoutes)
 router.use('/process-details', processDetailRoutes)
 router.use('/process-machine-mappings', processMachineMappingRoutes)
-router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), engineeringController.getStats)
+router.get('/stats', authenticate, engineeringController.getStats)
 
 const depMap = {
   product: [

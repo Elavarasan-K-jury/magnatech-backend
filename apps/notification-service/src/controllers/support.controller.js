@@ -1,6 +1,7 @@
 'use strict'
 
-const { callMc } = require('../services/mcSupportClient')
+const { callMc, isConfigured } = require('../services/mcSupportClient')
+const { supportConfig } = require('@aerospace/config')
 
 /**
  * Support tickets — thin proxy between ERP users (their JWT is verified by
@@ -72,4 +73,16 @@ const markSeen = async (req, res, next) => {
   }
 }
 
-module.exports = { list, get, create, reply, markSeen }
+/**
+ * Channel status for the widget — `available: false` means no Master Controller
+ * is configured (ERP-only install), so the widget swaps every MC-backed form
+ * for the WhatsApp fallback line from SUPPORT_WHATSAPP_NUMBER.
+ */
+const status = (req, res) => {
+  res.json({
+    success: true,
+    data: { available: isConfigured(), whatsappNumber: supportConfig.whatsappNumber },
+  })
+}
+
+module.exports = { list, get, create, reply, markSeen, status }

@@ -627,18 +627,28 @@ class QualityService {
     } catch { return [] }
   }
 
-  async getTestedSerials(productNumber, serialNumber) {
+  async getTestedSerials(productNumber, serialNumber, batchNumber) {
     if (!productNumber) return []
     const plans = await QualityPlan.findAll({ where: { productPartNo: productNumber }, include: ['lines'] })
     if (!plans.length) return []
     const lineMap = new Map()
     plans.forEach((p) => (p.lines || []).forEach((l) => lineMap.set(l.id, l)))
+    const where = {
+      qualityPlanId: { [Op.in]: plans.map((p) => p.id) },
+      inspectionType: { [Op.in]: ['Final', 'In-process'] },
+      serialNumber: serialNumber ? serialNumber : { [Op.ne]: '' },
+    }
+    if (batchNumber) {
+      const [finals, inprocs] = await Promise.all([
+        FinalInspection.findAll({ where: { workOrderBatchNumber: batchNumber }, attributes: ['inspectionNo'] }),
+        InprocessInspection.findAll({ where: { batchNumber }, attributes: ['inspectionNo'] }),
+      ])
+      const inspectionNos = [...new Set([...finals, ...inprocs].map((r) => r.inspectionNo))]
+      if (!inspectionNos.length) return []
+      where.inspectionNo = { [Op.in]: inspectionNos }
+    }
     const readings = await InspectionReading.findAll({
-      where: {
-        qualityPlanId: { [Op.in]: plans.map((p) => p.id) },
-        inspectionType: { [Op.in]: ['Final', 'In-process'] },
-        serialNumber: serialNumber ? serialNumber : { [Op.ne]: '' },
-      },
+      where,
       order: [['serialNumber', 'ASC'], ['createdAt', 'ASC']],
     })
     const bySerial = new Map()

@@ -1,5 +1,5 @@
 const { Router } = require('express')
-const { authenticate, requirePermission } = require('../middleware')
+const { authenticate } = require('../middleware')
 const healthRoutes = require('./health.routes')
 const qualityPlanRoutes = require('./quality-plan.routes')
 const incomingInspectionRoutes = require('./incoming-inspection.routes')
@@ -32,7 +32,7 @@ router.use('/customer-complaint', customerComplaintRoutes)
 router.use('/8d-reports', eightDReportRoutes)
 router.use('/fg-credits', fgCreditRoutes)
 router.use('/traceability', traceabilityRoutes)
-router.get('/stats', authenticate, requirePermission('ALL_ACCESS'), qualityController.getStats)
+router.get('/stats', authenticate, qualityController.getStats)
 
 const depMap = {
   qualityplan: [

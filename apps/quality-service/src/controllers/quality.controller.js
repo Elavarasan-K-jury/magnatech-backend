@@ -146,7 +146,7 @@ try { const result = await qualityService.findAllQualityPlans(req.query); sendSu
     catch (e) { next(e) }
   }
   async getTestedSerials(req, res, next) {
-    try { const result = await qualityService.getTestedSerials(req.query.productNumber, req.query.serialNumber); sendSuccess(res, result, 'Tested serials fetched') }
+    try { const result = await qualityService.getTestedSerials(req.query.productNumber, req.query.serialNumber, req.query.batchNumber); sendSuccess(res, result, 'Tested serials fetched') }
     catch (e) { next(e) }
   }
   async createFAIReport(req, res, next) {

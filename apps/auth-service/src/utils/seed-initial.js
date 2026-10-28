@@ -1,4 +1,5 @@
 const { sequelize, Department, Role, Permission, RolePermission, User } = require('../models')
+const { seedPermissions } = require('./seed-permissions')
 const { hashPassword } = require('@aerospace/shared-utils')
 
 const DEPARTMENTS = [
@@ -243,6 +244,7 @@ async function seed() {
   console.log(`  Permissions: ${PERMISSIONS.length}`)
   console.log(`  Users: ${1 + SAMPLE_USERS.length}`)
   console.log('  Super Admin: sanjay.m@jurysoft.com / OTP: 282828')
+  await seedPermissions()
 }
 
 if (require.main === module) {

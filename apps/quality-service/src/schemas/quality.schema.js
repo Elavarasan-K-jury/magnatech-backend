@@ -161,6 +161,7 @@ const FAILineSchema = z.object({
 const CreateFAIReportInput = z.object({
   productNumber: z.string().nullish().nullable(),
   productName: z.string().nullish().nullable(),
+  batchNumber: z.string().nullish().nullable(),
   serialNumber: z.string().nullish().nullable(),
   fairIdentifier: z.string().nullish().nullable(),
   productRevision: z.string().nullish().nullable(),
