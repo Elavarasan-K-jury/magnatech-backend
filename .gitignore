@@ -40,3 +40,5 @@ apps/settings-service/data-wipes/
 
 # scheduled/manual backups (never commit)
 apps/settings-service/backups/
+
+apps/auth-service/uploads/_healthcheck_*
