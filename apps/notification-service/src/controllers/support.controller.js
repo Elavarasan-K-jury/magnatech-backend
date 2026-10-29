@@ -73,6 +73,15 @@ const markSeen = async (req, res, next) => {
   }
 }
 
+/** The customer closed their own ticket from the widget (not an issue). */
+const close = async (req, res, next) => {
+  try {
+    pass(res, await callMc('POST', `/api/device/support/tickets/${req.params.id}/close`, {}))
+  } catch (err) {
+    next(err)
+  }
+}
+
 /**
  * Channel status for the widget — `available: false` means no Master Controller
  * is configured (ERP-only install), so the widget swaps every MC-backed form
@@ -85,4 +94,4 @@ const status = (req, res) => {
   })
 }
 
-module.exports = { list, get, create, reply, markSeen, status }
+module.exports = { list, get, create, reply, markSeen, close, status }

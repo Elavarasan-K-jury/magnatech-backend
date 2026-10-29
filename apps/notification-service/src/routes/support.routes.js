@@ -16,6 +16,7 @@ router.get('/support/tickets', requireAuth, ctrl.list)
 router.get('/support/tickets/:id', requireAuth, ctrl.get)
 router.post('/support/tickets', requireAuth, ctrl.create)
 router.post('/support/tickets/:id/seen', requireAuth, ctrl.markSeen)
+router.post('/support/tickets/:id/close', requireAuth, ctrl.close)
 router.post('/support/tickets/:id/messages', requireAuth, ctrl.reply)
 
 module.exports = router
