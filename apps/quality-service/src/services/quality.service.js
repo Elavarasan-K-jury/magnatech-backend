@@ -1915,6 +1915,7 @@ class QualityService {
     const gold = '#D4AF37'
     const gray = '#666666'
     const lightGray = '#F5F5F5'
+    const border = '#B0B0B0'
     const BOTTOM = doc.page.height - 58
 
     /* ── HEADER BAR ── */
@@ -1925,6 +1926,8 @@ class QualityService {
 
     /* ── META ROW ── */
     doc.y = 84
+    doc.rect(L, 82, W, 16).fill('#FAFAFA')
+    doc.rect(L, 82, W, 16).strokeColor(border).lineWidth(0.6).stroke()
     doc.fontSize(8).font('Helvetica').fillColor(gray)
     doc.text(`Status: ${report.status.replace(/_/g, ' ').toUpperCase()}`, L, 86, { continued: true })
     doc.text(`  |  Date: ${report.dateOfComplaint || '-'}  |  Target: ${report.targetClosureDate || '-'}  |  Qty: ${report.quantityAffected || '-'}`, { continued: false })
@@ -1935,68 +1938,90 @@ class QualityService {
 
     const sectionHeader = (title) => {
       const h = 18
-      if (doc.y + h + 8 > BOTTOM) doc.addPage()
-      const y = doc.y
+      if (doc.y + 6 + h + 40 > BOTTOM) doc.addPage()
+      let y = doc.y
+      if (y > 45) y += 6
       doc.rect(L, y, W, h).fill(navy)
       doc.fontSize(9).font('Helvetica-Bold').fillColor('#FFFFFF').text(title, L + 8, y + 4.5, { width: W - 16, lineBreak: false })
       doc.fillColor('#000000')
-      doc.y = y + h + 6
+      doc.y = y + h + 3
     }
 
     const str = (v) => (v === null || v === undefined || v === '' ? '-' : String(v))
 
+    const lead = (rowH, gap) => {
+      if (doc.y + gap + rowH > BOTTOM) doc.addPage()
+      const y = doc.y
+      return y > 45 ? y + gap : y
+    }
+
     const fieldRow = (label, value, opts = {}) => {
       const labelW = opts.labelW || 130
-      const valueW = W - labelW - 8
+      const valueW = W - labelW
+      const padX = 5
+      const padY = 4
       doc.fontSize(8).font('Helvetica-Bold')
-      const labelH = doc.heightOfString(label, { width: labelW })
+      const labelH = doc.heightOfString(label, { width: labelW - padX * 2 })
       doc.font('Helvetica')
-      const valueH = doc.heightOfString(str(value), { width: valueW, lineGap: 1 })
-      const rowH = Math.max(labelH, valueH)
-      if (doc.y + rowH + 4 > BOTTOM) doc.addPage()
-      const y = doc.y
-      doc.fontSize(8).font('Helvetica-Bold').fillColor(gray).text(label, L, y, { width: labelW })
-      doc.font('Helvetica').fillColor('#222222').text(str(value), L + labelW, y, { width: valueW, lineGap: 1 })
+      const valueH = doc.heightOfString(str(value), { width: valueW - padX * 2, lineGap: 1 })
+      const rowH = Math.max(labelH, valueH) + padY * 2
+      const y = lead(rowH, 4)
+      doc.rect(L, y, labelW, rowH).fill('#F7F7F7')
+      doc.rect(L, y, W, rowH).strokeColor(border).lineWidth(0.6).stroke()
+      doc.moveTo(L + labelW, y).lineTo(L + labelW, y + rowH).strokeColor(border).lineWidth(0.6).stroke()
+      doc.fontSize(8).font('Helvetica-Bold').fillColor(gray).text(label, L + padX, y + padY, { width: labelW - padX * 2 })
+      doc.font('Helvetica').fillColor('#222222').text(str(value), L + labelW + padX, y + padY, { width: valueW - padX * 2, lineGap: 1 })
       doc.fillColor('#000000')
-      doc.y = y + rowH + 4
+      doc.y = y + rowH
     }
 
     const keyValueRow = (pairs) => {
       const colW = W / pairs.length
+      const padX = 5
       doc.fontSize(7).font('Helvetica-Bold')
-      const labelHs = pairs.map((p) => doc.heightOfString(p.label, { width: colW - 10 }))
+      const labelHs = pairs.map((p) => doc.heightOfString(p.label, { width: colW - padX * 2 }))
       doc.fontSize(8).font('Helvetica')
-      const valueHs = pairs.map((p) => doc.heightOfString(str(p.value), { width: colW - 10, lineGap: 1 }))
+      const valueHs = pairs.map((p) => doc.heightOfString(str(p.value), { width: colW - padX * 2, lineGap: 1 }))
       const maxLabelH = Math.max(...labelHs)
-      const rowH = maxLabelH + 2 + Math.max(...valueHs)
-      if (doc.y + rowH + 6 > BOTTOM) doc.addPage()
-      const y0 = doc.y
+      const maxValueH = Math.max(...valueHs)
+      const labelZone = maxLabelH + 9
+      const rowH = labelZone + 3 + maxValueH + 4
+      const y = lead(rowH, 4)
+      doc.rect(L, y, W, labelZone).fill('#F7F7F7')
+      doc.moveTo(L, y + labelZone).lineTo(L + W, y + labelZone).strokeColor(border).lineWidth(0.6).stroke()
+      pairs.forEach((p, i) => {
+        if (i === 0) return
+        const x = L + i * colW
+        doc.moveTo(x, y).lineTo(x, y + rowH).strokeColor(border).lineWidth(0.6).stroke()
+      })
+      doc.rect(L, y, W, rowH).strokeColor(border).lineWidth(0.6).stroke()
       pairs.forEach((p, i) => {
         const x = L + i * colW
-        doc.fontSize(7).font('Helvetica-Bold').fillColor(gray).text(p.label, x, y0, { width: colW - 10, lineBreak: false })
-        doc.fontSize(8).font('Helvetica').fillColor('#222222').text(str(p.value), x, y0 + maxLabelH + 2, { width: colW - 10, lineGap: 1 })
+        doc.fontSize(7).font('Helvetica-Bold').fillColor(gray).text(p.label, x + padX, y + 3, { width: colW - padX * 2, lineBreak: false })
+        doc.fontSize(8).font('Helvetica').fillColor('#222222').text(str(p.value), x + padX, y + labelZone + 3, { width: colW - padX * 2, lineGap: 1 })
       })
       doc.fillColor('#000000')
-      doc.y = y0 + rowH + 6
+      doc.y = y + rowH
     }
 
     const tableRow = (cols, isHeader = false) => {
       const colW = W / cols.length
+      const padX = 4
+      const padY = 3
       doc.fontSize(7).font(isHeader ? 'Helvetica-Bold' : 'Helvetica')
-      const cellHs = cols.map((c) => doc.heightOfString(str(c), { width: colW - 8, lineGap: 1 }))
-      const rowH = Math.max(...cellHs) + (isHeader ? 5 : 4)
-      if (doc.y + rowH + (isHeader ? 22 : 4) > BOTTOM) doc.addPage()
-      const y0 = doc.y
-      if (isHeader) {
-        doc.rect(L, y0, W, rowH).fill(lightGray)
-        doc.fillColor('#000000')
-      }
+      const cellHs = cols.map((c) => doc.heightOfString(str(c), { width: colW - padX * 2, lineGap: 1 }))
+      const rowH = Math.max(...cellHs) + padY * 2
+      if (doc.y + (isHeader ? rowH + 20 : rowH) > BOTTOM) doc.addPage()
+      const y = doc.y
+      if (isHeader) doc.rect(L, y, W, rowH).fill(lightGray)
       cols.forEach((c, i) => {
         const x = L + i * colW
-        doc.fontSize(7).font(isHeader ? 'Helvetica-Bold' : 'Helvetica').fillColor(isHeader ? gray : '#333333')
-          .text(str(c), x + 4, y0 + 2, { width: colW - 8, lineGap: 1 })
+        if (i > 0) doc.moveTo(x, y).lineTo(x, y + rowH).strokeColor(border).lineWidth(0.5).stroke()
+        doc.fontSize(7).font(isHeader ? 'Helvetica-Bold' : 'Helvetica').fillColor(isHeader ? '#555555' : '#333333')
+          .text(str(c), x + padX, y + padY, { width: colW - padX * 2, lineGap: 1 })
       })
-      doc.y = y0 + rowH + (isHeader ? 2 : 3)
+      doc.rect(L, y, W, rowH).strokeColor(border).lineWidth(0.5).stroke()
+      doc.y = y + rowH
     }
 
     /* ═══ HEADER ═══ */
