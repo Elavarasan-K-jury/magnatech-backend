@@ -1714,7 +1714,7 @@ class QualityService {
   async nextEightDNumber() {
     const year = new Date().getFullYear()
     const prefix = `8D-${year}-`
-    const last = await EightDReport.findOne({ where: { reportNo: { [Op.like]: `${prefix}%` } }, order: [['reportNo', 'DESC']] })
+    const last = await EightDReport.findOne({ where: { reportNo: { [Op.like]: `${prefix}%` } }, order: [['reportNo', 'DESC']], paranoid: false })
     let seq = 1
     if (last) {
       const match = last.reportNo.match(/(\d+)$/)
@@ -1808,7 +1808,8 @@ class QualityService {
   }
 
   async updateEightDSection(id, data, meta) {
-    return this.updateEightDReport(id, data, meta)
+    const { header, ...rest } = data
+    return this.updateEightDReport(id, { ...header, ...rest }, meta)
   }
 
   async deleteEightDReport(id) {
