@@ -1780,24 +1780,24 @@ class QualityService {
     await EightDReport.update(headerData, { where: { id } })
 
     if (teamMembers !== undefined) {
-      await EightDTeamMember.destroy({ where: { reportId: id } })
-      if (teamMembers.length) await EightDTeamMember.bulkCreate(teamMembers.map((m) => ({ ...m, reportId: id })))
+      await EightDTeamMember.destroy({ where: { reportId: id }, force: true })
+      if (teamMembers.length) await EightDTeamMember.bulkCreate(teamMembers.map(({ id: _id, ...m }) => ({ ...m, reportId: id })))
     }
     if (icaActions !== undefined) {
-      await EightDIcaAction.destroy({ where: { reportId: id } })
-      if (icaActions.length) await EightDIcaAction.bulkCreate(icaActions.map((a) => ({ ...a, reportId: id })))
+      await EightDIcaAction.destroy({ where: { reportId: id }, force: true })
+      if (icaActions.length) await EightDIcaAction.bulkCreate(icaActions.map(({ id: _id, ...a }) => ({ ...a, reportId: id })))
     }
     if (whyRows !== undefined) {
-      await EightDWhyRow.destroy({ where: { reportId: id } })
-      if (whyRows.length) await EightDWhyRow.bulkCreate(whyRows.map((r) => ({ ...r, reportId: id })))
+      await EightDWhyRow.destroy({ where: { reportId: id }, force: true })
+      if (whyRows.length) await EightDWhyRow.bulkCreate(whyRows.map(({ id: _id, ...r }) => ({ ...r, reportId: id })))
     }
     if (correctiveActions !== undefined) {
-      await EightDCorrectiveAction.destroy({ where: { reportId: id } })
-      if (correctiveActions.length) await EightDCorrectiveAction.bulkCreate(correctiveActions.map((a) => ({ ...a, reportId: id })))
+      await EightDCorrectiveAction.destroy({ where: { reportId: id }, force: true })
+      if (correctiveActions.length) await EightDCorrectiveAction.bulkCreate(correctiveActions.map(({ id: _id, ...a }) => ({ ...a, reportId: id })))
     }
     if (similarProcesses !== undefined) {
-      await EightDSimilarProcess.destroy({ where: { reportId: id } })
-      if (similarProcesses.length) await EightDSimilarProcess.bulkCreate(similarProcesses.map((s) => ({ ...s, reportId: id })))
+      await EightDSimilarProcess.destroy({ where: { reportId: id }, force: true })
+      if (similarProcesses.length) await EightDSimilarProcess.bulkCreate(similarProcesses.map(({ id: _id, ...s }) => ({ ...s, reportId: id })))
     }
 
     const result = await this.findEightDReportById(id)
