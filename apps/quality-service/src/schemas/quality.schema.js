@@ -148,6 +148,7 @@ const FAIMaterialProcessSchema = z.object({
 const FAILineSchema = z.object({
   id: z.string().uuid().nullish(),
   charNo: z.union([z.number().int(), z.string().max(100)]).nullish(),
+  serialNumber: z.string().max(255).nullish().nullable(),
   referenceLocation: z.string().nullish().nullable(),
   characteristicDesignator: z.string().nullish().nullable(),
   engineeringRequirement: z.string().nullish().nullable(),

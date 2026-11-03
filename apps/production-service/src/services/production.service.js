@@ -587,6 +587,7 @@ class ProductionService {
   }
 
   async createBatch(data) {
+    await this.assertBatchQuantityWithinWorkOrder(data.workOrderId, data.batchQuantity)
     return Batch.create(data)
   }
 
@@ -594,6 +595,46 @@ class ProductionService {
     const batch = await Batch.findByPk(id)
     if (!batch) throw new NotFoundError('Batch')
     return batch
+  }
+
+  /**
+   * Batch quantities are planned against the work order quantity. The sum of
+   * all (non-deleted) batches for a work order, including the one being saved,
+   * must never exceed the work order quantity. Reads work_orders from the
+   * shared database (owned by sales-service) without defining a duplicate model.
+   */
+  async assertBatchQuantityWithinWorkOrder(workOrderId, batchQuantity, excludeBatchId = null) {
+    if (!workOrderId) return
+    const newQty = Number(batchQuantity)
+    if (!Number.isFinite(newQty) || newQty <= 0) return
+
+    const [orders] = await sequelize.query(
+      'SELECT quantity FROM work_orders WHERE id = :workOrderId AND deleted_at IS NULL LIMIT 1',
+      { replacements: { workOrderId } }
+    )
+    const workOrderQty = orders[0]?.quantity == null ? null : Number(orders[0].quantity)
+    if (workOrderQty == null) return
+
+    let sql = `SELECT COALESCE(SUM(batch_quantity::numeric), 0) AS allocated
+               FROM production_batches
+               WHERE work_order_id = :workOrderId
+                 AND deleted_at IS NULL
+                 AND batch_quantity ~ '^[0-9]+([.][0-9]+)?$'`
+    const replacements = { workOrderId }
+    if (excludeBatchId) {
+      sql += ' AND id <> :excludeBatchId'
+      replacements.excludeBatchId = excludeBatchId
+    }
+    const [rows] = await sequelize.query(sql, { replacements })
+    const allocated = Number(rows[0]?.allocated || 0)
+
+    if (allocated + newQty > workOrderQty) {
+      const remaining = Math.max(0, workOrderQty - allocated)
+      throw new AppError(
+        400,
+        `Batch quantity exceeds the work order quantity. Work order quantity is ${workOrderQty}; already allocated ${allocated}; remaining ${remaining}.`
+      )
+    }
   }
 
   /**
@@ -629,6 +670,9 @@ class ProductionService {
   async updateBatch(id, data) {
     const batch = await this.findBatchById(id)
     await this.assertBatchRouteNotCompleted(batch)
+    const workOrderId = data.workOrderId !== undefined ? data.workOrderId : batch.workOrderId
+    const batchQuantity = data.batchQuantity !== undefined ? data.batchQuantity : batch.batchQuantity
+    await this.assertBatchQuantityWithinWorkOrder(workOrderId, batchQuantity, batch.id)
     await batch.update(data)
     return batch
   }

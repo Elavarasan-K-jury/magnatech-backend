@@ -21,6 +21,51 @@ async function invalidateQualityCaches() {
   }
 }
 
+function balloonSortValue(value) {
+  const match = String(value ?? '').match(/-?\d+(\.\d+)?/)
+  return match ? parseFloat(match[0]) : Number.MAX_SAFE_INTEGER
+}
+
+function faiCharacteristicGroupKey(row) {
+  const balloon = String(row.referenceLocation || '').trim()
+  return balloon ? `balloon:${balloon.toLowerCase()}` : `char:${row.charNo ?? ''}`
+}
+
+function groupFaiCharacteristics(characteristics) {
+  const map = new Map()
+  for (const row of characteristics || []) {
+    const key = faiCharacteristicGroupKey(row)
+    let group = map.get(key)
+    if (!group) {
+      group = {
+        key,
+        referenceLocation: row.referenceLocation,
+        characteristicDesignator: row.characteristicDesignator,
+        engineeringRequirement: row.engineeringRequirement,
+        lowerTol: row.lowerTol,
+        upperTol: row.upperTol,
+        inspectionMethod: row.inspectionMethod,
+        rows: [],
+      }
+      map.set(key, group)
+    }
+    group.rows.push(row)
+  }
+  const groups = [...map.values()].sort(
+    (a, b) => balloonSortValue(a.referenceLocation) - balloonSortValue(b.referenceLocation) ||
+      String(a.referenceLocation || '').localeCompare(String(b.referenceLocation || ''))
+  )
+  const serialSet = new Set()
+  let hasUnassigned = false
+  for (const row of characteristics || []) {
+    if (row.serialNumber) serialSet.add(row.serialNumber)
+    else hasUnassigned = true
+  }
+  const serials = [...serialSet].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  if (hasUnassigned) serials.push('')
+  return { groups, serials: serials.length ? serials : [''] }
+}
+
 function readingResult(line, actual) {
   const basic = parseFloat(line.basicDimn)
   const lower = Math.abs(parseFloat(line.tolLower))
@@ -635,15 +680,12 @@ class QualityService {
     plans.forEach((p) => (p.lines || []).forEach((l) => lineMap.set(l.id, l)))
     const where = {
       qualityPlanId: { [Op.in]: plans.map((p) => p.id) },
-      inspectionType: { [Op.in]: ['Final', 'In-process'] },
+      inspectionType: 'Final',
       serialNumber: serialNumber ? serialNumber : { [Op.ne]: '' },
     }
     if (batchNumber) {
-      const [finals, inprocs] = await Promise.all([
-        FinalInspection.findAll({ where: { workOrderBatchNumber: batchNumber }, attributes: ['inspectionNo'] }),
-        InprocessInspection.findAll({ where: { batchNumber }, attributes: ['inspectionNo'] }),
-      ])
-      const inspectionNos = [...new Set([...finals, ...inprocs].map((r) => r.inspectionNo))]
+      const finals = await FinalInspection.findAll({ where: { workOrderBatchNumber: batchNumber }, attributes: ['inspectionNo'] })
+      const inspectionNos = [...new Set(finals.map((r) => r.inspectionNo))]
       if (!inspectionNos.length) return []
       where.inspectionNo = { [Op.in]: inspectionNos }
     }
@@ -651,6 +693,15 @@ class QualityService {
       where,
       order: [['serialNumber', 'ASC'], ['createdAt', 'ASC']],
     })
+    const sortedLines = [...lineMap.values()].sort(
+      (a, b) => balloonSortValue(a.balloonNo) - balloonSortValue(b.balloonNo) ||
+        String(a.balloonNo || '').localeCompare(String(b.balloonNo || ''))
+    )
+    const lineRank = new Map(sortedLines.map((line, index) => [line.id, index]))
+    readings.sort((a, b) =>
+      String(a.serialNumber).localeCompare(String(b.serialNumber)) ||
+      (lineRank.get(a.qualityPlanLineId) ?? Number.MAX_SAFE_INTEGER) - (lineRank.get(b.qualityPlanLineId) ?? Number.MAX_SAFE_INTEGER)
+    )
     const bySerial = new Map()
     for (const r of readings) {
       if (!bySerial.has(r.serialNumber)) bySerial.set(r.serialNumber, { serialNumber: r.serialNumber, sources: [], readings: [] })
@@ -660,7 +711,9 @@ class QualityService {
       entry.readings.push({
         balloonNo: line?.balloonNo || null,
         zone: line?.zone || null,
+        dimnDesc: line?.dimnDesc || null,
         characteristic: line?.characteristic || null,
+        basicDimn: line?.basicDimn || null,
         tolUpper: line?.tolUpper || null,
         tolLower: line?.tolLower || null,
         instrumentRequired: line?.instrumentRequired || null,
@@ -835,36 +888,43 @@ class QualityService {
 
     /* ═══ SHEET 3: Form 3 — Characteristic Accountability ═══ */
     const ws3 = wb.addWorksheet('Form 3 — Characteristics')
+    const { groups: faiGroups, serials: faiSerials } = groupFaiCharacteristics(report.characteristics)
     ws3.columns = [
-      { header: 'Char #', key: 'charNo', width: 8 },
+      { header: 'Char No', key: 'charNo', width: 8 },
       { header: 'Reference Location', key: 'location', width: 28 },
       { header: 'Designator', key: 'designator', width: 14 },
       { header: 'Engineering Requirement', key: 'requirement', width: 30 },
-      { header: 'Upper Tol', key: 'upper', width: 12 },
       { header: 'Lower Tol', key: 'lower', width: 12 },
-      { header: 'Actual Data', key: 'actual', width: 16 },
-      { header: 'Result', key: 'result', width: 10 },
+      { header: 'Upper Tol', key: 'upper', width: 12 },
+      ...faiSerials.flatMap((serial, index) => [
+        { header: `Actual Data (${serial || '—'})`, key: `actual${index}`, width: 16 },
+        { header: `Result (${serial || '—'})`, key: `result${index}`, width: 10 },
+      ]),
       { header: 'Inspection Method', key: 'method', width: 22 },
     ]
     styleHeader(ws3.getRow(1))
 
-    if (report.characteristics?.length) {
-      report.characteristics.forEach((c) => {
-        const row = ws3.addRow({
-          charNo: c.charNo,
-          location: c.referenceLocation,
-          designator: c.characteristicDesignator,
-          requirement: c.engineeringRequirement,
-          upper: c.upperTol,
-          lower: c.lowerTol,
-          actual: c.actualData,
-          result: c.result,
-          method: c.inspectionMethod,
+    if (faiGroups.length) {
+      faiGroups.forEach((group, index) => {
+        const values = {
+          charNo: index + 1,
+          location: group.referenceLocation,
+          designator: group.characteristicDesignator,
+          requirement: group.engineeringRequirement,
+          lower: group.lowerTol,
+          upper: group.upperTol,
+          method: group.inspectionMethod,
+        }
+        faiSerials.forEach((serial, serialIndex) => {
+          const row = group.rows.find((item) => (item.serialNumber || '') === serial)
+          values[`actual${serialIndex}`] = row?.actualData
+          values[`result${serialIndex}`] = row?.result
         })
+        const row = ws3.addRow(values)
         row.eachCell(styleCell)
       })
     } else {
-      ws3.addRow({ charNo: '', location: 'No characteristics recorded', designator: '', requirement: '', upper: '', lower: '', actual: '', result: '', method: '' })
+      ws3.addRow({ charNo: '', location: 'No characteristics recorded', designator: '', requirement: '', lower: '', upper: '', method: '' })
     }
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -1074,11 +1134,32 @@ class QualityService {
     doc.fillColor('#000000')
     doc.y = 70
 
-    if (report.characteristics?.length) {
-      tableRow(['Char #', 'Location', 'Designator', 'Requirement', 'Actual', 'Result', 'Method'], true)
-      report.characteristics.forEach((c) => tableRow([
-        String(c.charNo), (c.referenceLocation || '-').substring(0, 25), c.characteristicDesignator || '-', (c.engineeringRequirement || '-').substring(0, 25), c.actualData || '-', c.result || '-', (c.inspectionMethod || '-').substring(0, 20),
-      ]))
+    const { groups: pdfFaiGroups, serials: pdfFaiSerials } = groupFaiCharacteristics(report.characteristics)
+    if (pdfFaiGroups.length) {
+      tableRow([
+        'Char No', 'Reference / Location', 'Designator', 'Engineering Req', 'Lower Tol', 'Upper Tol',
+        ...pdfFaiSerials.flatMap((serial) => [
+          `Actual Data (${serial || '—'})`,
+          `Result (${serial || '—'})`,
+        ]),
+        'Method',
+      ], true)
+      pdfFaiGroups.forEach((group, index) => {
+        const serialCells = pdfFaiSerials.flatMap((serial) => {
+          const row = group.rows.find((item) => (item.serialNumber || '') === serial)
+          return [row?.actualData || '-', row?.result || '-']
+        })
+        tableRow([
+          String(index + 1),
+          (group.referenceLocation || '-').substring(0, 25),
+          group.characteristicDesignator || '-',
+          (group.engineeringRequirement || '-').substring(0, 25),
+          group.lowerTol || '-',
+          group.upperTol || '-',
+          ...serialCells,
+          (group.inspectionMethod || '-').substring(0, 20),
+        ])
+      })
     } else {
       doc.fontSize(8).font('Helvetica-Oblique').fillColor(gray).text('No characteristics recorded.', L, doc.y).fillColor('#000')
       doc.moveDown(0.3)
@@ -2428,7 +2509,7 @@ class QualityService {
 
     /* 3. All section data in parallel */
     const ipiCond = pbIds.length ? 'OR batch_id IN (:pbIds)' : ''
-    const [mrRows, lineRows, logRows, ipiRows, msRows] = await Promise.all([
+    const [mrRows, lineRows, logRows, ipiRows, msRows, invRows] = await Promise.all([
       q(`SELECT mr_number AS "mrNumber", component_part_no AS "componentPartNo",
             component_part_name AS "componentPartName", unit,
             quantity_required AS "quantityRequired", quantity_total AS "quantityTotal",
@@ -2462,7 +2543,39 @@ class QualityService {
       q(`SELECT machine_name AS "machineName", shift, scheduled_date AS "scheduledDate"
          FROM machine_schedules WHERE deleted_at IS NULL AND work_order_batch_number IN (:keyList)
          ORDER BY scheduled_date`, { keyList }),
+      q(`SELECT id, invoice_number AS "invoiceNumber", date::text AS "date",
+            po_reference AS "poReference", customer_name AS "customerName",
+            work_order_batch_number AS "workOrderBatchNumber", part_number_name AS "partNumberName",
+            quantity, amount, tax_mode AS "taxMode",
+            total_taxable AS "totalTaxable", total_discount AS "totalDiscount",
+            cgst, sgst, igst, cess, other_charges AS "otherCharges",
+            total_amount AS "totalAmount", notes, status
+         FROM sale_invoices
+         WHERE deleted_at IS NULL AND work_order_batch_number IN (:keyList)
+         ORDER BY date DESC, created_at DESC`, { keyList }),
     ])
+
+    /* Sales invoices linked to the batch/work order (read-only) */
+    const salesInvoices = []
+    if (invRows.length) {
+      const invIds = invRows.map((r) => r.id)
+      const invLines = await q(
+        `SELECT sale_invoice_id AS "saleInvoiceId", sequence_no AS "sequenceNo", description,
+                hsn_sac AS "hsnSac", unit, quantity, unit_price AS "unitPrice",
+                discount_percent AS "discountPercent", taxable_amount AS "taxableAmount",
+                tax_rate AS "taxRate", tax_amount AS "taxAmount", line_total AS "lineTotal"
+         FROM sale_invoice_lines
+         WHERE deleted_at IS NULL AND sale_invoice_id IN (:invIds)
+         ORDER BY sale_invoice_id, sequence_no`, { invIds })
+      const linesByInvoice = new Map()
+      for (const line of invLines) {
+        if (!linesByInvoice.has(line.saleInvoiceId)) linesByInvoice.set(line.saleInvoiceId, [])
+        linesByInvoice.get(line.saleInvoiceId).push(line)
+      }
+      for (const inv of invRows) {
+        salesInvoices.push({ ...inv, lines: linesByInvoice.get(inv.id) || [] })
+      }
+    }
 
     if (!wo && !pb && !rcRows.length && !mrRows.length && !ipiRows.length && !msRows.length) {
       throw new AppError(404, `No traceability data found for batch "${b}"`)
@@ -2680,10 +2793,12 @@ class QualityService {
       rawMaterials,
       processes,
       productionLog,
+      salesInvoices,
       counts: {
         rawMaterials: rawMaterials.length,
         processes: processes.length,
         productionLog: productionLog.length,
+        salesInvoices: salesInvoices.length,
         routeCards: rcRows.length,
       },
       generatedAt: new Date().toISOString(),
