@@ -1,4 +1,4 @@
-const { hashPassword, verifyPassword } = require('./password')
+const { hashPassword, verifyPassword, needsPasswordRehash, isBcryptHash, isArgon2Hash, isArgon2idHash, PASSWORD_HASH_CONFIG } = require('./password')
 const { signToken, verifyToken } = require('./jwt')
 const { sendSuccess, sendError, sendPaginated } = require('./response')
 const { AppError, NotFoundError, UnauthorizedError, ForbiddenError, ValidationError } = require('./errors')
@@ -36,10 +36,12 @@ const {
   isRefreshTokenActive,
   touchSessionAfterRefresh,
   revokeSession,
+  revokeAllUserSessions,
+  invalidateSessionVerdicts,
 } = require('./sessions')
 
 module.exports = {
-  hashPassword, verifyPassword,
+  hashPassword, verifyPassword, needsPasswordRehash, isBcryptHash, isArgon2Hash, isArgon2idHash, PASSWORD_HASH_CONFIG,
   signToken, verifyToken,
   sendSuccess, sendError, sendPaginated,
   AppError, NotFoundError, UnauthorizedError, ForbiddenError, ValidationError,
@@ -69,5 +71,5 @@ module.exports = {
   clampQueryLimits, MAX_LIMIT,
 
   // Single-session registry
-  hashSessionToken, startExclusiveSession, isSessionActive, isRefreshTokenActive, touchSessionAfterRefresh, revokeSession,
+  hashSessionToken, startExclusiveSession, isSessionActive, isRefreshTokenActive, touchSessionAfterRefresh, revokeSession, revokeAllUserSessions, invalidateSessionVerdicts,
 }

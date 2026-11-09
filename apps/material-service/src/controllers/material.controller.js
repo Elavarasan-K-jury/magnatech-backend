@@ -1,5 +1,6 @@
 const { materialService } = require('../services')
 const { shortageService } = require('../services/shortage.service')
+const { purchaseHistoryService } = require('../services/purchase-history.service')
 const { sendSuccess } = require('@aerospace/shared-utils')
 const {
   Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm,
@@ -68,6 +69,14 @@ class MaterialController {
   async findPurchaseOrderById(req, res, next) {
     try { const result = await materialService.findPurchaseOrderById(req.params.id); sendSuccess(res, result, 'Purchase order fetched') }
     catch (e) { next(e) }
+  }
+  async getLastPurchases(req, res, next) {
+    try {
+      const raw = req.query.partNumbers ?? req.query.partNumber ?? ''
+      const partNumbers = Array.isArray(raw) ? raw : String(raw).split(',')
+      const result = await purchaseHistoryService.findLastPurchases(partNumbers, { excludePoId: req.query.excludePoId || null })
+      sendSuccess(res, result, 'Last purchases fetched')
+    } catch (e) { next(e) }
   }
   async updatePurchaseOrder(req, res, next) {
     try { const result = await materialService.updatePurchaseOrder(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Purchase order updated') }

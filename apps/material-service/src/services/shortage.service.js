@@ -3,6 +3,7 @@
 const { Op } = require('sequelize')
 const { notifyInApp } = require('@aerospace/shared-utils')
 const { StockShortage, StockRegister, MaterialRequirement } = require('../models')
+const { purchaseHistoryService } = require('./purchase-history.service')
 
 const SHORTAGE_LINK = '/dashboard/material-management/shortage-stock'
 const PROCUREMENT_ROLE = 'procurement-officer'
@@ -219,12 +220,88 @@ class ShortageService {
     }
   }
 
+  /* ─── Stock-register reorder shortages ─── */
+
+  async _reorderShortages(excludeParts = new Set()) {
+    const rows = await StockRegister.findAll({
+      attributes: ['id', 'partNumber', 'description', 'unit', 'currentStock', 'reorderLevel'],
+      where: { reorderLevel: { [Op.ne]: null } },
+      paranoid: true,
+    })
+
+    const byPart = new Map()
+    for (const row of rows) {
+      const partNumber = String(row.partNumber || '').trim()
+      if (!partNumber) continue
+      const key = partNumber.toLowerCase()
+      if (excludeParts.has(key)) continue
+      const item = byPart.get(key) || {
+        id: row.id,
+        partNumber,
+        description: null,
+        unit: null,
+        currentStock: 0,
+        reorderLevel: 0,
+      }
+      item.description = item.description || row.description || null
+      item.unit = item.unit || row.unit || null
+      item.currentStock += Number(row.currentStock) || 0
+      item.reorderLevel += Number(row.reorderLevel) || 0
+      byPart.set(key, item)
+    }
+
+    const now = new Date().toISOString()
+    return [...byPart.values()]
+      .filter((item) => item.reorderLevel > item.currentStock)
+      .map((item) => ({
+        id: `stock-register:${item.id}`,
+        source: 'stock_register',
+        requirementId: null,
+        mrNumber: null,
+        workOrderId: null,
+        workOrderBatchNumber: null,
+        partNumber: item.partNumber,
+        partName: item.description,
+        unit: item.unit,
+        requiredQty: Math.round(item.reorderLevel * 10000) / 10000,
+        pendingQty: Math.round((item.reorderLevel - item.currentStock) * 10000) / 10000,
+        status: 'open',
+        poId: null,
+        poNumber: null,
+        inwardId: null,
+        acceptedQty: 0,
+        rejectedQty: 0,
+        lastInspectedAt: null,
+        availableStock: Math.round(item.currentStock * 10000) / 10000,
+        createdAt: now,
+        updatedAt: now,
+      }))
+  }
+
+  async _enrichRows(rows) {
+    if (!rows.length) return rows
+    const parts = [...new Set(rows.map((row) => row.partNumber).filter(Boolean))]
+    const history = await purchaseHistoryService.findLastPurchases(parts)
+    const historyMap = new Map(history.map((row) => [String(row.partNumber).toLowerCase(), row]))
+    return rows.map((row) => {
+      const last = historyMap.get(String(row.partNumber).toLowerCase()) || null
+      return {
+        ...row,
+        source: row.source || 'requirement',
+        workOrderNumber: row.workOrderBatchNumber || null,
+        lastPoNumber: last?.poNumber || null,
+        lastPurchasePrice: last?.unitPrice ?? null,
+        lastPurchaseUnit: last?.unit || null,
+        lastPoDate: last?.poDate || null,
+      }
+    })
+  }
+
   /* ─── List with live stock recompute ─── */
 
   async listShortages({ includeClosed = false } = {}) {
     const where = includeClosed ? {} : { status: { [Op.ne]: 'closed' } }
     const rows = await StockShortage.findAll({ where, order: [['createdAt', 'ASC']] })
-    if (!rows.length) return []
 
     const parts = rows.map((r) => r.partNumber)
     const stockMap = await this._stockMap(parts)
@@ -264,7 +341,7 @@ class ShortageService {
               { shortageId: row.id, partNumber: row.partNumber, mrNumber: row.mrNumber }
             )
           }
-          if (includeClosed) output.push({ ...row.toJSON(), availableStock: stockMap.get(key) || 0 })
+          if (includeClosed) output.push({ ...row.toJSON(), source: 'requirement', availableStock: stockMap.get(key) || 0 })
           continue
         }
       }
@@ -284,11 +361,15 @@ class ShortageService {
       }
 
       if (includeClosed || row.status !== 'closed') {
-        output.push({ ...row.toJSON(), availableStock: stockMap.get(key) || 0 })
+        output.push({ ...row.toJSON(), source: 'requirement', availableStock: stockMap.get(key) || 0 })
       }
     }
 
-    return output
+    const activeParts = new Set(
+      output.filter((row) => row.status !== 'closed').map((row) => String(row.partNumber).toLowerCase())
+    )
+    const reorderRows = await this._reorderShortages(activeParts)
+    return this._enrichRows([...output, ...reorderRows])
   }
 }
 

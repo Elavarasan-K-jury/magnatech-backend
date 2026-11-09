@@ -3,6 +3,7 @@ const { ValidationError } = require('sequelize')
 
 const errorHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) {
+    if (err.retryAfterSeconds) res.set('Retry-After', String(err.retryAfterSeconds))
     return sendError(res, err.message, err.statusCode)
   }
 

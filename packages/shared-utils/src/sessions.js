@@ -13,7 +13,8 @@
  */
 
 const crypto = require('crypto')
-const { redisGet, redisSet, redisDel } = require('./redis')
+const { redisGet, redisSet, redisDel, getRedisClient } = require('./redis')
+const { AppError } = require('./errors')
 
 // Verdict cache TTL. Bounds staleness even if an eviction is ever missed.
 const SESSION_CACHE_TTL_SECONDS = 60
@@ -38,7 +39,7 @@ function cacheKey(sid) {
  * Returns { sid, revokedSids }.
  */
 async function startExclusiveSession(sequelize, {
-  sid, userId, accessToken, refreshToken, ipAddress, userAgent, ttlSeconds,
+  sid, userId, accessToken, refreshToken, ipAddress, userAgent, ttlSeconds, expectedPasswordHash,
 }) {
   const sessionId = sid || crypto.randomUUID()
   const tokenHash = hashToken(accessToken)
@@ -52,6 +53,21 @@ async function startExclusiveSession(sequelize, {
     await sequelize.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, {
       bind: [`session:${userId}`], transaction: t,
     })
+
+    // Password-reset guard: the credential must still be the one that was
+    // verified before this session is allowed to exist. Password reset takes
+    // the same advisory lock, so the two operations cannot interleave.
+    if (expectedPasswordHash !== undefined) {
+      const [users] = await sequelize.query(
+        `SELECT password_hash FROM users WHERE id = $1 AND deleted_at IS NULL`,
+        { bind: [userId], transaction: t }
+      )
+      const currentHash = users[0]?.password_hash
+      if (!currentHash || currentHash !== expectedPasswordHash) {
+        throw new AppError(401, 'Password changed, please login again')
+      }
+    }
+
     const [old] = await sequelize.query(
       `SELECT id FROM auth_sessions WHERE user_id = $1 AND revoked_at IS NULL`,
       { bind: [userId], transaction: t }
@@ -131,6 +147,47 @@ async function isRefreshTokenActive(sequelize, refreshToken, sid) {
   }
 }
 
+/**
+ * Revoke every session for a user. Intended to run inside the caller's
+ * transaction alongside a password change, so the credential update and
+ * session revocation commit or roll back together.
+ *
+ * Returns every session id ever seen for the user (not just the ones revoked
+ * now) so cache invalidation can be retried safely after a partial failure.
+ */
+async function revokeAllUserSessions(sequelize, userId, { transaction } = {}) {
+  // Same key as startExclusiveSession: a concurrent login either finishes
+  // before this revocation (and is then revoked too) or observes the new
+  // password hash when it later tries to issue a session.
+  await sequelize.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, {
+    bind: [`session:${userId}`], transaction,
+  })
+  const queryOpts = { bind: [userId], transaction }
+  const [rows] = await sequelize.query(
+    `SELECT id FROM auth_sessions WHERE user_id = $1 FOR UPDATE`,
+    queryOpts
+  )
+  const sessionIds = rows.map((r) => r.id)
+  const now = new Date()
+  await sequelize.query(
+    `UPDATE auth_sessions SET revoked_at = $2, updated_at = $2
+     WHERE user_id = $1 AND revoked_at IS NULL`,
+    { bind: [userId, now], transaction }
+  )
+  return sessionIds
+}
+
+/**
+ * Strict verdict-cache eviction. Unlike redisDel(), this rejects on Redis
+ * failure so callers never report a successful revocation while an old
+ * "active" verdict may still be cached.
+ */
+async function invalidateSessionVerdicts(sessionIds = []) {
+  const keys = [...new Set(sessionIds)].filter(Boolean).map(cacheKey)
+  if (keys.length === 0) return
+  await getRedisClient().del(...keys)
+}
+
 /** Called on refresh: rotate the stored access-token hash + touch last_used_at. */
 async function touchSessionAfterRefresh(sequelize, sid, newAccessToken) {
   try {
@@ -169,4 +226,6 @@ module.exports = {
   isRefreshTokenActive,
   touchSessionAfterRefresh,
   revokeSession,
+  revokeAllUserSessions,
+  invalidateSessionVerdicts,
 }

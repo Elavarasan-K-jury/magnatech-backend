@@ -1,7 +1,8 @@
 'use strict'
 
-const { verifyToken } = require('@aerospace/shared-utils')
+const { verifyToken, isSessionActive } = require('@aerospace/shared-utils')
 const { config } = require('../config')
+const sequelize = require('../config/database')
 
 function errorHandler(err, req, res, _next) {
   // body-parser rejects malformed JSON (entity.parse.failed → 400) or an
@@ -16,14 +17,17 @@ function errorHandler(err, req, res, _next) {
   res.status(statusCode).json({ success: false, message })
 }
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   try {
     const authHeader = req.headers.authorization
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ success: false, message: 'Authentication required' })
     }
     const decoded = verifyToken(authHeader.split(' ')[1], config.jwt.secret)
-    req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: decoded.permissions || [] }
+    if (!decoded.sid || !(await isSessionActive(sequelize, decoded.sid))) {
+      return res.status(401).json({ success: false, message: 'Session expired, please login again' })
+    }
+    req.user = { id: decoded.id, email: decoded.email, roleSlug: decoded.roleSlug || '', permissions: decoded.permissions || [], sid: decoded.sid }
     next()
   } catch {
     res.status(401).json({ success: false, message: 'Invalid or expired token' })

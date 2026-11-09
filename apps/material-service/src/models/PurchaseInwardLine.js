@@ -13,6 +13,7 @@ PurchaseInwardLine.init(
     revision: { type: DataTypes.STRING(50), allowNull: true },
     quantityOrdered: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'quantity_ordered' },
     quantityReceived: { type: DataTypes.DECIMAL(15, 4), allowNull: false, field: 'quantity_received' },
+    unit: { type: DataTypes.STRING(50), allowNull: true },
     requiredDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'required_date' },
     inspectionStatus: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'pending', field: 'inspection_status' },
     quantityAccepted: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'quantity_accepted' },

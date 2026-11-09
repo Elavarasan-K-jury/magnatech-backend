@@ -26,6 +26,7 @@ User.init(
     allowedIps: { type: DataTypes.JSONB, allowNull: true, defaultValue: [], field: 'allowed_ips' },
     ipRestrictionEnabled: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'ip_restriction_enabled' },
     whatsappSupportVisible: { type: DataTypes.BOOLEAN, defaultValue: false, field: 'whatsapp_support_visible' },
+    mustChangePassword: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'must_change_password' },
   },
   { sequelize, tableName: 'users', paranoid: true, indexes: [{ unique: true, fields: ['email'] }, { unique: true, fields: ['employee_code'] }] }
 )

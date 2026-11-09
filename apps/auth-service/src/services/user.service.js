@@ -1,7 +1,8 @@
-const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog } = require('../models')
+const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog, sequelize } = require('../models')
 const { Op } = require('sequelize')
-const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations, emitEvent } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations, emitEvent, revokeAllUserSessions, invalidateSessionVerdicts } = require('@aerospace/shared-utils')
 const { getChildrenOf } = require('../utils/permission-tree')
+const { generateTemporaryPassword } = require('../utils/tempPassword')
 
 async function invalidateUserPermsCache(userId) {
   if (userId) await redisDel(`perms:${userId}`)
@@ -95,15 +96,17 @@ class UserService {
       }
     }
 
-    const passwordHash = await hashPassword(data.password || 'Temp@123456')
-    const { permissionActions, permissionIds, ...userData } = data
+    const providedPassword = data.password || null
+    const temporaryPassword = providedPassword || generateTemporaryPassword()
+    const passwordHash = await hashPassword(temporaryPassword)
+    const { permissionActions, permissionIds, password, ...userData } = data
 
     const role = await Role.findByPk(userData.roleId, {
       include: [{ association: 'permissions', attributes: ['module'] }],
     })
     const roleHasAllAccess = role?.permissions?.some((p) => p.module === 'All')
 
-    const user = await User.create({ ...userData, passwordHash })
+    const user = await User.create({ ...userData, passwordHash, mustChangePassword: true })
 
     if (!roleHasAllAccess && permissionActions && permissionActions.length > 0) {
       const entries = permissionActions.map((pa) => ({
@@ -123,7 +126,11 @@ class UserService {
 
     const result = await this.findById(user.id)
     emitEvent('auth.user.created', { userId: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, roleId: user.roleId })
-    return result
+    return {
+      ...result,
+      mustChangePassword: true,
+      ...(providedPassword ? {} : { temporaryPassword }),
+    }
   }
 
   async update(id, data) {
@@ -361,9 +368,37 @@ class UserService {
   async resetPassword(id, newPassword) {
     const user = await User.findByPk(id)
     if (!user) throw new NotFoundError('User')
-    const passwordHash = await hashPassword(newPassword)
-    await user.update({ passwordHash })
-    return this.findById(user.id)
+
+    const providedPassword = newPassword || null
+    const temporaryPassword = providedPassword || generateTemporaryPassword()
+    const passwordHash = await hashPassword(temporaryPassword)
+    const transaction = await sequelize.transaction()
+    let sessionIds = []
+    try {
+      sessionIds = await revokeAllUserSessions(sequelize, id, { transaction })
+      await User.update(
+        { passwordHash, mustChangePassword: true },
+        { where: { id }, transaction }
+      )
+      await transaction.commit()
+    } catch (err) {
+      await transaction.rollback().catch(() => {})
+      throw err
+    }
+
+    try {
+      await invalidateSessionVerdicts(sessionIds)
+    } catch (err) {
+      console.error(`[auth] Session cache invalidation failed for user ${id}: ${err.name}`)
+      throw new AppError(503, 'Password reset committed but session cache invalidation failed; retry the reset')
+    }
+
+    const result = await this.findById(id)
+    return {
+      ...result,
+      mustChangePassword: true,
+      ...(providedPassword ? {} : { temporaryPassword }),
+    }
   }
 
   sanitize(user) {
@@ -380,6 +415,7 @@ class UserService {
       role: user.role || undefined,
       isActive: user.isActive,
       isVerified: user.isVerified,
+      mustChangePassword: user.mustChangePassword ?? false,
       dateOfBirth: user.dateOfBirth || undefined,
       avatarUrl: user.avatarUrl || undefined,
       aboutMe: user.aboutMe || undefined,

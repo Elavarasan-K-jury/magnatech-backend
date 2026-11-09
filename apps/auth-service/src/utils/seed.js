@@ -197,7 +197,11 @@ async function seed() {
   const superAdminRole = roleMap['system-admin']
   const adminDept = Object.values(deptMap).find((d) => d.slug === 'administration')
 
-  const superAdminPassword = await hashPassword('SuperAdmin@123')
+  const initialAdminPassword = process.env.INITIAL_ADMIN_PASSWORD
+  if (process.env.NODE_ENV === 'production' && !initialAdminPassword) {
+    throw new Error('INITIAL_ADMIN_PASSWORD must be set before seeding production')
+  }
+  const superAdminPassword = await hashPassword(initialAdminPassword || 'SuperAdmin@123')
   await User.create({
     email: 'sanjay.m@jurysoft.com',
     passwordHash: superAdminPassword,
@@ -208,6 +212,7 @@ async function seed() {
     roleId: superAdminRole.id,
     isActive: true,
     isVerified: true,
+    mustChangePassword: true,
     dateOfBirth: '1985-06-15',
   })
 
@@ -231,6 +236,7 @@ async function seed() {
       roleId: roleMap[u.roleSlug].id,
       isActive: true,
       isVerified: true,
+      mustChangePassword: true,
       dateOfBirth: u.dateOfBirth,
     })
   }

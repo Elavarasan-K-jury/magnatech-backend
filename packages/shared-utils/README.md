@@ -6,7 +6,7 @@ Shared utilities for all ERP microservices.
 
 ```js
 const {
-  hashPassword, verifyPassword,   // bcryptjs wrappers
+  hashPassword, verifyPassword, needsPasswordRehash,  // Argon2id + bcrypt compatibility
   signToken, verifyToken,         // JWT sign/verify
   sendSuccess, sendError, sendPaginated,  // Express response helpers
   AppError, NotFoundError, UnauthorizedError, ForbiddenError, ValidationError,  // Error classes

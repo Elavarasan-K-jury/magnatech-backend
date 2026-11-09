@@ -376,6 +376,12 @@ class QualityService {
 
   async createIncomingInspection(data) {
     const { lines, ...headerData } = data
+    const inspectedQty = Number(headerData.quantityInspected) || 0
+    const acceptedQty = Number(headerData.quantityAccepted) || 0
+    const rejectedQty = Number(headerData.quantityRejected) || 0
+    if (acceptedQty + rejectedQty > inspectedQty) {
+      throw new ValidationError('Accepted + rejected cannot exceed inspected quantity')
+    }
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')
@@ -405,6 +411,12 @@ class QualityService {
   async updateIncomingInspection(id, data) {
     const { lines, ...headerData } = data
     const insp = await this.findIncomingInspectionById(id)
+    const inspectedQty = Number(headerData.quantityInspected ?? insp.quantityInspected) || 0
+    const acceptedQty = Number(headerData.quantityAccepted ?? insp.quantityAccepted) || 0
+    const rejectedQty = Number(headerData.quantityRejected ?? insp.quantityRejected) || 0
+    if (acceptedQty + rejectedQty > inspectedQty) {
+      throw new ValidationError('Accepted + rejected cannot exceed inspected quantity')
+    }
     if (lines && lines.length) {
       const plan = await QualityPlan.findByPk(lines[0].qualityPlanId)
       if (!plan) throw new ValidationError('Quality plan not found for the selected lines')

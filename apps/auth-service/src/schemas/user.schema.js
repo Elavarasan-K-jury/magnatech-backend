@@ -15,6 +15,7 @@ const User = z.object({
   role: z.object({ id: z.string().uuid(), name: z.string(), slug: z.string() }).nullable().optional(),
   isActive: z.boolean().optional(),
   isVerified: z.boolean().optional(),
+  mustChangePassword: z.boolean().optional(),
   lastLoginAt: z.string().datetime().nullable().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
@@ -264,7 +265,7 @@ registry.registerPath({
 })
 
 const ResetPasswordInput = z.object({
-  password: z.string().min(8).max(128).openapi({ example: 'NewPass@123' }),
+  password: z.string().min(8).max(128).optional().openapi({ example: 'NewPass@123' }),
 }).openapi('ResetPasswordInput')
 
 module.exports = { User, CreateUserInput, UpdateUserInput, RoleIdInput, DepartmentIdInput, ResetPasswordInput }

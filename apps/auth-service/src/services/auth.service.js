@@ -1,12 +1,18 @@
 const {
-  hashPassword, verifyPassword, signToken, verifyToken, AppError, NotFoundError,
+  hashPassword, verifyPassword, needsPasswordRehash, signToken, verifyToken, AppError, NotFoundError,
   redisSet, redisGet, redisDel,
   startExclusiveSession, isRefreshTokenActive, touchSessionAfterRefresh, revokeSession,
+  revokeAllUserSessions, invalidateSessionVerdicts,
 } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const { User, RolePermission, Permission, LoginLog, UserPermission, sequelize } = require('../models')
 const { Op } = require('sequelize')
 const { expandSlugs } = require('../utils/permission-tree')
+const {
+  checkLoginAllowed, recordLoginFailure, clearLoginFailures,
+  consumeOtpSend, checkOtpVerifyAllowed, recordOtpVerifyFailure, clearOtpVerifyFailures,
+} = require('../utils/authThrottle')
+const { createPasswordChangeToken, consumePasswordChangeToken } = require('../utils/passwordChangeToken')
 
 const OTP_TTL_SECONDS = 300
 const PERMS_CACHE_TTL_SECONDS = 300
@@ -64,21 +70,84 @@ class AuthService {
     return { user: enriched, ...tokens }
   }
 
+  async _migratePasswordHashIfNeeded(user, password) {
+    if (!needsPasswordRehash(user.passwordHash)) return user.passwordHash
+
+    let affected = 0
+    let migratedHash
+    try {
+      migratedHash = await hashPassword(password)
+      const result = await User.update(
+        { passwordHash: migratedHash },
+        { where: { id: user.id, passwordHash: user.passwordHash } }
+      )
+      affected = Array.isArray(result) ? result[0] : result
+    } catch (err) {
+      console.error(`[auth] Password hash migration failed for user ${user.id}: ${err.name}`)
+      throw new AppError(503, 'Authentication temporarily unavailable')
+    }
+
+    if (affected > 0) return migratedHash
+
+    let latest
+    try {
+      latest = await User.findByPk(user.id, { attributes: ['passwordHash'] })
+    } catch (err) {
+      console.error(`[auth] Password hash re-read failed for user ${user.id}: ${err.name}`)
+      throw new AppError(503, 'Authentication temporarily unavailable')
+    }
+
+    if (!latest || !latest.passwordHash) {
+      throw new AppError(401, 'Invalid email or password')
+    }
+
+    const stillValid = await verifyPassword(password, latest.passwordHash)
+    if (!stillValid) {
+      throw new AppError(401, 'Invalid email or password')
+    }
+
+    return latest.passwordHash
+  }
+
+  async _forcedPasswordChangeResult(user, meta, method, passwordHash = user.passwordHash) {
+    const enriched = await this._enrichUser(user)
+    const { token, expiresIn } = await createPasswordChangeToken({ id: user.id, passwordHash })
+    await this._logLogin(user.id, user.email, method, meta)
+    return {
+      user: enriched,
+      mustChangePassword: true,
+      changeToken: token,
+      changeTokenExpiresIn: expiresIn,
+    }
+  }
+
   async login(email, password, meta = {}) {
+    await checkLoginAllowed(email)
+
     const user = await User.findOne({
       where: { email },
       include: [{ association: 'role', attributes: ['slug'] }],
     })
-    if (!user) {
+    if (!user || !user.isActive) {
+      await recordLoginFailure(email)
       throw new AppError(401, 'Invalid email or password')
     }
-    if (!user.isActive) throw new AppError(403, 'Account is deactivated')
 
     const valid = await verifyPassword(password, user.passwordHash)
-    if (!valid) throw new AppError(401, 'Invalid email or password')
+    if (!valid) {
+      await recordLoginFailure(email)
+      throw new AppError(401, 'Invalid email or password')
+    }
+
+    const verifiedPasswordHash = await this._migratePasswordHashIfNeeded(user, password)
 
     await user.update({ lastLoginAt: new Date() })
-    const tokens = await this.generateTokensWithPerms(user, meta)
+    await clearLoginFailures(email)
+    if (user.mustChangePassword) {
+      return this._forcedPasswordChangeResult(user, meta, 'password', verifiedPasswordHash)
+    }
+
+    const tokens = await this.generateTokensWithPerms(user, meta, { expectedPasswordHash: verifiedPasswordHash })
     const enriched = await this._enrichUser(user)
     await this._logLogin(user.id, user.email, 'password', meta)
 
@@ -318,9 +387,11 @@ class AuthService {
   }
 
   async sendOtp(email) {
+    await consumeOtpSend(email)
+
     const user = await User.findOne({ where: { email } })
-    if (!user) throw new AppError(404, 'No account found with this email')
-    if (!user.isActive) throw new AppError(403, 'Account is deactivated')
+    // Never reveal whether the address exists or is active.
+    if (!user || !user.isActive) return true
 
     const otp = '282828'
     await redisSet(`otp:${email}`, otp, OTP_TTL_SECONDS)
@@ -329,29 +400,79 @@ class AuthService {
   }
 
   async otpLogin(email, otp, meta = {}) {
+    await checkOtpVerifyAllowed(email)
+
     const stored = await redisGet(`otp:${email}`)
-    if (!stored) throw new AppError(401, 'OTP expired — request a new one')
-    if (stored !== String(otp)) {
-      throw new AppError(401, 'Invalid OTP')
+    if (!stored || stored !== String(otp)) {
+      await recordOtpVerifyFailure(email)
+      throw new AppError(401, 'Invalid or expired OTP')
     }
+    await clearOtpVerifyFailures(email)
     await redisDel(`otp:${email}`)
 
     const user = await User.findOne({
       where: { email },
       include: [{ association: 'role', attributes: ['slug'] }],
     })
-    if (!user) throw new AppError(401, 'Invalid email')
-    if (!user.isActive) throw new AppError(403, 'Account is deactivated')
+    if (!user || !user.isActive) {
+      await recordLoginFailure(email)
+      throw new AppError(401, 'Invalid email or password')
+    }
 
     await user.update({ lastLoginAt: new Date() })
-    const tokens = await this.generateTokensWithPerms(user, meta)
+    if (user.mustChangePassword) {
+      return this._forcedPasswordChangeResult(user, meta, 'otp')
+    }
+
+    const tokens = await this.generateTokensWithPerms(user, meta, { expectedPasswordHash: user.passwordHash })
     const enriched = await this._enrichUser(user)
     await this._logLogin(user.id, user.email, 'otp', meta)
 
     return { user: enriched, ...tokens }
   }
 
-  async generateTokensWithPerms(user, meta = {}) {
+  async changePassword(changeToken, newPassword) {
+    const pending = await consumePasswordChangeToken(changeToken)
+    if (!pending) {
+      throw new AppError(401, 'Password change session expired, please login again')
+    }
+
+    const passwordHash = await hashPassword(newPassword)
+    const transaction = await sequelize.transaction()
+    let sessionIds = []
+    try {
+      sessionIds = await revokeAllUserSessions(sequelize, pending.userId, { transaction })
+      const user = await User.findByPk(pending.userId, { transaction })
+      if (
+        !user ||
+        !user.isActive ||
+        !user.mustChangePassword ||
+        user.passwordHash !== pending.passwordHash
+      ) {
+        throw new AppError(401, 'Password change session expired, please login again')
+      }
+
+      await User.update(
+        { passwordHash, mustChangePassword: false },
+        { where: { id: user.id }, transaction }
+      )
+      await transaction.commit()
+    } catch (err) {
+      await transaction.rollback().catch(() => {})
+      throw err
+    }
+
+    try {
+      await invalidateSessionVerdicts(sessionIds)
+    } catch (err) {
+      console.error(`[auth] Session cache invalidation failed for user ${pending.userId}: ${err.name}`)
+      throw new AppError(503, 'Password changed but session cache invalidation failed; login again')
+    }
+
+    return { success: true }
+  }
+
+  async generateTokensWithPerms(user, meta = {}, { expectedPasswordHash } = {}) {
     const permissions = await this.getUserPermissions(user.id)
     let roleSlug = user.role?.slug
     if (!roleSlug) {
@@ -384,6 +505,7 @@ class AuthService {
       ipAddress: meta.ip || null,
       userAgent: meta.userAgent || null,
       ttlSeconds: refreshTokenTtlSeconds(),
+      expectedPasswordHash,
     })
 
     return { accessToken, refreshToken }
@@ -425,6 +547,7 @@ class AuthService {
       roleSlug: user.role?.slug || '',
       isActive: user.isActive,
       isVerified: user.isVerified,
+      mustChangePassword: user.mustChangePassword ?? false,
       dateOfBirth: user.dateOfBirth || undefined,
       avatarUrl: user.avatarUrl || undefined,
       aboutMe: user.aboutMe || undefined,

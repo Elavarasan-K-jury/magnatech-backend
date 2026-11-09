@@ -39,6 +39,13 @@ class AuthController {
     } catch (error) { next(error) }
   }
 
+  async changePassword(req, res, next) {
+    try {
+      const result = await authService.changePassword(req.body.changeToken, req.body.newPassword)
+      sendSuccess(res, result, 'Password changed successfully')
+    } catch (error) { next(error) }
+  }
+
   async refreshToken(req, res, next) {
     try {
       const { refreshToken } = req.body

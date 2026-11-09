@@ -63,7 +63,7 @@ A permission with `module = 'All'` grants **full system access** regardless of i
 
 ```
 POST /api/auth/login
-  → verify email + password (bcrypt)
+  → verify email + password (Argon2id; legacy bcrypt verified then rehashed)
   → load user with role
   → getUserPermissions(userId):
       1. Check Redis cache (5-min TTL): perms:{userId}
@@ -184,7 +184,7 @@ This overrides the role-level permission for that specific user.
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                        LOGIN                                │
-│  email + password → verify bcrypt → load user + role        │
+│  email + password → Argon2id/bcrypt verify → load user+role │
 │  → getUserPermissions() → merge role + user perms           │
 │  → JWT { id, permissions[], allAccess }                     │
 └──────────────────────────┬──────────────────────────────────┘
@@ -332,7 +332,7 @@ This overrides the role-level permission for that specific user.
 
 | Feature | Implementation |
 |---------|---------------|
-| Password hashing | bcrypt, 12 salt rounds |
+| Password hashing | Argon2id (m=19456 KiB, t=2, p=1); bcrypt cost 10 verified only for legacy migration |
 | JWT tokens | Short-lived access + 7-day refresh |
 | Refresh token rotation | New refresh token on each refresh |
 | IP whitelisting | Per-user IP restriction |

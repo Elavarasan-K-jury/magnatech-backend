@@ -678,6 +678,7 @@ class MaterialService {
     }
     if (poLine) {
       if (line.quantityOrdered == null) line.quantityOrdered = poLine.quantity
+      if (!line.unit) line.unit = poLine.unit
       if (!line.description) line.description = poLine.description
       if (!line.revision) line.revision = poLine.revision
       if (!line.make) line.make = poLine.make
@@ -741,14 +742,18 @@ class MaterialService {
         if (stockDelta !== 0) {
           const [entry] = await StockRegister.findOrCreate({
             where: { partNumber: line.partNumber || '', make: line.make || null, manufacturer: line.manufacturer || null },
-            defaults: { partNumber: line.partNumber || '', description: line.description, currentStock: 0, make: line.make || null, manufacturer: line.manufacturer || null },
+            defaults: { partNumber: line.partNumber || '', description: line.description, unit: line.unit || null, currentStock: 0, make: line.make || null, manufacturer: line.manufacturer || null },
             transaction: tx,
           })
           const newStock = (Number(entry.currentStock) || 0) + stockDelta
           if (newStock < 0) {
             throw new AppError(400, `Insufficient stock for ${line.partNumber || 'part'} to apply inspection correction`)
           }
-          await entry.update({ currentStock: newStock, lastUpdated: new Date() }, { transaction: tx })
+          await entry.update({
+            currentStock: newStock,
+            unit: entry.unit || line.unit || null,
+            lastUpdated: new Date(),
+          }, { transaction: tx })
         }
       }
     })
@@ -1355,7 +1360,10 @@ class MaterialService {
 
     let mrNumber = rows[0].mrNumber || null
     const workOrderId = rows[0].workOrderId || null
-    const batchKey = rows[0].workOrderBatchNumber || null
+    const batchNumber = rows[0].batchNumber || null
+    const workOrderBatchNumber = rows[0].workOrderBatchNumber || null
+    const batchKey = batchNumber || workOrderBatchNumber
+    const batchField = batchNumber ? 'batchNumber' : 'workOrderBatchNumber'
     const productPartNo = rows[0].productPartNo || null
 
     const seen = new Set()
@@ -1372,7 +1380,7 @@ class MaterialService {
 
     if (batchKey && productPartNo) {
       const existingForBatch = await MaterialRequirement.findAll({
-        where: { workOrderBatchNumber: batchKey, productPartNo },
+        where: { [batchField]: batchKey, productPartNo },
         order: [['createdAt', 'ASC']],
       })
       if (existingForBatch.length > 0) {
@@ -1408,6 +1416,7 @@ class MaterialService {
               await hit.update({
                 mrNumber,
                 workOrderId: row.workOrderId ?? hit.workOrderId,
+                workOrderBatchNumber: row.workOrderBatchNumber ?? hit.workOrderBatchNumber,
                 workOrderDate: row.workOrderDate ?? hit.workOrderDate,
                 batchNumber: row.batchNumber ?? hit.batchNumber,
                 quantityRequired: row.quantityRequired ?? hit.quantityRequired,
@@ -1467,7 +1476,7 @@ class MaterialService {
       }
     } else if (batchKey && !mrNumber) {
       const existing = await MaterialRequirement.findOne({
-        where: { workOrderBatchNumber: batchKey, productPartNo: uniqueRows[0].productPartNo || null },
+        where: { [batchField]: batchKey, productPartNo: uniqueRows[0].productPartNo || null },
       })
       if (existing) return []
     }

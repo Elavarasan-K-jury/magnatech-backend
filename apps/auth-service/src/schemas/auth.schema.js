@@ -265,4 +265,37 @@ registry.registerPath({
   },
 })
 
-module.exports = { UserProfile, LoginInput, LoginResponse, RegisterInput, RegisterResponse, OtpSendInput, OtpVerifyInput, RefreshTokenInput, UpdateProfileInput }
+const SimpleResponse = z.object({
+  success: z.boolean(),
+  message: z.string(),
+  data: z.any().optional(),
+}).openapi('SimpleResponse')
+
+const ChangePasswordInput = z.object({
+  changeToken: z.string().min(20).max(500).openapi({ example: 'one-time-opaque-token' }),
+  newPassword: z.string().min(8).max(128).openapi({ example: 'NewPass@123' }),
+}).openapi('ChangePasswordInput')
+
+registry.registerPath({
+  method: 'post',
+  path: '/auth/change-password',
+  tags: ['Auth'],
+  summary: 'Complete a forced password change using the one-time login token',
+  request: {
+    body: {
+      content: { 'application/json': { schema: ChangePasswordInput } },
+    },
+  },
+  responses: {
+    200: {
+      description: 'Password changed; sign in again with the new password',
+      content: { 'application/json': { schema: SimpleResponse } },
+    },
+    401: {
+      description: 'Change token expired or invalid',
+      content: { 'application/json': { schema: ErrorResponse } },
+    },
+  },
+})
+
+module.exports = { UserProfile, LoginInput, LoginResponse, RegisterInput, RegisterResponse, OtpSendInput, OtpVerifyInput, RefreshTokenInput, UpdateProfileInput, ChangePasswordInput }

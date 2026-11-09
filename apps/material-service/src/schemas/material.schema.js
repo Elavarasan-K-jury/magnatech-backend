@@ -104,6 +104,7 @@ const POItemInput = z.object({
   description: z.string().nullish(),
   revision: z.string().nullish(),
   quantity: z.number().positive(),
+  unit: z.string().max(50).nullish(),
   requiredDate: z.string().nullish(),
   note: z.string().nullish(),
   unitPrice: z.number().min(0).nullish(),
@@ -323,6 +324,7 @@ const PurchaseInwardLineInput = z.object({
   revision: z.string().nullable().nullish(),
   quantityOrdered: z.number().nonnegative().nullable().nullish(),
   quantityReceived: z.number().positive(),
+  unit: z.string().max(50).nullable().nullish(),
   requiredDate: z.string().nullable().nullish(),
   heatCode: z.string().max(100).nullable().nullish(),
 })

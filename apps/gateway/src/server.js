@@ -25,30 +25,56 @@ app.use(morgan('dev'))
 
 const redisClient = getRedisClient(config.redis?.url)
 
-const rateLimitEnabled = (process.env.RATE_LIMIT_ENABLED || 'false').toLowerCase() === 'true'
+const rateLimitEnabled = process.env.RATE_LIMIT_ENABLED !== undefined
+  ? process.env.RATE_LIMIT_ENABLED.toLowerCase() === 'true'
+  : process.env.NODE_ENV === 'production'
 
-const generalLimiter = rateLimit({
+const redisStore = () => new RedisStore({ sendCommand: (...args) => redisClient.call(...args) })
+const passThrough = (_req, _res, next) => next()
+const limiter = (enabled, options) => enabled
+  ? rateLimit({
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      validate: false,
+      store: redisStore(),
+      ...options,
+    })
+  : passThrough
+
+const generalLimiter = limiter(rateLimitEnabled, {
   windowMs: 15 * 60 * 1000,
   limit: parseInt(process.env.RATE_LIMIT_GENERAL || '600', 10),
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  validate: false,
   message: { success: false, message: 'Too many requests — please try again later.' },
-  store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
 })
 
-const authLimiter = rateLimit({
+// Credential endpoints only. Successful requests are not counted so normal
+// users cannot lock themselves out by logging in.
+const authLimiter = limiter(rateLimitEnabled, {
   windowMs: 10 * 60 * 1000,
   limit: parseInt(process.env.RATE_LIMIT_AUTH || '5', 10),
-  standardHeaders: 'draft-7',
-  legacyHeaders: false,
-  validate: false,
-  message: { success: false, message: 'Too many login attempts — please try again in 10 minutes.' },
-  store: new RedisStore({ sendCommand: (...args) => redisClient.call(...args) }),
+  skipSuccessfulRequests: true,
+  message: { success: false, message: 'Too many attempts — please try again later.' },
 })
 
-app.use('/api', rateLimitEnabled ? generalLimiter : (req, res, next) => next())
-app.use('/api/v1/auth', rateLimitEnabled ? authLimiter : (req, res, next) => next())
+const otpSendLimiter = limiter(rateLimitEnabled, {
+  windowMs: 15 * 60 * 1000,
+  limit: parseInt(process.env.RATE_LIMIT_OTP_SEND || '5', 10),
+  message: { success: false, message: 'Too many OTP requests — please try again later.' },
+})
+
+const refreshLimiter = limiter(rateLimitEnabled, {
+  windowMs: 10 * 60 * 1000,
+  limit: parseInt(process.env.RATE_LIMIT_REFRESH || '60', 10),
+  message: { success: false, message: 'Too many token refreshes — please try again later.' },
+})
+
+app.use('/api', generalLimiter)
+app.use('/api/v1/auth/login', authLimiter)
+app.use('/api/v1/auth/register', authLimiter)
+app.use('/api/v1/auth/otp-login', authLimiter)
+app.use('/api/v1/auth/change-password', authLimiter)
+app.use('/api/v1/auth/otp-send', otpSendLimiter)
+app.use('/api/v1/auth/refresh-token', refreshLimiter)
 
 // ---------------------------------------------------------------------------
 // Licence guard (licence.md) — exempt routes + middleware in front of every
