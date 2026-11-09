@@ -153,7 +153,19 @@ class EngineeringService {
       ]
     }
     if (productPartId) where.productPartId = { [Op.iLike]: `%${productPartId}%` }
-    if (productPartNo) where.productPartNo = productPartNo
+    if (productPartNo) {
+      const normalized = String(productPartNo).trim()
+      const basePartNo = normalized.split(' - ')[0].trim()
+      where[Op.and] = [{
+        [Op.or]: [
+          { productPartNo: { [Op.iLike]: normalized } },
+          ...(basePartNo ? [
+            { productPartNo: { [Op.iLike]: basePartNo } },
+            { productPartNo: { [Op.iLike]: `${basePartNo} - %` } },
+          ] : []),
+        ],
+      }]
+    }
     const offset = (page - 1) * limit
     const { rows, count } = await BOM.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
