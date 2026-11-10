@@ -1034,6 +1034,13 @@ class MaterialService {
     return requirement
   }
 
+  async refreshRequirementShortage(requirementId) {
+    if (!requirementId) return
+    const requirement = await MaterialRequirement.findByPk(requirementId)
+    if (!requirement) return
+    await shortageService.evaluateRequirements(requirement).catch((e) => console.error('[shortage] refreshRequirement:', e.message))
+  }
+
   async applyStockDelta(partNumber, description, delta, tx, extra = {}) {
     if (!partNumber) return null
     const where = { partNumber }
@@ -1068,6 +1075,7 @@ class MaterialService {
       }
       return created
     })
+    await this.refreshRequirementShortage(data.mrRequirementId)
     return issue
   }
 
@@ -1080,6 +1088,7 @@ class MaterialService {
   async updateMaterialIssue(id, data) {
     const issue = await this.findMaterialIssueById(id)
     const oldQty = Number(issue.quantityIssued) || 0
+    const previousRequirementId = issue.mrRequirementId
     await sequelize.transaction(async (tx) => {
       await issue.update(data, { transaction: tx })
       const newQty = data.quantityIssued != null ? Number(data.quantityIssued) : oldQty
@@ -1093,12 +1102,17 @@ class MaterialService {
         }
       }
     })
+    await this.refreshRequirementShortage(previousRequirementId)
+    if (data.mrRequirementId && data.mrRequirementId !== previousRequirementId) {
+      await this.refreshRequirementShortage(data.mrRequirementId)
+    }
     return issue
   }
 
   async deleteMaterialIssue(id) {
     const issue = await this.findMaterialIssueById(id)
     const qty = Number(issue.quantityIssued) || 0
+    const requirementId = issue.mrRequirementId
     await sequelize.transaction(async (tx) => {
       await issue.destroy({ transaction: tx })
       if (qty > 0) await this.applyStockDelta(issue.partNumber, issue.description, qty, tx, { make: issue.make, manufacturer: issue.manufacturer })
@@ -1111,6 +1125,7 @@ class MaterialService {
         }
       }
     })
+    await this.refreshRequirementShortage(requirementId)
     return { id }
   }
 
@@ -1524,14 +1539,27 @@ class MaterialService {
 
   async updateMaterialRequirement(id, data) {
     const requirement = await this.findMaterialRequirementById(id)
+    const previousWorkOrderId = requirement.workOrderId
+    const previousPartNumber = requirement.componentPartNo
     await requirement.update(data)
+    if (previousWorkOrderId && previousPartNumber &&
+      (previousWorkOrderId !== requirement.workOrderId || previousPartNumber !== requirement.componentPartNo)) {
+      await shortageService.evaluateWorkOrderPart(previousWorkOrderId, previousPartNumber)
+        .catch((e) => console.error('[shortage] update previous pair:', e.message))
+    }
     return requirement
   }
 
   async deleteMaterialRequirement(id) {
     const requirement = await this.findMaterialRequirementById(id)
+    const workOrderId = requirement.workOrderId
+    const partNumber = requirement.componentPartNo
     await requirement.destroy()
-    await shortageService.deleteForRequirement(id).catch((e) => console.error('[shortage] delete:', e.message))
+    if (workOrderId && partNumber) {
+      await shortageService.evaluateWorkOrderPart(workOrderId, partNumber).catch((e) => console.error('[shortage] delete:', e.message))
+    } else {
+      await shortageService.deleteForRequirement(id).catch((e) => console.error('[shortage] delete:', e.message))
+    }
     return { id }
   }
 
