@@ -1025,12 +1025,34 @@ class MaterialService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
-  async syncRequirementStatus(requirement, tx) {
-    const issued = Number(requirement.issuedQuantity) || 0
+  async findRequirementForIssue(data, tx) {
+    if (data.mrRequirementId) {
+      const byId = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
+      if (byId) return byId
+    }
+    if (!data.mrNumber || !data.partNumber) return null
+    const candidates = await MaterialRequirement.findAll({
+      where: { mrNumber: data.mrNumber, componentPartNo: data.partNumber },
+      order: [['createdAt', 'ASC']],
+      transaction: tx,
+    })
+    return candidates.length === 1 ? candidates[0] : null
+  }
+
+  async recalculateRequirement(requirementId, tx) {
+    if (!requirementId) return null
+    const options = { transaction: tx }
+    if (tx) options.lock = tx.LOCK.UPDATE
+    const requirement = await MaterialRequirement.findByPk(requirementId, options)
+    if (!requirement) return null
+    const issuedSum = await MaterialIssue.sum('quantityIssued', {
+      where: { mrRequirementId: requirementId },
+      transaction: tx,
+    })
+    const issued = Number(issuedSum) || 0
     const required = Number(requirement.quantityTotal) || Number(requirement.quantityRequired) || 0
-    await requirement.update({
-      status: issued >= required ? 'Issued' : issued > 0 ? 'Partial' : 'Open',
-    }, tx ? { transaction: tx } : undefined)
+    const status = issued >= required ? 'Issued' : issued > 0 ? 'Partial' : 'Open'
+    await requirement.update({ issuedQuantity: issued, status }, { transaction: tx })
     return requirement
   }
 
@@ -1062,20 +1084,16 @@ class MaterialService {
 
   async createMaterialIssue(data) {
     const issue = await sequelize.transaction(async (tx) => {
-      const created = await MaterialIssue.create(data, { transaction: tx })
+      const payload = { ...data }
+      const requirement = await this.findRequirementForIssue(payload, tx)
+      if (requirement) payload.mrRequirementId = requirement.id
+      const created = await MaterialIssue.create(payload, { transaction: tx })
       const qty = Number(created.quantityIssued) || 0
       if (qty > 0) await this.applyStockDelta(created.partNumber, created.description, -qty, tx, { make: created.make, manufacturer: created.manufacturer })
-      if (data.mrRequirementId) {
-        const requirement = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
-        if (requirement) {
-          const issued = (Number(requirement.issuedQuantity) || 0) + qty
-          await requirement.update({ issuedQuantity: issued }, { transaction: tx })
-          await this.syncRequirementStatus(requirement, tx)
-        }
-      }
+      if (requirement) await this.recalculateRequirement(requirement.id, tx)
       return created
     })
-    await this.refreshRequirementShortage(data.mrRequirementId)
+    await this.refreshRequirementShortage(issue.mrRequirementId)
     return issue
   }
 
@@ -1088,23 +1106,36 @@ class MaterialService {
   async updateMaterialIssue(id, data) {
     const issue = await this.findMaterialIssueById(id)
     const oldQty = Number(issue.quantityIssued) || 0
-    const previousRequirementId = issue.mrRequirementId
+    let previousRequirementId = null
+    let nextRequirementId = null
     await sequelize.transaction(async (tx) => {
-      await issue.update(data, { transaction: tx })
+      const previousRequirement = await this.findRequirementForIssue({
+        mrRequirementId: issue.mrRequirementId,
+        mrNumber: issue.mrNumber,
+        partNumber: issue.partNumber,
+      }, tx)
+      previousRequirementId = previousRequirement?.id || null
+
+      const nextRequirement = await this.findRequirementForIssue({
+        mrRequirementId: data.mrRequirementId,
+        mrNumber: data.mrNumber ?? issue.mrNumber,
+        partNumber: data.partNumber ?? issue.partNumber,
+      }, tx)
+      nextRequirementId = nextRequirement?.id || null
+
+      const payload = { ...data }
+      if (nextRequirementId) payload.mrRequirementId = nextRequirementId
+      await issue.update(payload, { transaction: tx })
       const newQty = data.quantityIssued != null ? Number(data.quantityIssued) : oldQty
       if (newQty !== oldQty) await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
-      if (data.mrRequirementId) {
-        const requirement = await MaterialRequirement.findByPk(data.mrRequirementId, { transaction: tx })
-        if (requirement) {
-          const issued = Math.max(0, (Number(requirement.issuedQuantity) || 0) + newQty - oldQty)
-          await requirement.update({ issuedQuantity: issued }, { transaction: tx })
-          await this.syncRequirementStatus(requirement, tx)
-        }
+      if (previousRequirementId) await this.recalculateRequirement(previousRequirementId, tx)
+      if (nextRequirementId && nextRequirementId !== previousRequirementId) {
+        await this.recalculateRequirement(nextRequirementId, tx)
       }
     })
     await this.refreshRequirementShortage(previousRequirementId)
-    if (data.mrRequirementId && data.mrRequirementId !== previousRequirementId) {
-      await this.refreshRequirementShortage(data.mrRequirementId)
+    if (nextRequirementId && nextRequirementId !== previousRequirementId) {
+      await this.refreshRequirementShortage(nextRequirementId)
     }
     return issue
   }
@@ -1112,18 +1143,17 @@ class MaterialService {
   async deleteMaterialIssue(id) {
     const issue = await this.findMaterialIssueById(id)
     const qty = Number(issue.quantityIssued) || 0
-    const requirementId = issue.mrRequirementId
+    let requirementId = null
     await sequelize.transaction(async (tx) => {
+      const requirement = await this.findRequirementForIssue({
+        mrRequirementId: issue.mrRequirementId,
+        mrNumber: issue.mrNumber,
+        partNumber: issue.partNumber,
+      }, tx)
+      requirementId = requirement?.id || null
       await issue.destroy({ transaction: tx })
       if (qty > 0) await this.applyStockDelta(issue.partNumber, issue.description, qty, tx, { make: issue.make, manufacturer: issue.manufacturer })
-      if (issue.mrRequirementId) {
-        const requirement = await MaterialRequirement.findByPk(issue.mrRequirementId, { transaction: tx })
-        if (requirement) {
-          const issued = Math.max(0, (Number(requirement.issuedQuantity) || 0) - qty)
-          await requirement.update({ issuedQuantity: issued }, { transaction: tx })
-          await this.syncRequirementStatus(requirement, tx)
-        }
-      }
+      if (requirementId) await this.recalculateRequirement(requirementId, tx)
     })
     await this.refreshRequirementShortage(requirementId)
     return { id }
