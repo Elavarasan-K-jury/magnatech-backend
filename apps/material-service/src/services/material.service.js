@@ -8,7 +8,7 @@ const {
   PurchaseInward, PurchaseInwardLine, Location,
   sequelize,
 } = require('../models')
-const { AppError, NotFoundError, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, getPlantCode, getPlantSqlFilter, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
 const { shortageService } = require('./shortage.service')
 
 class MaterialService {
@@ -431,15 +431,16 @@ class MaterialService {
     const lines = json.lines || []
     if (!lines.length) return { ...json, deliveryStatus: 'open' }
     const lineIds = lines.map((l) => l.id)
+    const plantScope = getPlantSqlFilter('pi.plant_id')
     const agg = await sequelize.query(
       `SELECT pil.purchase_order_line_id AS "lineId",
               COALESCE(SUM(pil.quantity_received), 0) AS received,
               COALESCE(SUM(pil.quantity_rejected), 0) AS rejected
        FROM purchase_inward_lines pil
        JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
-       WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL
+       WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL${plantScope.clause}
        GROUP BY pil.purchase_order_line_id`,
-      { replacements: { lineIds }, type: sequelize.QueryTypes.SELECT }
+      { replacements: { lineIds, ...plantScope.replacements }, type: sequelize.QueryTypes.SELECT }
     )
     const byLine = {}
     agg.forEach((a) => { byLine[a.lineId] = { received: parseFloat(a.received), rejected: parseFloat(a.rejected) } })
@@ -634,16 +635,17 @@ class MaterialService {
   async validateOverReceiving(lineData, excludeInwardId, tx) {
     const poLineIds = lineData.filter((l) => l.purchaseOrderLineId).map((l) => l.purchaseOrderLineId)
     if (!poLineIds.length) return
+    const plantScope = getPlantSqlFilter('pi.plant_id')
     const agg = await sequelize.query(
       `SELECT pil.purchase_order_line_id AS "lineId",
               COALESCE(SUM(pil.quantity_received), 0) AS received,
               COALESCE(SUM(pil.quantity_rejected), 0) AS rejected
        FROM purchase_inward_lines pil
        JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
-       WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL
+       WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL${plantScope.clause}
        AND pi.id != :excludeId
        GROUP BY pil.purchase_order_line_id`,
-      { replacements: { lineIds: poLineIds, excludeId: excludeInwardId || '00000000-0000-0000-0000-000000000000' }, type: sequelize.QueryTypes.SELECT, transaction: tx }
+      { replacements: { lineIds: poLineIds, excludeId: excludeInwardId || '00000000-0000-0000-0000-000000000000', ...plantScope.replacements }, type: sequelize.QueryTypes.SELECT, transaction: tx }
     )
     const receivedMap = {}
     agg.forEach((a) => { receivedMap[a.lineId] = { received: parseFloat(a.received), rejected: parseFloat(a.rejected) } })
@@ -1380,7 +1382,8 @@ class MaterialService {
         ? words[0].slice(0, 2).toUpperCase()
         : words.map(w => w[0]).join('').toUpperCase().slice(0, 2)
     }
-    const prefix = `MR-${code}-${today}-`
+    const plantCode = getPlantCode()
+    const prefix = `${plantCode ? `${plantCode}-` : ''}MR-${code}-${today}-`
     const last = await MaterialRequirement.findOne({
       where: { mrNumber: { [Op.like]: `${prefix}%` } },
       order: [['mrNumber', 'DESC']],
