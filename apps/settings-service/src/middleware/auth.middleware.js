@@ -1,4 +1,4 @@
-const { verifyToken, sendError, isSessionActive } = require('@aerospace/shared-utils')
+const { verifyToken, sendError, isSessionActive, attachPlantContext } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const sequelize = require('../config/database')
 
@@ -26,9 +26,13 @@ const authenticate = async (req, res, next) => {
       roleSlug: decoded.roleSlug || '',
       permissions: decoded.permissions || [],
       sid: decoded.sid,
+      plantIds: Array.isArray(decoded.plantIds) ? decoded.plantIds : [],
+      primaryPlantId: decoded.primaryPlantId || null,
+      plantCodes: decoded.plantCodes || {},
+      allPlants: !!decoded.allPlants,
     }
 
-    next()
+    return attachPlantContext(req, res, next)
   } catch (error) {
     return sendError(res, 'Invalid or expired token', 401)
   }
@@ -59,9 +63,13 @@ const requireSuperAdmin = async (req, res, next) => {
       roleSlug: decoded.roleSlug || '',
       permissions: perms,
       sid: decoded.sid,
+      plantIds: Array.isArray(decoded.plantIds) ? decoded.plantIds : [],
+      primaryPlantId: decoded.primaryPlantId || null,
+      plantCodes: decoded.plantCodes || {},
+      allPlants: !!decoded.allPlants,
     }
 
-    next()
+    return attachPlantContext(req, res, next)
   } catch (error) {
     return sendError(res, 'Invalid or expired token', 401)
   }

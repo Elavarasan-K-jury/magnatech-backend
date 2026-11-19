@@ -16,6 +16,8 @@ Company.init(
     gstNumber: { type: DataTypes.STRING(50), allowNull: true, field: 'gst_number' },
     email: { type: DataTypes.STRING(200), allowNull: true },
     phone: { type: DataTypes.STRING(30), allowNull: true },
+    facilityLabelSingular: { type: DataTypes.STRING(50), allowNull: false, defaultValue: 'Plant', field: 'facility_label_singular' },
+    facilityLabelPlural: { type: DataTypes.STRING(50), allowNull: false, defaultValue: 'Plants', field: 'facility_label_plural' },
   },
   { sequelize, tableName: 'companies', paranoid: true }
 )

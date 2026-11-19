@@ -6,6 +6,7 @@ class QuotationLine extends Model {}
 QuotationLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     quotationId: { type: DataTypes.UUID, allowNull: false, field: 'quotation_id' },
     productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     productNoName: { type: DataTypes.STRING(200), allowNull: false, field: 'product_no_name' },

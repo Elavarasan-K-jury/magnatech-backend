@@ -1,4 +1,5 @@
 const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog, sequelize } = require('../models')
+const { plantAssignmentService, plantAccessPayload, serializeAssignment } = require('./plantAssignment.service')
 const { Op } = require('sequelize')
 const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations, emitEvent, revokeAllUserSessions, invalidateSessionVerdicts } = require('@aerospace/shared-utils')
 const { getChildrenOf } = require('../utils/permission-tree')
@@ -59,14 +60,20 @@ class UserService {
       include: [
         { association: 'department', attributes: ['id', 'name', 'slug'] },
         { association: 'role', attributes: ['id', 'name', 'slug'] },
+        {
+          association: 'plantAssignments',
+          required: false,
+          include: [{ association: 'plant', required: false, attributes: ['id', 'name', 'code', 'city', 'state', 'country', 'isActive'] }],
+        },
       ],
       order: [['createdAt', 'DESC']],
       limit,
       offset,
+      distinct: true,
     })
 
     await decryptAssociations(rows)
-    return { users: rows.map((u) => this.sanitize(u)), total: count, page, limit }
+    return { users: rows.map((u) => this.sanitize(u, this.plantAccessFromUser(u))), total: count, page, limit }
   }
 
   async findById(id) {
@@ -74,13 +81,18 @@ class UserService {
       include: [
         { association: 'department', attributes: ['id', 'name', 'slug'] },
         { association: 'role', attributes: ['id', 'name', 'slug'] },
+        {
+          association: 'plantAssignments',
+          required: false,
+          include: [{ association: 'plant', required: false, attributes: ['id', 'name', 'code', 'city', 'state', 'country', 'isActive'] }],
+        },
       ],
     })
     if (!user) throw new NotFoundError('User')
-    return this.sanitize(user)
+    return this.sanitize(user, this.plantAccessFromUser(user))
   }
 
-  async create(data) {
+  async create(data, actorId = null) {
     const existing = await User.findOne({ where: { email: data.email }, paranoid: false })
     if (existing) {
       if (!existing.deletedAt) throw new AppError(409, 'Email already registered')
@@ -99,12 +111,17 @@ class UserService {
     const providedPassword = data.password || null
     const temporaryPassword = providedPassword || generateTemporaryPassword()
     const passwordHash = await hashPassword(temporaryPassword)
-    const { permissionActions, permissionIds, password, ...userData } = data
+    const { permissionActions, permissionIds, password, plantIds = [], primaryPlantId = null, ...userData } = data
 
     const role = await Role.findByPk(userData.roleId, {
       include: [{ association: 'permissions', attributes: ['module'] }],
     })
     const roleHasAllAccess = role?.permissions?.some((p) => p.module === 'All')
+    const selectedPlantIds = [...new Set(plantIds.filter(Boolean))]
+    if (!roleHasAllAccess && selectedPlantIds.length === 0) {
+      throw new AppError(400, 'At least one plant is required')
+    }
+    if (selectedPlantIds.length > 0) await plantAssignmentService.assertPlants(selectedPlantIds)
 
     const user = await User.create({ ...userData, passwordHash, mustChangePassword: true })
 
@@ -124,12 +141,54 @@ class UserService {
       await UserPermission.bulkCreate(entries)
     }
 
+    if (selectedPlantIds.length > 0) {
+      await plantAssignmentService.setInitialPlants(user.id, {
+        plantIds: selectedPlantIds,
+        primaryPlantId,
+        actorId,
+      })
+    }
+
     const result = await this.findById(user.id)
     emitEvent('auth.user.created', { userId: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, roleId: user.roleId })
     return {
       ...result,
       mustChangePassword: true,
       ...(providedPassword ? {} : { temporaryPassword }),
+    }
+  }
+
+  async getPlantAccess(id) {
+    await this.findById(id)
+    return plantAssignmentService.getUserPlantAccess(id)
+  }
+
+  async updatePlants(id, payload, actorId = null) {
+    await this.findById(id)
+    return plantAssignmentService.transferPlants(id, { ...payload, actorId })
+  }
+
+  async cancelScheduledPlants(id) {
+    await this.findById(id)
+    return plantAssignmentService.cancelScheduledTransfer(id)
+  }
+
+  plantAccessFromUser(user) {
+    const rows = user.plantAssignments || []
+    const now = new Date()
+    const current = rows.filter((row) => {
+      const from = new Date(row.validFrom)
+      const to = row.validTo ? new Date(row.validTo) : null
+      return from <= now && (!to || to > now) && row.plant?.isActive !== false
+    })
+    const scheduled = rows.filter((row) => row.status === 'scheduled' && new Date(row.validFrom) > now)
+    const primary = current.find((row) => row.isPrimary) || current[0]
+    return {
+      plants: current.map((row) => row.plant).filter(Boolean),
+      plantIds: current.map((row) => row.plantId),
+      primaryPlantId: primary?.plantId || null,
+      assignments: rows.map(serializeAssignment),
+      scheduledAssignments: scheduled.map(serializeAssignment),
     }
   }
 
@@ -401,7 +460,8 @@ class UserService {
     }
   }
 
-  sanitize(user) {
+  sanitize(user, plantAccess = null) {
+    const accessPayload = plantAccessPayload(plantAccess)
     return {
       id: user.id,
       email: user.email,
@@ -422,6 +482,7 @@ class UserService {
       lastLoginAt: user.lastLoginAt,
       ipRestrictionEnabled: user.ipRestrictionEnabled || false,
       whatsappSupportVisible: user.whatsappSupportVisible ?? false,
+      ...accessPayload,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     }

@@ -3,6 +3,7 @@ const sequelize = require('../config/database')
 class StockRegister extends Model {}
 StockRegister.init({
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
   partNumber: { type: DataTypes.STRING(200), allowNull: false, field: 'part_number' },
   description: { type: DataTypes.STRING(500), allowNull: true, field: 'description' },
   unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },

@@ -7,6 +7,7 @@ class PreventiveAction extends Model {}
 PreventiveAction.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     ncrId: { type: DataTypes.UUID, allowNull: true, field: 'ncr_id' },
     complaintId: { type: DataTypes.UUID, allowNull: true, field: 'complaint_id' },
     teamMember: { type: DataTypes.STRING(500), allowNull: true, field: 'team_member' },

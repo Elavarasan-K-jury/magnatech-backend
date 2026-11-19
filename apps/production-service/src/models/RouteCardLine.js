@@ -7,6 +7,7 @@ class RouteCardLine extends Model {}
 RouteCardLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     routeCardId: { type: DataTypes.UUID, allowNull: false, field: 'route_card_id' },
     sequenceNo: { type: DataTypes.INTEGER, allowNull: false, field: 'sequence_no' },
     operationDetail: { type: DataTypes.STRING(500), allowNull: true, field: 'operation_detail' },

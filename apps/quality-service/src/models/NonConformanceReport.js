@@ -7,6 +7,7 @@ class NonConformanceReport extends Model {}
 NonConformanceReport.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     ncNumber: { type: DataTypes.STRING, allowNull: false, field: 'nc_number' },
     source: { type: DataTypes.ENUM('incoming_inspection', 'inprocess_inspection', 'final_inspection', 'customer_complaint'), allowNull: false, field: 'source' },
     sourceReferenceId: { type: DataTypes.UUID, allowNull: true, field: 'source_reference_id' },

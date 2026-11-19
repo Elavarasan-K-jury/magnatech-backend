@@ -6,6 +6,7 @@ class Tool extends Model {}
 Tool.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     partNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'tool_part_number' },
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     preferredHolder: { type: DataTypes.STRING(200), allowNull: true, field: 'preferred_holder' },

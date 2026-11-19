@@ -7,6 +7,7 @@ class EngineeringChangeNote extends Model {}
 EngineeringChangeNote.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     ecnNo: { type: DataTypes.STRING(100), allowNull: false, field: 'ecn_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },

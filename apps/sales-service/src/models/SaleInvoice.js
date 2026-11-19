@@ -6,6 +6,7 @@ class SaleInvoice extends Model {}
 SaleInvoice.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     invoiceNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'invoice_number' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     poReference: { type: DataTypes.STRING(100), allowNull: true, field: 'po_reference' },

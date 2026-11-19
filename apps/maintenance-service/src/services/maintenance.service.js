@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { MachineDetail, PlannedMaintenance, MaintenanceDetail, SparesManagement } = require('../models')
-const { NotFoundError, AppError, emitEvent } = require('@aerospace/shared-utils')
+const { NotFoundError, AppError, getPlantCode, emitEvent } = require('@aerospace/shared-utils')
 
 const FREQ_DAYS = { Daily: 1, Weekly: 7, Monthly: 30, Quarterly: 90, 'Half Year': 180, Yearly: 365 }
 
@@ -18,14 +18,16 @@ const addDays = (dateStr, days) => {
 class MaintenanceService {
 
   async nextPmId(date = todayStr()) {
-    const prefix = `PM-${date.replace(/-/g, '')}-`
+    const plantCode = getPlantCode()
+    const prefix = `${plantCode ? `${plantCode}-` : ''}PM-${date.replace(/-/g, '')}-`
     const latest = await PlannedMaintenance.findOne({ where: { pmId: { [Op.like]: `${prefix}%` } }, order: [['pmId', 'DESC']], paranoid: false })
     const num = latest ? (parseInt(String(latest.pmId).split('-').pop() || '0', 10) + 1) : 1
     return `${prefix}${String(num).padStart(3, '0')}`
   }
 
   async nextMaintenanceNo(date = todayStr()) {
-    const prefix = `MT-${date.replace(/-/g, '')}-`
+    const plantCode = getPlantCode()
+    const prefix = `${plantCode ? `${plantCode}-` : ''}MT-${date.replace(/-/g, '')}-`
     const latest = await MaintenanceDetail.findOne({ where: { maintenanceNo: { [Op.like]: `${prefix}%` } }, order: [['maintenanceNo', 'DESC']], paranoid: false })
     const num = latest ? (parseInt(String(latest.maintenanceNo).split('-').pop() || '0', 10) + 1) : 1
     return `${prefix}${String(num).padStart(3, '0')}`

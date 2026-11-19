@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess, FGCredit } = require('../models')
-const { AppError, NotFoundError, ValidationError, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, getPlantCode, getPlantSqlFilter, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
   const { rows, count } = await Instrument.findAndCountAll({ order: [['createdAt', 'DESC']] })
@@ -180,12 +180,17 @@ async function assertStoredReadingsComplete(inspectionNo, inspectionType, qpRef)
   assertReadingsComplete(storedJson, planLines)
 }
 
+function withPlantPrefix(prefix) {
+  const plantCode = getPlantCode()
+  return plantCode ? `${plantCode}-${prefix}` : prefix
+}
+
 class QualityService {
 
   /* ─────────── QUALITY PLAN ─────────── */
 
   async nextPlanId() {
-    const prefix = `QP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-`
+    const prefix = withPlantPrefix(`QP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-`)
     const latest = await QualityPlan.findOne({ where: { planId: { [Op.like]: `${prefix}%` } }, order: [['planId', 'DESC']], paranoid: false })
     const num = latest ? (parseInt(String(latest.planId).split('-').pop() || '0', 10) + 1) : 1
     return `${prefix}${String(num).padStart(3, '0')}`
@@ -217,9 +222,10 @@ class QualityService {
   async resolveFinalInspectionFromProcess(processId) {
     if (!processId) return null
     try {
+      const plantScope = getPlantSqlFilter('plant_id')
       const [rows] = await sequelize.query(
-        'SELECT is_final_inspection AS "isFinalInspection" FROM process_details WHERE id = :id AND deleted_at IS NULL',
-        { replacements: { id: processId } }
+        `SELECT is_final_inspection AS "isFinalInspection" FROM process_details WHERE id = :id AND deleted_at IS NULL${plantScope.clause}`,
+        { replacements: { id: processId, ...plantScope.replacements } }
       )
       if (rows && rows.length) return rows[0].isFinalInspection === true
     } catch { /* process_details may not exist yet */ }
@@ -238,21 +244,23 @@ class QualityService {
   async assertFinalInspectionRouteCardGate(headerData) {
     const bn = headerData.workOrderBatchNumber
     if (!bn) throw new ValidationError('Work order / batch number is required for final inspection')
+    const rcScope = getPlantSqlFilter('rc.plant_id')
     const [rcs] = await sequelize.query(
       `SELECT rc.id, rc.route_card_no AS "routeCardNo", rc.batch_id AS "batchId"
        FROM route_cards rc
-       WHERE rc.deleted_at IS NULL
+       WHERE rc.deleted_at IS NULL${rcScope.clause}
          AND (rc.work_order_batch_number = :bn
-              OR rc.batch_id IN (SELECT id FROM production_batches WHERE batch_number = :bn))
+              OR rc.batch_id IN (SELECT id FROM production_batches WHERE batch_number = :bn${rcScope.clause}))
        ORDER BY rc.created_at DESC LIMIT 1`,
-      { replacements: { bn } }
+      { replacements: { bn, ...rcScope.replacements } }
     )
     if (!rcs || !rcs.length) {
       throw new ValidationError(`No route card found for batch "${bn}". Create a route card first.`)
     }
+    const lineScope = getPlantSqlFilter('plant_id')
     const [lineRows] = await sequelize.query(
-      'SELECT status, is_final_inspection AS "isFinalInspection", operation_detail AS "operationDetail" FROM route_card_lines WHERE route_card_id = :id AND deleted_at IS NULL',
-      { replacements: { id: rcs[0].id } }
+      `SELECT status, is_final_inspection AS "isFinalInspection", operation_detail AS "operationDetail" FROM route_card_lines WHERE route_card_id = :id AND deleted_at IS NULL${lineScope.clause}`,
+      { replacements: { id: rcs[0].id, ...lineScope.replacements } }
     )
     const lines = []
     for (const row of lineRows) {
@@ -269,19 +277,21 @@ class QualityService {
       const names = pending.map((l) => `"${l.operationDetail || 'unknown'}"`).join(', ')
       throw new ValidationError(`These processes are not yet Completed on the route card: ${names}. Complete them before starting final inspection.`)
     }
+    const ipiScope = getPlantSqlFilter('plant_id')
     const [ipiRows] = await sequelize.query(
       `SELECT operation_detail AS "operationDetail", qp_ref AS "qpRef" FROM inprocess_inspections
-       WHERE deleted_at IS NULL AND status = 'Completed'
+       WHERE deleted_at IS NULL${ipiScope.clause} AND status = 'Completed'
          AND (batch_number = :bn OR batch_id = :bid)`,
-      { replacements: { bn, bid: String(rcs[0].batchId || '') } }
+      { replacements: { bn, bid: String(rcs[0].batchId || ''), ...ipiScope.replacements } }
     )
     const doneOps = new Set()
     for (const row of ipiRows) {
       if (row.operationDetail) doneOps.add(norm(row.operationDetail))
       else if (row.qpRef) {
+        const planScope = getPlantSqlFilter('plant_id')
         const [plans] = await sequelize.query(
-          'SELECT process_name AS "processName" FROM quality_plans WHERE plan_id = :pid AND deleted_at IS NULL',
-          { replacements: { pid: row.qpRef } }
+          `SELECT process_name AS "processName" FROM quality_plans WHERE plan_id = :pid AND deleted_at IS NULL${planScope.clause}`,
+          { replacements: { pid: row.qpRef, ...planScope.replacements } }
         )
         if (plans && plans[0]?.processName) doneOps.add(norm(plans[0].processName))
       }
@@ -291,9 +301,10 @@ class QualityService {
       const names = missingIpi.map((l) => `"${l.operationDetail || 'unknown'}"`).join(', ')
       throw new ValidationError(`In-process inspection is not Completed for: ${names}. Complete it under Quality → In-process Inspection.`)
     }
+    const logScope = getPlantSqlFilter('plant_id')
     const [logRows] = await sequelize.query(
-      'SELECT operation_detail AS "operationDetail", qa_by AS "qaBy" FROM log_entries WHERE route_card_no = :rcNo AND deleted_at IS NULL',
-      { replacements: { rcNo: rcs[0].routeCardNo } }
+      `SELECT operation_detail AS "operationDetail", qa_by AS "qaBy" FROM log_entries WHERE route_card_no = :rcNo AND deleted_at IS NULL${logScope.clause}`,
+      { replacements: { rcNo: rcs[0].routeCardNo, ...logScope.replacements } }
     )
     const qaDone = new Set()
     for (const row of logRows) {
@@ -651,7 +662,7 @@ class QualityService {
 
   async nextFaiNo() {
     const year = new Date().getFullYear()
-    const prefix = `FAI-${year}-`
+    const prefix = withPlantPrefix(`FAI-${year}-`)
     for (let attempt = 0; attempt < 10; attempt++) {
       const last = await FAIReport.findOne({ where: { faiNo: { [Op.like]: `${prefix}%` } }, order: [['faiNo', 'DESC']], paranoid: false })
       let seq = 1
@@ -1543,7 +1554,7 @@ class QualityService {
 
   async nextNCRNumber() {
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-    const prefix = `NCR-${today}-`
+    const prefix = withPlantPrefix(`NCR-${today}-`)
     const last = await NonConformanceReport.findOne({ where: { ncNumber: { [Op.like]: `${prefix}%` } }, order: [['ncNumber', 'DESC']] })
     let seq = 1
     if (last) {
@@ -1694,7 +1705,7 @@ class QualityService {
 
   async nextComplaintNumber() {
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-    const prefix = `CC-${today}-`
+    const prefix = withPlantPrefix(`CC-${today}-`)
     const last = await CustomerComplaint.findOne({ where: { complaintNumber: { [Op.like]: `${prefix}%` } }, order: [['complaintNumber', 'DESC']] })
     let seq = 1
     if (last) {
@@ -1857,7 +1868,7 @@ class QualityService {
 
   async nextEightDNumber() {
     const year = new Date().getFullYear()
-    const prefix = `8D-${year}-`
+    const prefix = withPlantPrefix(`8D-${year}-`)
     const last = await EightDReport.findOne({ where: { reportNo: { [Op.like]: `${prefix}%` } }, order: [['reportNo', 'DESC']], paranoid: false })
     let seq = 1
     if (last) {
@@ -2281,7 +2292,7 @@ class QualityService {
 
   async nextFgCreditNo() {
     const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-    const prefix = `FGC-${today}-`
+    const prefix = withPlantPrefix(`FGC-${today}-`)
     const last = await FGCredit.findOne({ where: { fgCreditNo: { [Op.like]: `${prefix}%` } }, order: [['fgCreditNo', 'DESC']], paranoid: false })
     let seq = 1
     if (last?.fgCreditNo) {
@@ -2336,26 +2347,29 @@ class QualityService {
   async assertFinalLogsEntered(inspection) {
     const bn = inspection.workOrderBatchNumber
     if (!bn) return
+    const rcScope = getPlantSqlFilter('rc.plant_id')
     const [rcs] = await sequelize.query(
       `SELECT rc.id, rc.route_card_no AS "routeCardNo", rc.batch_id AS "batchId"
        FROM route_cards rc
-       WHERE rc.deleted_at IS NULL
+       WHERE rc.deleted_at IS NULL${rcScope.clause}
          AND (rc.work_order_batch_number = :bn
-              OR rc.batch_id IN (SELECT id FROM production_batches WHERE batch_number = :bn))
+              OR rc.batch_id IN (SELECT id FROM production_batches WHERE batch_number = :bn${rcScope.clause}))
        ORDER BY rc.created_at DESC LIMIT 1`,
-      { replacements: { bn } }
+      { replacements: { bn, ...rcScope.replacements } }
     )
     if (!rcs || !rcs.length) return
+    const lineScope = getPlantSqlFilter('plant_id')
     const [lineRows] = await sequelize.query(
-      'SELECT operation_detail AS "operationDetail" FROM route_card_lines WHERE route_card_id = :id AND is_final_inspection = true AND deleted_at IS NULL LIMIT 1',
-      { replacements: { id: rcs[0].id } }
+      `SELECT operation_detail AS "operationDetail" FROM route_card_lines WHERE route_card_id = :id AND is_final_inspection = true AND deleted_at IS NULL${lineScope.clause} LIMIT 1`,
+      { replacements: { id: rcs[0].id, ...lineScope.replacements } }
     )
     if (!lineRows || !lineRows.length) return
     const finalOp = await this.maybeDecryptValue(lineRows[0].operationDetail)
     if (!finalOp) return
+    const logScope = getPlantSqlFilter('plant_id')
     const [logRows] = await sequelize.query(
-      'SELECT operation_detail AS "operationDetail", quantity_produced AS "quantityProduced" FROM log_entries WHERE route_card_no = :rcNo AND deleted_at IS NULL',
-      { replacements: { rcNo: rcs[0].routeCardNo } }
+      `SELECT operation_detail AS "operationDetail", quantity_produced AS "quantityProduced" FROM log_entries WHERE route_card_no = :rcNo AND deleted_at IS NULL${logScope.clause}`,
+      { replacements: { rcNo: rcs[0].routeCardNo, ...logScope.replacements } }
     )
     const norm = (s) => String(s || '').trim().toLowerCase()
     let produced = 0
@@ -2365,9 +2379,10 @@ class QualityService {
     }
     let target = 0
     if (rcs[0].batchId) {
+      const batchScope = getPlantSqlFilter('plant_id')
       const [bRows] = await sequelize.query(
-        'SELECT batch_quantity AS "batchQuantity" FROM production_batches WHERE id = :id AND deleted_at IS NULL',
-        { replacements: { id: rcs[0].batchId } }
+        `SELECT batch_quantity AS "batchQuantity" FROM production_batches WHERE id = :id AND deleted_at IS NULL${batchScope.clause}`,
+        { replacements: { id: rcs[0].batchId, ...batchScope.replacements } }
       )
       if (bRows && bRows.length) target = Number(bRows[0].batchQuantity) || 0
     }
@@ -2422,13 +2437,15 @@ class QualityService {
     if (!term) return []
     const like = `%${term}%`
     const q = (sql, repl) => sequelize.query(sql, { replacements: repl }).then((r) => r[0])
+    const woScope = getPlantSqlFilter('plant_id')
+    const pbScope = getPlantSqlFilter('plant_id')
     const [woRows, pbRows] = await Promise.all([
       q(`SELECT DISTINCT work_order_batch_number AS batch FROM work_orders
-         WHERE deleted_at IS NULL AND work_order_batch_number ILIKE :like
-         ORDER BY work_order_batch_number LIMIT 15`, { like }),
+         WHERE deleted_at IS NULL${woScope.clause} AND work_order_batch_number ILIKE :like
+         ORDER BY work_order_batch_number LIMIT 15`, { like, ...woScope.replacements }),
       q(`SELECT DISTINCT batch_number AS batch FROM production_batches
-         WHERE deleted_at IS NULL AND batch_number ILIKE :like
-         ORDER BY batch_number LIMIT 15`, { like }),
+         WHERE deleted_at IS NULL${pbScope.clause} AND batch_number ILIKE :like
+         ORDER BY batch_number LIMIT 15`, { like, ...pbScope.replacements }),
     ])
     const seen = new Set()
     const out = []
@@ -2446,17 +2463,28 @@ class QualityService {
       product_id AS "productId", part_number_name AS "partNumberName", revision, quantity, work_order_date AS "workOrderDate"`
     const q = (sql, repl) => sequelize.query(sql, { replacements: repl }).then((r) => r[0])
 
+    const woScope = getPlantSqlFilter('plant_id')
+    const pbScope = getPlantSqlFilter('plant_id')
+    const rcScope = getPlantSqlFilter('plant_id')
+    const mrScope = getPlantSqlFilter('plant_id')
+    const lineScope = getPlantSqlFilter('plant_id')
+    const logScope = getPlantSqlFilter('plant_id')
+    const ipiScope = getPlantSqlFilter('plant_id')
+    const msScope = getPlantSqlFilter('plant_id')
+    const invScope = getPlantSqlFilter('plant_id')
+    const prodScope = getPlantSqlFilter('plant_id')
+
     /* 1. Resolve canonical batch keys (search may be a WO batch or a production batch) */
     const [woRows] = await sequelize.query(
-      `SELECT ${woCols} FROM work_orders WHERE deleted_at IS NULL AND work_order_batch_number = :b
-       ORDER BY created_at DESC LIMIT 1`, { replacements: { b } })
+      `SELECT ${woCols} FROM work_orders WHERE deleted_at IS NULL${woScope.clause} AND work_order_batch_number = :b
+       ORDER BY created_at DESC LIMIT 1`, { replacements: { b, ...woScope.replacements } })
     let wo = woRows[0] || null
 
     const [pbRows] = await sequelize.query(
       `SELECT id, work_order_id AS "workOrderId", product_no AS "productNo", product_name AS "productName",
               batch_number AS "batchNumber", batch_quantity AS "batchQuantity", heat_code AS "heatCode", revision
-       FROM production_batches WHERE deleted_at IS NULL AND batch_number = :b
-       ORDER BY created_at DESC LIMIT 1`, { replacements: { b } })
+       FROM production_batches WHERE deleted_at IS NULL${pbScope.clause} AND batch_number = :b
+       ORDER BY created_at DESC LIMIT 1`, { replacements: { b, ...pbScope.replacements } })
     let pb = pbRows[0] || null
 
     const keys = new Set([b])
@@ -2471,8 +2499,8 @@ class QualityService {
       batch_number AS "batchNumber", batch_quantity AS "batchQuantity", heat_code AS "heatCode", revision`
     const findWoByIdent = async (ident) => {
       const rows = await q(
-        `SELECT ${woCols} FROM work_orders WHERE deleted_at IS NULL AND (id = :ident OR work_order_batch_number = :ident)
-         ORDER BY created_at DESC LIMIT 1`, { ident })
+        `SELECT ${woCols} FROM work_orders WHERE deleted_at IS NULL${woScope.clause} AND (id = :ident OR work_order_batch_number = :ident)
+         ORDER BY created_at DESC LIMIT 1`, { ident, ...woScope.replacements })
       return rows[0] || null
     }
 
@@ -2484,16 +2512,16 @@ class QualityService {
         if (linkedWo) { wo = wo || linkedWo; keys.add(linkedWo.workOrderBatchNumber) }
         addPbs(await q(
           `SELECT ${pbCols} FROM production_batches
-           WHERE deleted_at IS NULL AND work_order_id IN (:idents) ORDER BY created_at`,
-          { idents: [pb.workOrderId, linkedWo?.id, linkedWo?.workOrderBatchNumber].filter(Boolean) }))
+           WHERE deleted_at IS NULL${pbScope.clause} AND work_order_id IN (:idents) ORDER BY created_at`,
+          { idents: [pb.workOrderId, linkedWo?.id, linkedWo?.workOrderBatchNumber].filter(Boolean), ...pbScope.replacements }))
       }
     }
     if (wo) {
       keys.add(wo.workOrderBatchNumber)
       addPbs(await q(
         `SELECT ${pbCols} FROM production_batches
-         WHERE deleted_at IS NULL AND work_order_id IN (:idents) ORDER BY created_at`,
-        { idents: [wo.id, wo.workOrderBatchNumber].filter(Boolean) }))
+         WHERE deleted_at IS NULL${pbScope.clause} AND work_order_id IN (:idents) ORDER BY created_at`,
+        { idents: [wo.id, wo.workOrderBatchNumber].filter(Boolean), ...pbScope.replacements }))
     }
     const keyList = [...keys].filter(Boolean)
 
@@ -2505,7 +2533,7 @@ class QualityService {
       `SELECT id, route_card_no AS "routeCardNo", work_order_batch_number AS "workOrderBatchNumber",
               batch_id AS "batchId", product_id AS "productId", part_number_name AS "partNumberName",
               revision, status, date_created AS "dateCreated"
-       FROM route_cards WHERE deleted_at IS NULL AND (${rcCond}) ORDER BY route_card_no`, rcRepl)
+       FROM route_cards WHERE deleted_at IS NULL${rcScope.clause} AND (${rcCond}) ORDER BY route_card_no`, { ...rcRepl, ...rcScope.replacements })
 
     /* Primary production batch for display: direct hit > referenced by a route card > only linked batch */
     if (!pb) {
@@ -2527,16 +2555,16 @@ class QualityService {
             quantity_required AS "quantityRequired", quantity_total AS "quantityTotal",
             issued_quantity AS "issuedQuantity", status
          FROM material_requirements
-         WHERE deleted_at IS NULL AND (work_order_batch_number IN (:keyList) OR batch_number IN (:keyList))
-         ORDER BY component_part_no`, { keyList }),
+         WHERE deleted_at IS NULL${mrScope.clause} AND (work_order_batch_number IN (:keyList) OR batch_number IN (:keyList))
+         ORDER BY component_part_no`, { keyList, ...mrScope.replacements }),
       rcIds.length
         ? q(`SELECT id, route_card_id AS "routeCardId", sequence_no AS "sequenceNo",
                 operation_detail AS "operationDetail", description, fixture_used AS "fixtureUsed",
                 tool_list AS "toolList", machine_assigned AS "machineAssigned",
                 accepted_qty AS "acceptedQty", rejected_qty AS "rejectedQty",
                 status, is_final_inspection AS "isFinalInspection"
-             FROM route_card_lines WHERE deleted_at IS NULL AND route_card_id IN (:rcIds)
-             ORDER BY route_card_id, sequence_no`, { rcIds })
+             FROM route_card_lines WHERE deleted_at IS NULL${lineScope.clause} AND route_card_id IN (:rcIds)
+             ORDER BY route_card_id, sequence_no`, { rcIds, ...lineScope.replacements })
         : Promise.resolve([]),
       rcNos.length
         ? q(`SELECT log_no AS "logNo", date, end_date AS "endDate", route_card_no AS "routeCardNo",
@@ -2544,17 +2572,17 @@ class QualityService {
                 start_time AS "startTime", end_time AS "endTime",
                 quantity_produced AS "quantityProduced", quantity_rejected AS "quantityRejected",
                 accepted_qty AS "acceptedQty", qa_by AS "qaBy"
-             FROM log_entries WHERE deleted_at IS NULL AND route_card_no IN (:rcNos)
-             ORDER BY date, log_no`, { rcNos })
+             FROM log_entries WHERE deleted_at IS NULL${logScope.clause} AND route_card_no IN (:rcNos)
+             ORDER BY date, log_no`, { rcNos, ...logScope.replacements })
         : Promise.resolve([]),
       q(`SELECT inspection_no AS "inspectionNo", operation_detail AS "operationDetail",
             batch_number AS "batchNumber", inspected_by AS "inspectedBy", status, result
          FROM inprocess_inspections
-         WHERE deleted_at IS NULL AND (batch_number IN (:keyList) ${ipiCond})
-         ORDER BY created_at`, { keyList, ...(pbIds.length ? { pbIds } : {}) }),
+         WHERE deleted_at IS NULL${ipiScope.clause} AND (batch_number IN (:keyList) ${ipiCond})
+         ORDER BY created_at`, { keyList, ...ipiScope.replacements, ...(pbIds.length ? { pbIds } : {}) }),
       q(`SELECT machine_name AS "machineName", shift, scheduled_date AS "scheduledDate"
-         FROM machine_schedules WHERE deleted_at IS NULL AND work_order_batch_number IN (:keyList)
-         ORDER BY scheduled_date`, { keyList }),
+         FROM machine_schedules WHERE deleted_at IS NULL${msScope.clause} AND work_order_batch_number IN (:keyList)
+         ORDER BY scheduled_date`, { keyList, ...msScope.replacements }),
       q(`SELECT id, invoice_number AS "invoiceNumber", date::text AS "date",
             po_reference AS "poReference", customer_name AS "customerName",
             work_order_batch_number AS "workOrderBatchNumber", part_number_name AS "partNumberName",
@@ -2563,8 +2591,8 @@ class QualityService {
             cgst, sgst, igst, cess, other_charges AS "otherCharges",
             total_amount AS "totalAmount", notes, status
          FROM sale_invoices
-         WHERE deleted_at IS NULL AND work_order_batch_number IN (:keyList)
-         ORDER BY date DESC, created_at DESC`, { keyList }),
+         WHERE deleted_at IS NULL${invScope.clause} AND work_order_batch_number IN (:keyList)
+         ORDER BY date DESC, created_at DESC`, { keyList, ...invScope.replacements }),
     ])
 
     /* Sales invoices linked to the batch/work order (read-only) */
@@ -2577,8 +2605,8 @@ class QualityService {
                 discount_percent AS "discountPercent", taxable_amount AS "taxableAmount",
                 tax_rate AS "taxRate", tax_amount AS "taxAmount", line_total AS "lineTotal"
          FROM sale_invoice_lines
-         WHERE deleted_at IS NULL AND sale_invoice_id IN (:invIds)
-         ORDER BY sale_invoice_id, sequence_no`, { invIds })
+         WHERE deleted_at IS NULL${invScope.clause} AND sale_invoice_id IN (:invIds)
+         ORDER BY sale_invoice_id, sequence_no`, { invIds, ...invScope.replacements })
       const linesByInvoice = new Map()
       for (const line of invLines) {
         if (!linesByInvoice.has(line.saleInvoiceId)) linesByInvoice.set(line.saleInvoiceId, [])
@@ -2609,7 +2637,7 @@ class QualityService {
     if (prodConds.length) {
       const rows = await q(
         `SELECT id, product_no AS "productNo", name FROM products
-         WHERE deleted_at IS NULL AND (${prodConds.join(' OR ')})`, prodRepl)
+         WHERE deleted_at IS NULL${prodScope.clause} AND (${prodConds.join(' OR ')})`, { ...prodRepl, ...prodScope.replacements })
       rows.forEach((p) => { productMap.set(p.productNo, p); productMap.set(p.id, p) })
     }
     const resolveProduct = (key) => (key ? productMap.get(key) : null) || null
@@ -2632,6 +2660,9 @@ class QualityService {
     const heatByPart = new Map()
     const inspByPart = new Map()
     if (comps.length) {
+      const piScope = getPlantSqlFilter('pi.plant_id')
+      const milScope = getPlantSqlFilter('mil.plant_id')
+      const iiScope = getPlantSqlFilter('plant_id')
       const [piRows, heatRows, iiRows] = await Promise.all([
         q(`SELECT DISTINCT ON (pil.part_number) pil.part_number AS "partNumber",
               pi.supplier_name AS "supplierName",
@@ -2639,18 +2670,18 @@ class QualityService {
            FROM purchase_inward_lines pil
            JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id AND pi.deleted_at IS NULL
            LEFT JOIN purchase_orders po ON po.id = pi.purchase_order_id AND po.deleted_at IS NULL
-           WHERE pil.deleted_at IS NULL AND pil.part_number IN (:comps)
-           ORDER BY pil.part_number, pi.created_at DESC`, { comps }),
+           WHERE pil.deleted_at IS NULL${piScope.clause} AND pil.part_number IN (:comps)
+           ORDER BY pil.part_number, pi.created_at DESC`, { comps, ...piScope.replacements }),
         q(`SELECT DISTINCT ON (mil.material_code) mil.material_code AS "materialCode",
               b.heat_number AS "heatNumber"
            FROM material_inward_lines mil
            JOIN batches b ON b.material_inward_line_id = mil.id AND b.deleted_at IS NULL
-           WHERE mil.deleted_at IS NULL AND mil.material_code IN (:comps)
-           ORDER BY mil.material_code, b.created_at DESC`, { comps }),
+           WHERE mil.deleted_at IS NULL${milScope.clause} AND mil.material_code IN (:comps)
+           ORDER BY mil.material_code, b.created_at DESC`, { comps, ...milScope.replacements }),
         q(`SELECT DISTINCT ON (part_number) part_number AS "partNumber",
               supplier_name AS "supplierName", order_number AS "orderNumber"
-           FROM incoming_inspections WHERE deleted_at IS NULL AND part_number IN (:comps)
-           ORDER BY part_number, created_at DESC`, { comps }),
+           FROM incoming_inspections WHERE deleted_at IS NULL${iiScope.clause} AND part_number IN (:comps)
+           ORDER BY part_number, created_at DESC`, { comps, ...iiScope.replacements }),
       ])
       piRows.forEach((r) => inwardByPart.set(r.partNumber, r))
       heatRows.forEach((r) => heatByPart.set(r.materialCode, r.heatNumber))

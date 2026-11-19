@@ -6,6 +6,7 @@ class MaterialRequirement extends Model {}
 MaterialRequirement.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },
     workOrderId: { type: DataTypes.UUID, allowNull: true, field: 'work_order_id' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },

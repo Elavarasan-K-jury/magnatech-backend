@@ -7,6 +7,7 @@ class PlannedMaintenance extends Model {}
 PlannedMaintenance.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     pmId: { type: DataTypes.STRING, allowNull: false, field: 'pm_id' },
     machineId: { type: DataTypes.STRING, allowNull: false, field: 'machine_id' },
     machineName: { type: DataTypes.STRING, allowNull: false, field: 'machine_name' },

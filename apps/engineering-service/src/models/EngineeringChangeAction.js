@@ -7,6 +7,7 @@ class EngineeringChangeAction extends Model {}
 EngineeringChangeAction.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     ecnId: { type: DataTypes.STRING(100), allowNull: false, field: 'ecn_id' },
     action: { type: DataTypes.TEXT, allowNull: false, field: 'action' },
     employeeId: { type: DataTypes.STRING(100), allowNull: false, field: 'employee_id' },

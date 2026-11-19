@@ -31,8 +31,27 @@ class UserController {
   }
 
   async create(req, res, next) {
-    try { const user = await userService.create(req.body); sendSuccess(res, user, 'User created', 201) }
+    try { const user = await userService.create(req.body, req.user.id); sendSuccess(res, user, 'User created', 201) }
     catch (error) { next(error) }
+  }
+
+  async getPlantAccess(req, res, next) {
+    try { sendSuccess(res, await userService.getPlantAccess(req.params.id)) }
+    catch (error) { next(error) }
+  }
+
+  async updatePlants(req, res, next) {
+    try {
+      const access = await userService.updatePlants(req.params.id, req.body, req.user.id)
+      sendSuccess(res, access, 'User plant assignment updated')
+    } catch (error) { next(error) }
+  }
+
+  async cancelScheduledPlants(req, res, next) {
+    try {
+      const access = await userService.cancelScheduledPlants(req.params.id)
+      sendSuccess(res, access, 'Scheduled plant transfer cancelled')
+    } catch (error) { next(error) }
   }
 
   async update(req, res, next) {

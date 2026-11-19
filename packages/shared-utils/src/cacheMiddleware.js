@@ -41,6 +41,11 @@ function buildCacheKey(prefix, req) {
     }
   }
 
+  // Keep plant-scoped responses separate (and the all-plants view distinct)
+  const plantId = req.plant?.plantId || req.get?.('X-Plant-Id')
+  if (plantId && plantId !== 'all') parts.push(`plant=${plantId}`)
+  else if (req.plant?.allPlants || plantId === 'all') parts.push('plant=all')
+
   // Add query params (sorted for consistency)
   if (req.query && Object.keys(req.query).length > 0) {
     const sorted = Object.keys(req.query).sort().map(k => `${k}=${req.query[k]}`)

@@ -5,6 +5,7 @@ const { encryptFields } = require('@aerospace/shared-utils')
 class MaterialReturn extends Model {}
 MaterialReturn.init({
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
   returnNo: { type: DataTypes.STRING(100), allowNull: false, field: 'return_no' },
   returnNoteNo: { type: DataTypes.STRING(100), allowNull: true, field: 'return_note_no' },
   returnedNoteId: { type: DataTypes.UUID, allowNull: true, field: 'returned_note_id' },

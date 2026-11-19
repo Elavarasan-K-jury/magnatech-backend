@@ -6,6 +6,7 @@ class FGCredit extends Model {}
 FGCredit.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     fgCreditNo: { type: DataTypes.STRING(100), allowNull: false, field: 'fg_credit_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     finalInspectionId: { type: DataTypes.UUID, allowNull: true, field: 'final_inspection_id' },

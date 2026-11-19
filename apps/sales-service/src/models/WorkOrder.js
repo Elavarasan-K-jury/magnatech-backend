@@ -6,6 +6,7 @@ class WorkOrder extends Model {}
 WorkOrder.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     customerOrderId: { type: DataTypes.STRING(100), allowNull: false, field: 'customer_order_id' },
     customerOrderNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'customer_order_number' },
     productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },

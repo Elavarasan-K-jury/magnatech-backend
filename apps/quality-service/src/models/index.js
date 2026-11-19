@@ -1,4 +1,5 @@
 const sequelize = require('../config/database')
+const { registerPlantScopeHooks } = require('@aerospace/shared-utils')
 const QualityPlan = require('./QualityPlan')
 const QualityPlanLine = require('./QualityPlanLine')
 const IncomingInspection = require('./IncomingInspection')
@@ -25,6 +26,8 @@ const EightDWhyRow = require('./EightDWhyRow')
 const EightDCorrectiveAction = require('./EightDCorrectiveAction')
 const EightDSimilarProcess = require('./EightDSimilarProcess')
 const FGCredit = require('./FGCredit')
+
+registerPlantScopeHooks(sequelize)
 
 module.exports = {
   QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection,

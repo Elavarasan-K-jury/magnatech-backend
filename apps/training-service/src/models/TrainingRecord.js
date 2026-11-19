@@ -6,6 +6,7 @@ class TrainingRecord extends Model {}
 TrainingRecord.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     assignmentId: { type: DataTypes.UUID, allowNull: false, field: 'assignment_id' },
     trainingItemId: { type: DataTypes.UUID, allowNull: false, field: 'training_item_id' },
     userId: { type: DataTypes.UUID, allowNull: false, field: 'user_id' },

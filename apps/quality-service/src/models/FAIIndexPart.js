@@ -6,6 +6,7 @@ class FAIIndexPart extends Model {}
 FAIIndexPart.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     faiReportId: { type: DataTypes.UUID, allowNull: false, field: 'fai_report_id' },
     indexNo: { type: DataTypes.INTEGER, allowNull: true, field: 'index_no' },
     partNumber: { type: DataTypes.STRING, allowNull: true, field: 'part_number' },

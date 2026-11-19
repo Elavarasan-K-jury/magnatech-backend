@@ -6,6 +6,7 @@ class RouteCard extends Model {}
 RouteCard.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     routeCardNo: { type: DataTypes.STRING(100), allowNull: false, field: 'route_card_no' },
     workOrderId: { type: DataTypes.STRING(100), allowNull: false, field: 'work_order_id' },
     batchId: { type: DataTypes.UUID, allowNull: true, field: 'batch_id' },

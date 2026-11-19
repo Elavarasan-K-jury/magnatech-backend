@@ -6,6 +6,7 @@ class InprocessInspection extends Model {}
 InprocessInspection.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     inspectionNo: { type: DataTypes.STRING, allowNull: false, field: 'inspection_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     routeCardNo: { type: DataTypes.STRING, allowNull: true, field: 'route_card_no' },

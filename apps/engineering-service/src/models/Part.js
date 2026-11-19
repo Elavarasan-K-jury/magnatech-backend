@@ -7,6 +7,7 @@ class Part extends Model {}
 Part.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     partNo: { type: DataTypes.STRING(100), allowNull: false, field: 'part_no' },
     name: { type: DataTypes.STRING(500), allowNull: false, field: 'name' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },

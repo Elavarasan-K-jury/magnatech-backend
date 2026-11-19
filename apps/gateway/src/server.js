@@ -146,6 +146,7 @@ const proxyRoutes = [
       if (rest.startsWith('/permissions')) return '/api/permissions' + rest.slice('/permissions'.length)
       if (rest.startsWith('/departments')) return '/api/departments' + rest.slice('/departments'.length)
       if (rest.startsWith('/users')) return '/api/users' + rest.slice('/users'.length)
+      if (rest.startsWith('/plants')) return '/api/plants' + rest.slice('/plants'.length)
       if (rest.startsWith('/admin')) return '/api/admin' + rest.slice('/admin'.length)
       if (rest.startsWith('/security')) return '/api/security' + rest.slice('/security'.length)
       if (rest.startsWith('/performance')) return '/api/performance' + rest.slice('/performance'.length)

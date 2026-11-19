@@ -6,6 +6,7 @@ class SaleInvoiceLine extends Model {}
 SaleInvoiceLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     saleInvoiceId: { type: DataTypes.UUID, allowNull: false, field: 'sale_invoice_id' },
     sequenceNo: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1, field: 'sequence_no' },
     description: { type: DataTypes.STRING(500), allowNull: false, field: 'description' },

@@ -38,13 +38,14 @@ async function ensureMrUniqueIndex() {
       WHERE a.deleted_at IS NULL
         AND b.deleted_at IS NULL
         AND a.mr_number IS NOT NULL
+        AND a.plant_id = b.plant_id
         AND a.mr_number = b.mr_number
         AND a.component_part_no = b.component_part_no
         AND a.ctid > b.ctid
     `)
     await sequelize.query(`
       CREATE UNIQUE INDEX IF NOT EXISTS "uq_mr_component"
-      ON "material_requirements" ("mr_number", "component_part_no")
+      ON "material_requirements" ("plant_id", "mr_number", "component_part_no")
       WHERE "mr_number" IS NOT NULL
     `)
     console.log('uq_mr_component index ready')

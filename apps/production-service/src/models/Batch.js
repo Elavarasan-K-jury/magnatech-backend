@@ -6,6 +6,7 @@ class Batch extends Model {}
 Batch.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     workOrderId: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_id' },
     productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },
     productNo: { type: DataTypes.STRING(100), allowNull: true, field: 'product_no' },

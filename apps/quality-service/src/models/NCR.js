@@ -7,6 +7,7 @@ class NCR extends Model {}
 NCR.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     ncrNo: { type: DataTypes.STRING, allowNull: false, field: 'ncr_no' },
     source: { type: DataTypes.ENUM('Incoming', 'In-process', 'Final', 'Customer'), allowNull: false, field: 'source' },
     linkedRefType: { type: DataTypes.STRING(50), allowNull: true, field: 'linked_ref_type' },

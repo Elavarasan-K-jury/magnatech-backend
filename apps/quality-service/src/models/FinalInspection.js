@@ -6,6 +6,7 @@ class FinalInspection extends Model {}
 FinalInspection.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     inspectionNo: { type: DataTypes.STRING, allowNull: false, field: 'inspection_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     workOrderBatchNumber: { type: DataTypes.STRING, allowNull: false, field: 'work_order_batch_number' },

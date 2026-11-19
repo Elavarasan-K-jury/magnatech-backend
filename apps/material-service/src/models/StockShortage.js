@@ -8,6 +8,7 @@ class StockShortage extends Model {}
 StockShortage.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     requirementId: { type: DataTypes.UUID, allowNull: true, field: 'requirement_id' },
     mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },
     workOrderId: { type: DataTypes.UUID, allowNull: true, field: 'work_order_id' },

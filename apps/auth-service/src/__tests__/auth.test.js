@@ -63,6 +63,15 @@ jest.mock('../models', () => ({
     create: jest.fn(), findByPk: jest.fn(), findOne: jest.fn(),
     findAll: jest.fn(), update: jest.fn(),
   },
+  Plant: {
+    create: jest.fn(), findByPk: jest.fn(), findOne: jest.fn(),
+    findAll: jest.fn().mockResolvedValue([]), update: jest.fn(), count: jest.fn(),
+  },
+  UserPlantAssignment: {
+    create: jest.fn(), bulkCreate: jest.fn(), update: jest.fn(),
+    findAll: jest.fn().mockResolvedValue([]), findOne: jest.fn(),
+    destroy: jest.fn(), count: jest.fn(),
+  },
 }))
 
 jest.mock('@aerospace/shared-utils', () => {
@@ -161,6 +170,8 @@ describe('Auth Service', () => {
     const models = require('../models')
     models.RolePermission.findAll.mockResolvedValue([])
     models.UserPermission.findAll.mockResolvedValue([])
+    models.Plant.findAll.mockResolvedValue([{ id: 'plant-uuid', name: 'Main Plant', code: 'MAIN', isActive: true, isHeadquarters: true }])
+    models.UserPlantAssignment.findAll.mockResolvedValue([])
     const { hashPassword, verifyPassword, needsPasswordRehash, revokeAllUserSessions, invalidateSessionVerdicts } = require('@aerospace/shared-utils')
     hashPassword.mockResolvedValue(ARGON2_HASH)
     verifyPassword.mockResolvedValue(true)
@@ -624,7 +635,7 @@ describe('Auth Service', () => {
 
       const res = await request(app)
         .post('/api/users')
-        .send({ email: 'new@aerospace.com', firstName: 'New', lastName: 'User', departmentId: 'dept-uuid', roleId: 'role-uuid' })
+        .send({ email: 'new@aerospace.com', firstName: 'New', lastName: 'User', departmentId: 'dept-uuid', roleId: 'role-uuid', plantIds: ['plant-uuid'], primaryPlantId: 'plant-uuid' })
 
       expect(res.status).toBe(201)
       expect(generateTemporaryPassword).toHaveBeenCalled()

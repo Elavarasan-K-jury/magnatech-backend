@@ -6,6 +6,7 @@ class Product extends Model {}
 Product.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     productNo: { type: DataTypes.STRING(100), allowNull: false, field: 'product_no' },
     name: { type: DataTypes.STRING(200), allowNull: false, field: 'name' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },

@@ -6,6 +6,7 @@ class QualityPlan extends Model {}
 QualityPlan.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     planId: { type: DataTypes.STRING, allowNull: false, field: 'plan_id' },
     productPartNo: { type: DataTypes.STRING, allowNull: false, field: 'product_part_no' },
     productName: { type: DataTypes.STRING(200), allowNull: true, field: 'product_name' },

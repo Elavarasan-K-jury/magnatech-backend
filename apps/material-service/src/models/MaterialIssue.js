@@ -5,6 +5,7 @@ const { encryptFields } = require('@aerospace/shared-utils')
 class MaterialIssue extends Model {}
 MaterialIssue.init({
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
   issueNo: { type: DataTypes.STRING(100), allowNull: false, field: 'issue_no' },
   date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
   partNumber: { type: DataTypes.STRING(200), allowNull: false, field: 'part_number' },

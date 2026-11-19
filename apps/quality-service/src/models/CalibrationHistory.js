@@ -7,6 +7,7 @@ class CalibrationHistory extends Model {}
 CalibrationHistory.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     instrumentId: { type: DataTypes.STRING, allowNull: false, field: 'instrument_id' },
     calibrationDate: { type: DataTypes.DATEONLY, allowNull: false, field: 'calibration_date' },
     certNo: { type: DataTypes.STRING(500), allowNull: true, field: 'cert_no' },

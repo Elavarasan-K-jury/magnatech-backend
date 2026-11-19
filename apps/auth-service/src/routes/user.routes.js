@@ -1,7 +1,7 @@
 const { Router } = require('express')
 const { userController } = require('../controllers')
 const { authenticate, requirePermission, validateZod } = require('../middleware')
-const { CreateUserInput, UpdateUserInput, RoleIdInput, DepartmentIdInput, ResetPasswordInput } = require('../schemas')
+const { CreateUserInput, UpdateUserInput, RoleIdInput, DepartmentIdInput, ResetPasswordInput, TransferPlantsInput } = require('../schemas')
 const { cacheMiddleware, invalidateCache } = require('@aerospace/shared-utils')
 
 const router = Router()
@@ -12,6 +12,9 @@ router.get('/', requirePermission('USERS_VIEW'), cacheMiddleware('auth:users', 6
 router.post('/', requirePermission('USERS_CREATE'), validateZod(CreateUserInput), invalidateCache('auth:users'), userController.create)
 router.get('/options', userController.getOptions)
 router.get('/:id', requirePermission('USERS_VIEW'), cacheMiddleware('auth:users', 120), userController.findById)
+router.get('/:id/plants', requirePermission('USERS_VIEW'), userController.getPlantAccess)
+router.put('/:id/plants', requirePermission('USERS_EDIT'), validateZod(TransferPlantsInput), invalidateCache('auth:users'), userController.updatePlants)
+router.delete('/:id/plants/scheduled', requirePermission('USERS_EDIT'), invalidateCache('auth:users'), userController.cancelScheduledPlants)
 router.put('/:id', requirePermission('USERS_EDIT'), validateZod(UpdateUserInput), invalidateCache('auth:users'), userController.update)
 router.delete('/:id', requirePermission('USERS_DELETE'), invalidateCache('auth:users'), userController.delete)
 router.patch('/:id/status', requirePermission('USERS_EDIT'), invalidateCache('auth:users'), userController.toggleStatus)

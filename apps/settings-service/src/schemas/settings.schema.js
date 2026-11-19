@@ -51,6 +51,8 @@ const UpdateCompanyInput = z.object({
   gstNumber: z.string().nullish(),
   email: z.string().nullish(),
   phone: z.string().nullish(),
+  facilityLabelSingular: z.string().min(1).max(50).optional(),
+  facilityLabelPlural: z.string().min(1).max(50).optional(),
 }).openapi('UpdateCompanyInput')
 
 const CreateSkillMatrixFieldInput = z.object({

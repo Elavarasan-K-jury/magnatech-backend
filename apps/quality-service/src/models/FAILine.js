@@ -6,6 +6,7 @@ class FAILine extends Model {}
 FAILine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     faiReportId: { type: DataTypes.UUID, allowNull: false, field: 'fai_report_id' },
     charNo: { type: DataTypes.STRING(100), allowNull: true, field: 'char_no' },
     serialNumber: { type: DataTypes.STRING(255), allowNull: true, field: 'serial_number' },

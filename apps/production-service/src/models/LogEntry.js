@@ -7,6 +7,7 @@ class LogEntry extends Model {}
 LogEntry.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     logNo: { type: DataTypes.STRING(100), allowNull: false, field: 'log_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     endDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'end_date' },

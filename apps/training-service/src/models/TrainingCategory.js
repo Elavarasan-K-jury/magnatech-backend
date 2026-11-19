@@ -6,6 +6,7 @@ class TrainingCategory extends Model {}
 TrainingCategory.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     name: { type: DataTypes.STRING(200), allowNull: false, field: 'name' },
     description: { type: DataTypes.TEXT, allowNull: true, field: 'description' },
     color: { type: DataTypes.STRING(7), allowNull: true, field: 'color', defaultValue: '#3B82F6' },

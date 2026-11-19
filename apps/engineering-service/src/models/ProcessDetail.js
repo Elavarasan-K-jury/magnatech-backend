@@ -7,6 +7,7 @@ class ProcessDetail extends Model {}
 ProcessDetail.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },
     productNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'product_number' },
     sequenceNo: { type: DataTypes.INTEGER, allowNull: true, field: 'sequence_no' },

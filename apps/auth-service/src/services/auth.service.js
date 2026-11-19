@@ -5,7 +5,7 @@ const {
   revokeAllUserSessions, invalidateSessionVerdicts,
 } = require('@aerospace/shared-utils')
 const { config } = require('../config')
-const { User, RolePermission, Permission, LoginLog, UserPermission, sequelize } = require('../models')
+const { User, RolePermission, Permission, LoginLog, UserPermission, Plant, sequelize } = require('../models')
 const { Op } = require('sequelize')
 const { expandSlugs } = require('../utils/permission-tree')
 const {
@@ -13,6 +13,7 @@ const {
   consumeOtpSend, checkOtpVerifyAllowed, recordOtpVerifyFailure, clearOtpVerifyFailures,
 } = require('../utils/authThrottle')
 const { createPasswordChangeToken, consumePasswordChangeToken } = require('../utils/passwordChangeToken')
+const { plantAssignmentService, plantAccessPayload } = require('./plantAssignment.service')
 
 const OTP_TTL_SECONDS = 300
 const PERMS_CACHE_TTL_SECONDS = 300
@@ -39,7 +40,16 @@ class AuthService {
     })
     if (!profile) throw new NotFoundError('User')
     const permissions = await this.getUserPermissions(user.id)
-    return { ...this.sanitizeUser(profile), permissions, department: profile.department, role: profile.role }
+    const allPlants = permissions.includes('ALL_ACCESS') || profile.role?.slug === 'system-admin'
+    const plantAccess = await this.getPlantAccessForClaims(user.id, allPlants)
+    return {
+      ...this.sanitizeUser(profile),
+      permissions,
+      department: profile.department,
+      role: profile.role,
+      ...plantAccessPayload(plantAccess),
+      allPlants,
+    }
   }
 
   async _logLogin(userId, email, method, meta = {}) {
@@ -189,8 +199,11 @@ class AuthService {
     })
 
     const permissions = await this.getUserPermissions(user.id)
+    const allAccess = permissions.includes('ALL_ACCESS')
+    const allPlants = allAccess || profile?.role?.slug === 'system-admin'
+    const plantAccess = await this.getPlantAccessForClaims(user.id, allPlants)
     const accessToken = signToken(
-      { id: user.id, email: user.email, roleId: user.roleId, roleSlug: profile?.role?.slug || '', departmentId: user.departmentId, permissions, allAccess: permissions.includes('ALL_ACCESS'), sid: decoded.sid, type: 'access' },
+      { id: user.id, email: user.email, roleId: user.roleId, roleSlug: profile?.role?.slug || '', departmentId: user.departmentId, permissions, allAccess, plantIds: plantAccess.plantIds, primaryPlantId: plantAccess.primaryPlantId, allPlants, plantCodes: Object.fromEntries((plantAccess.plants || []).map((plant) => [plant.id, plant.code])), sid: decoded.sid, type: 'access' },
       config.jwt.secret,
       config.jwt.accessExpiresIn
     )
@@ -327,6 +340,17 @@ class AuthService {
     return users.map((u) => this.sanitizeUser(u))
   }
 
+  async getPlantAccessForClaims(userId, allPlants) {
+    const plantAccess = await plantAssignmentService.getUserPlantAccess(userId)
+    if (!allPlants) return plantAccess
+    const plants = await Plant.findAll({ where: { isActive: true }, order: [['name', 'ASC']] })
+    const primaryPlantId = plantAccess.primaryPlantId
+      || plants.find((plant) => plant.isHeadquarters)?.id
+      || plants[0]?.id
+      || null
+    return { ...plantAccess, plants, plantIds: plants.map((plant) => plant.id), primaryPlantId }
+  }
+
   async getProfile(userId) {
     const user = await User.findByPk(userId, {
       include: [
@@ -336,7 +360,16 @@ class AuthService {
     })
     if (!user) throw new NotFoundError('User')
     const permissions = await this.getUserPermissions(userId)
-    return { ...this.sanitizeUser(user), permissions, department: user.department, role: user.role }
+    const allPlants = permissions.includes('ALL_ACCESS') || user.role?.slug === 'system-admin'
+    const plantAccess = await this.getPlantAccessForClaims(userId, allPlants)
+    return {
+      ...this.sanitizeUser(user),
+      permissions,
+      department: user.department,
+      role: user.role,
+      ...plantAccessPayload(plantAccess),
+      allPlants,
+    }
   }
 
   async getUserPermissions(userId) {
@@ -483,7 +516,21 @@ class AuthService {
       roleSlug = profile?.role?.slug || ''
     }
     const allAccess = permissions.includes('ALL_ACCESS')
-    const payload = { id: user.id, email: user.email, roleId: user.roleId, roleSlug, departmentId: user.departmentId, permissions, allAccess }
+    const allPlants = allAccess || roleSlug === 'system-admin'
+    const plantAccess = await this.getPlantAccessForClaims(user.id, allPlants)
+    const payload = {
+      id: user.id,
+      email: user.email,
+      roleId: user.roleId,
+      roleSlug,
+      departmentId: user.departmentId,
+      permissions,
+      allAccess,
+      plantIds: plantAccess.plantIds,
+      primaryPlantId: plantAccess.primaryPlantId,
+      allPlants,
+      plantCodes: Object.fromEntries((plantAccess.plants || []).map((plant) => [plant.id, plant.code])),
+    }
 
     const sid = require('crypto').randomUUID()
     const accessToken = signToken(

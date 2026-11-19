@@ -6,6 +6,7 @@ class OrderRegister extends Model {}
 OrderRegister.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     orderNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'order_number' },
     customerId: { type: DataTypes.UUID, allowNull: true, field: 'customer_id' },
     contractRef: { type: DataTypes.STRING(100), allowNull: true, field: 'contract_ref' },

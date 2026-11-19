@@ -7,6 +7,7 @@ class SalesCustomer extends Model {}
 SalesCustomer.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     customerName: { type: DataTypes.STRING(500), allowNull: false, field: 'customer_name' },
     customerId: { type: DataTypes.STRING(100), allowNull: false, field: 'customer_id' },
     contactPerson1: { type: DataTypes.STRING(500), allowNull: false, field: 'contact_person_1' },
@@ -36,7 +37,7 @@ SalesCustomer.init(
     isCustomerActive: { type: DataTypes.BOOLEAN, defaultValue: true, field: 'is_customer_active' },
     customerSegment: { type: DataTypes.STRING(100), allowNull: false, field: 'customer_segment' },
   },
-  { sequelize, tableName: 'sales_customers', paranoid: true, indexes: [{ unique: true, fields: ['customer_id'] }] }
+  { sequelize, tableName: 'sales_customers', paranoid: true, indexes: [{ name: 'sales_customers_plant_customer', unique: true, fields: ['plant_id', 'customer_id'] }] }
 )
 
 // AES-256-GCM encryption for PII fields

@@ -7,6 +7,7 @@ class DeliveryChallan extends Model {}
 DeliveryChallan.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     dcNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'dc_number' },
     direction: { type: DataTypes.STRING(20), allowNull: false, field: 'direction' },
     customerId: { type: DataTypes.UUID, allowNull: true, field: 'customer_id' },

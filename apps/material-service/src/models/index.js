@@ -1,4 +1,5 @@
 const sequelize = require('../config/database')
+const { registerPlantScopeHooks } = require('@aerospace/shared-utils')
 const OrderRegister = require('./OrderRegister')
 const Customer = require('./Customer')
 const Supplier = require('./Supplier')
@@ -70,6 +71,8 @@ PurchaseInwardLine.belongsTo(PurchaseInward, { foreignKey: 'purchaseInwardId', a
 
 PurchaseOrder.hasMany(PurchaseInward, { foreignKey: 'purchaseOrderId', as: 'purchaseInwards' })
 PurchaseInward.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId', as: 'purchaseOrder' })
+
+registerPlantScopeHooks(sequelize)
 
 module.exports = {
   OrderRegister, Customer, Supplier, MaterialInward, MaterialInwardLine, Batch, BatchEvent,

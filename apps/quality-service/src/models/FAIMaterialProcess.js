@@ -6,6 +6,7 @@ class FAIMaterialProcess extends Model {}
 FAIMaterialProcess.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     faiReportId: { type: DataTypes.UUID, allowNull: false, field: 'fai_report_id' },
     lineNo: { type: DataTypes.INTEGER, allowNull: true, field: 'line_no' },
     materialProcessName: { type: DataTypes.STRING(500), allowNull: true, field: 'material_process_name' },

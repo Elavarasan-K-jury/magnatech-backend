@@ -6,6 +6,7 @@ class QualityPlanLine extends Model {}
 QualityPlanLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     qualityPlanId: {
       type: DataTypes.UUID, allowNull: false, field: 'quality_plan_id',
       references: { model: 'quality_plans', key: 'id' }, onDelete: 'CASCADE',

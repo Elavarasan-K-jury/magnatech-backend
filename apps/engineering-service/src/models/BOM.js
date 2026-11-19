@@ -6,6 +6,7 @@ class BOM extends Model {}
 BOM.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     productPartId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_part_id' },
     productPartNo: { type: DataTypes.STRING(100), allowNull: true, field: 'product_part_no' },
     productPartType: { type: DataTypes.STRING(50), allowNull: true, field: 'product_part_type' },

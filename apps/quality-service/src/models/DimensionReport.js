@@ -6,6 +6,7 @@ class DimensionReport extends Model {}
 DimensionReport.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     reportNo: { type: DataTypes.STRING, allowNull: false, field: 'report_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     partNumber: { type: DataTypes.STRING, allowNull: false, field: 'part_number' },

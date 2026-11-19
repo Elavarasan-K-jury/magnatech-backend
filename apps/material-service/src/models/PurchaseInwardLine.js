@@ -6,6 +6,7 @@ class PurchaseInwardLine extends Model {}
 PurchaseInwardLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     purchaseInwardId: { type: DataTypes.UUID, allowNull: false, field: 'purchase_inward_id' },
     purchaseOrderLineId: { type: DataTypes.UUID, allowNull: true, field: 'purchase_order_line_id' },
     partNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'part_number' },

@@ -7,6 +7,7 @@ class CAPARecord extends Model {}
 CAPARecord.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     ncrId: { type: DataTypes.UUID, allowNull: false, field: 'ncr_id' },
     correctiveAction: { type: DataTypes.TEXT, allowNull: true, field: 'corrective_action' },
     preventiveAction: { type: DataTypes.TEXT, allowNull: true, field: 'preventive_action' },

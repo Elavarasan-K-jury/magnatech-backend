@@ -6,6 +6,7 @@ class Instrument extends Model {}
 Instrument.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     instrumentId: { type: DataTypes.STRING, allowNull: false, field: 'instrument_id' },
     instrumentName: { type: DataTypes.STRING, allowNull: false, field: 'instrument_name' },
     makeModel: { type: DataTypes.STRING, allowNull: true, field: 'make_model' },

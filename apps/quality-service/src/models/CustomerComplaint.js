@@ -7,6 +7,7 @@ class CustomerComplaint extends Model {}
 CustomerComplaint.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     complaintNumber: { type: DataTypes.STRING, allowNull: false, field: 'complaint_number' },
     customerId: { type: DataTypes.UUID, allowNull: false, field: 'customer_id' },
     customerName: { type: DataTypes.STRING(500), allowNull: true, field: 'customer_name' },

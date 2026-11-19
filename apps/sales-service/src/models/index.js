@@ -1,4 +1,5 @@
 const sequelize = require('../config/database')
+const { registerPlantScopeHooks } = require('@aerospace/shared-utils')
 const SalesCustomer = require('./SalesCustomer')
 const Quotation = require('./Quotation')
 const QuotationLine = require('./QuotationLine')
@@ -16,6 +17,8 @@ CustomerOrderLine.belongsTo(CustomerOrder, { foreignKey: 'customerOrderId' })
 
 SaleInvoice.hasMany(SaleInvoiceLine, { foreignKey: 'saleInvoiceId', as: 'lines', onDelete: 'CASCADE' })
 SaleInvoiceLine.belongsTo(SaleInvoice, { foreignKey: 'saleInvoiceId' })
+
+registerPlantScopeHooks(sequelize)
 
 module.exports = {
   SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice, SaleInvoiceLine, sequelize,

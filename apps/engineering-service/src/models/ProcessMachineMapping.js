@@ -6,6 +6,7 @@ class ProcessMachineMapping extends Model {}
 ProcessMachineMapping.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },
     productNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'product_number' },
     operationDetail: { type: DataTypes.TEXT, allowNull: false, field: 'operation_detail' },

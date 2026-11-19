@@ -42,7 +42,7 @@ async function start() {
     console.log('PostgreSQL connected')
     setupQueryLogger()
 
-    await runServiceMigrations(sequelize, 'auth-service', __dirname + '/../../migrations')
+    await runServiceMigrations(sequelize, 'auth-service', __dirname + '/../migrations')
 
     await sequelize.sync({ alter: true })
     console.log('Database synced')

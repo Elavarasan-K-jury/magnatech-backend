@@ -7,6 +7,7 @@ class PurchaseOrderLine extends Model {}
 PurchaseOrderLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     purchaseOrderId: { type: DataTypes.UUID, allowNull: false, field: 'purchase_order_id' },
     partNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'part_number' },
     description: { type: DataTypes.TEXT, allowNull: true },

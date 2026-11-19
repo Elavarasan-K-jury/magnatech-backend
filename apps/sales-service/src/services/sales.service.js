@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, SalesCustomer, Quotation, QuotationLine, CustomerOrder, CustomerOrderLine, WorkOrder, SaleInvoice, SaleInvoiceLine } = require('../models')
-const { AppError, NotFoundError, signToken, emitEvent } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, getPlantSqlFilter, signToken, emitEvent } = require('@aerospace/shared-utils')
 const { salesServiceConfig } = require('@aerospace/config')
 
 class SalesService {
@@ -334,9 +334,10 @@ class SalesService {
   async assertNoPendingEcn(partNumberName) {
     const productNo = this._extractProductNo(partNumberName)
     if (!productNo) return
+    const plantScope = getPlantSqlFilter('plant_id')
     const [rows] = await sequelize.query(
       `SELECT ecn_no FROM engineering_change_notes
-       WHERE deleted_at IS NULL
+       WHERE deleted_at IS NULL${plantScope.clause}
          AND LOWER(COALESCE(approval_status, 'Pending')) <> 'approved'
          AND (
            product_no ILIKE :productNo
@@ -345,7 +346,7 @@ class SalesService {
          )
        ORDER BY created_at DESC
        LIMIT 1`,
-      { replacements: { productNo } }
+      { replacements: { productNo, ...plantScope.replacements } }
     )
     if (rows && rows.length > 0) {
       const ecnNo = rows[0].ecn_no || 'ECN'

@@ -6,6 +6,7 @@ class InspectionReading extends Model {}
 InspectionReading.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     inspectionNo: { type: DataTypes.STRING, allowNull: false, field: 'inspection_no' },
     inspectionType: { type: DataTypes.STRING, allowNull: false, field: 'inspection_type' },
     qualityPlanId: { type: DataTypes.UUID, allowNull: false, field: 'quality_plan_id' },

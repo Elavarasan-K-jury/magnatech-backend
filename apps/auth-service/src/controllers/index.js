@@ -4,5 +4,6 @@ const { permissionController } = require('./permission.controller')
 const { departmentController } = require('./department.controller')
 const { userController } = require('./user.controller')
 const { adminController } = require('./admin.controller')
+const { plantController } = require('./plant.controller')
 
-module.exports = { authController, roleController, permissionController, departmentController, userController, adminController }
+module.exports = { authController, roleController, permissionController, departmentController, userController, adminController, plantController }

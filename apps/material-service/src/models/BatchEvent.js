@@ -6,6 +6,7 @@ class BatchEvent extends Model {}
 BatchEvent.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     batchId: { type: DataTypes.UUID, allowNull: false, field: 'batch_id' },
     eventType: { type: DataTypes.STRING(50), allowNull: false, field: 'event_type' },
     description: { type: DataTypes.TEXT, allowNull: true },

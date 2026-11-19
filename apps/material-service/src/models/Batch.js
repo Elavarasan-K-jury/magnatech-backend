@@ -6,6 +6,7 @@ class Batch extends Model {}
 Batch.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     batchNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'batch_number' },
     materialInwardLineId: { type: DataTypes.UUID, allowNull: true, field: 'material_inward_line_id' },
     parentBatchId: { type: DataTypes.UUID, allowNull: true, field: 'parent_batch_id' },

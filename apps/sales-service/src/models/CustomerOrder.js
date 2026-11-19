@@ -6,6 +6,7 @@ class CustomerOrder extends Model {}
 CustomerOrder.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     orderNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'order_number' },
     date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
     customerName: { type: DataTypes.STRING(200), allowNull: false, field: 'customer_name' },

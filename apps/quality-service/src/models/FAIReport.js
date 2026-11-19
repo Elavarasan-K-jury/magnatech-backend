@@ -7,6 +7,7 @@ class FAIReport extends Model {}
 FAIReport.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     faiNo: { type: DataTypes.STRING, allowNull: false, field: 'fai_no' },
     status: { type: DataTypes.ENUM('draft', 'step1_complete', 'step2_complete', 'step3_complete', 'submitted', 'approved'), allowNull: true, defaultValue: 'draft', field: 'status' },
 
@@ -36,7 +37,7 @@ FAIReport.init(
     customerApprovedName: { type: DataTypes.STRING(500), allowNull: true, field: 'customer_approved_name' },
     customerApprovedDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'customer_approved_date' },
   },
-  { sequelize, tableName: 'fai_reports', paranoid: true, indexes: [{ unique: true, fields: ['fai_no'] }] }
+  { sequelize, tableName: 'fai_reports', paranoid: true, indexes: [{ name: 'fai_reports_plant_fai_no', unique: true, fields: ['plant_id', 'fai_no'] }] }
 )
 
 encryptFields(FAIReport, [

@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, RouteCard, RouteCardLine, MachineSchedule, LogEntry, FixtureDetail, Batch, Tool } = require('../models')
-const { AppError, NotFoundError, emitEvent, cacheInvalidatePattern } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, getPlantCode, getPlantSqlFilter, emitEvent, cacheInvalidatePattern } = require('@aerospace/shared-utils')
 
 class ProductionService {
 
@@ -193,6 +193,7 @@ class ProductionService {
       replacements.batchNumber = rc.workOrderBatchNumber
     }
     if (idClauses.length === 0) return 0
+    const plantScope = getPlantSqlFilter('i.plant_id')
     const sql = `
       SELECT COUNT(DISTINCT r.serial_number)::int AS cnt
       FROM inspection_readings r
@@ -200,15 +201,16 @@ class ProductionService {
       WHERE r.deleted_at IS NULL
         AND i.deleted_at IS NULL
         AND r.inspection_type = 'In-process'
-        AND i.operation_detail = :operationDetail
+        AND i.operation_detail = :operationDetail${plantScope.clause}
         AND (${idClauses.join(' OR ')})
     `
-    const [rows] = await sequelize.query(sql, { replacements })
+    const [rows] = await sequelize.query(sql, { replacements: { ...replacements, ...plantScope.replacements } })
     return Number(rows?.[0]?.cnt || 0)
   }
 
   async countFinalTestedSerials(rc) {
     if (!rc || !rc.workOrderBatchNumber) return 0
+    const plantScope = getPlantSqlFilter('f.plant_id')
     const sql = `
       SELECT COUNT(DISTINCT r.serial_number)::int AS cnt
       FROM inspection_readings r
@@ -216,9 +218,9 @@ class ProductionService {
       WHERE r.deleted_at IS NULL
         AND f.deleted_at IS NULL
         AND r.inspection_type = 'Final'
-        AND f.work_order_batch_number = :batchNumber
+        AND f.work_order_batch_number = :batchNumber${plantScope.clause}
     `
-    const [rows] = await sequelize.query(sql, { replacements: { batchNumber: rc.workOrderBatchNumber } })
+    const [rows] = await sequelize.query(sql, { replacements: { batchNumber: rc.workOrderBatchNumber, ...plantScope.replacements } })
     return Number(rows?.[0]?.cnt || 0)
   }
 
@@ -394,12 +396,13 @@ class ProductionService {
       const bnConds = bns.map((_, i) => `work_order_batch_number = :bn${i}`).join(' OR ')
       const bnRepl = {}
       bns.forEach((b, i) => { bnRepl[`bn${i}`] = b })
+      const plantScope = getPlantSqlFilter('plant_id')
       const [fiRows] = await sequelize.query(
         `SELECT 1 FROM final_inspections
-         WHERE status = 'Completed' AND deleted_at IS NULL
+         WHERE status = 'Completed' AND deleted_at IS NULL${plantScope.clause}
            AND (${bnConds})
          LIMIT 1`,
-        { replacements: bnRepl }
+        { replacements: { ...bnRepl, ...plantScope.replacements } }
       )
       if (!fiRows.length) {
         throw new AppError(400, 'Complete final inspection first, then enter the log for this process.')
@@ -443,7 +446,8 @@ class ProductionService {
 
   async nextLogNo(date) {
     const d = (date || new Date().toISOString().slice(0, 10)).replace(/-/g, '')
-    const prefix = `LOG-${d}-`
+    const plantCode = getPlantCode()
+    const prefix = `${plantCode ? `${plantCode}-` : ''}LOG-${d}-`
     const latest = await LogEntry.findOne({ where: { logNo: { [Op.like]: `${prefix}%` } }, order: [['logNo', 'DESC']], paranoid: false })
     const num = latest ? (parseInt(String(latest.logNo).split('-').pop() || '0', 10) + 1) : 1
     return `${prefix}${String(num).padStart(3, '0')}`
@@ -608,9 +612,10 @@ class ProductionService {
     const newQty = Number(batchQuantity)
     if (!Number.isFinite(newQty) || newQty <= 0) return
 
+    const plantScope = getPlantSqlFilter('plant_id')
     const [orders] = await sequelize.query(
-      'SELECT quantity FROM work_orders WHERE id = :workOrderId AND deleted_at IS NULL LIMIT 1',
-      { replacements: { workOrderId } }
+      `SELECT quantity FROM work_orders WHERE id = :workOrderId AND deleted_at IS NULL${plantScope.clause} LIMIT 1`,
+      { replacements: { workOrderId, ...plantScope.replacements } }
     )
     const workOrderQty = orders[0]?.quantity == null ? null : Number(orders[0].quantity)
     if (workOrderQty == null) return
@@ -619,8 +624,8 @@ class ProductionService {
                FROM production_batches
                WHERE work_order_id = :workOrderId
                  AND deleted_at IS NULL
-                 AND batch_quantity ~ '^[0-9]+([.][0-9]+)?$'`
-    const replacements = { workOrderId }
+                 AND batch_quantity ~ '^[0-9]+([.][0-9]+)?$'${plantScope.clause}`
+    const replacements = { workOrderId, ...plantScope.replacements }
     if (excludeBatchId) {
       sql += ' AND id <> :excludeBatchId'
       replacements.excludeBatchId = excludeBatchId

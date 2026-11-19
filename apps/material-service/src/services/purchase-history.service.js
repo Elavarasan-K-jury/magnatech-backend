@@ -2,6 +2,7 @@
 
 const { QueryTypes } = require('sequelize')
 const sequelize = require('../config/database')
+const { getPlantSqlFilter } = require('@aerospace/shared-utils')
 
 function normalizePartNumbers(partNumbers) {
   return [...new Set(
@@ -17,6 +18,7 @@ class PurchaseHistoryService {
     if (!parts.length) return []
 
     const excludeClause = excludePoId ? 'AND po.id <> :excludePoId' : ''
+    const plantScope = getPlantSqlFilter('po.plant_id')
 
     const rows = await sequelize.query(
       `SELECT DISTINCT ON (LOWER(pol.part_number))
@@ -33,12 +35,13 @@ class PurchaseHistoryService {
          AND pol.deleted_at IS NULL
          AND po.status IN ('approved', 'closed')
          AND LOWER(pol.part_number) IN (:parts)
-         ${excludeClause}
+         ${excludeClause}${plantScope.clause}
        ORDER BY LOWER(pol.part_number), po.po_date DESC NULLS LAST, po.created_at DESC, pol.created_at DESC`,
       {
         replacements: {
           parts: parts.map((part) => part.toLowerCase()),
           ...(excludePoId ? { excludePoId } : {}),
+          ...plantScope.replacements,
         },
         type: QueryTypes.SELECT,
       }

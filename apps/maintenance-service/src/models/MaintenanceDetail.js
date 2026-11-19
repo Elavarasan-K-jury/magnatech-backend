@@ -7,6 +7,7 @@ class MaintenanceDetail extends Model {}
 MaintenanceDetail.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     maintenanceNo: { type: DataTypes.STRING, allowNull: false, field: 'maintenance_no' },
     date: { type: DataTypes.DATEONLY, allowNull: true },
     machineId: { type: DataTypes.STRING, allowNull: false, field: 'machine_id' },

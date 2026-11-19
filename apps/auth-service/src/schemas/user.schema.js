@@ -17,6 +17,13 @@ const User = z.object({
   isVerified: z.boolean().optional(),
   mustChangePassword: z.boolean().optional(),
   lastLoginAt: z.string().datetime().nullable().optional(),
+  plants: z.array(z.object({
+    id: z.string().uuid(), name: z.string(), code: z.string(), city: z.string().nullable().optional(),
+    state: z.string().nullable().optional(), country: z.string().nullable().optional(), isActive: z.boolean().optional(),
+  })).optional(),
+  primaryPlantId: z.string().uuid().nullable().optional(),
+  plantAssignments: z.array(z.unknown()).optional(),
+  scheduledPlantAssignments: z.array(z.unknown()).optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 }).openapi('User')
@@ -40,6 +47,8 @@ const CreateUserInput = z.object({
   roleId: z.string().uuid().openapi({ example: '550e8400-e29b-41d4-a716-446655440001' }),
   permissionIds: z.array(z.string().uuid()).optional().openapi({ example: ['550e8400-e29b-41d4-a716-446655440010'] }),
   permissionActions: z.array(PermissionActionInput).optional(),
+  plantIds: z.array(z.string().uuid()).optional(),
+  primaryPlantId: z.string().uuid().nullable().optional(),
   whatsappSupportVisible: z.boolean().nullish().openapi({ example: false, description: 'Show the WhatsApp support floating button for this user' }),
 }).openapi('CreateUserInput')
 

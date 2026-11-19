@@ -7,6 +7,7 @@ class SparesManagement extends Model {}
 SparesManagement.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     sparePartId: { type: DataTypes.STRING, allowNull: false, field: 'spare_part_id' },
     sparePartName: { type: DataTypes.STRING, allowNull: false, field: 'spare_part_name' },
     linkedMachineId: { type: DataTypes.STRING, allowNull: true, field: 'linked_machine_id' },

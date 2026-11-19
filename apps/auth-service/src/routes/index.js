@@ -8,6 +8,7 @@ const userRoutes = require('./user.routes')
 const adminRoutes = require('./admin.routes')
 const ipWhitelistRoutes = require('./ip-whitelist.routes')
 const performanceRoutes = require('./performance.routes')
+const plantRoutes = require('./plant.routes')
 
 const router = Router()
 
@@ -20,5 +21,6 @@ router.use('/users', userRoutes)
 router.use('/admin', adminRoutes)
 router.use('/security', ipWhitelistRoutes)
 router.use('/performance', performanceRoutes)
+router.use('/plants', plantRoutes)
 
 module.exports = router

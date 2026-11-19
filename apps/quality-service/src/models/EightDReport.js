@@ -7,6 +7,7 @@ class EightDReport extends Model {}
 EightDReport.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     reportNo: { type: DataTypes.STRING, allowNull: false, field: 'report_no' },
     productId: { type: DataTypes.UUID, allowNull: true, field: 'product_id' },
     productNumber: { type: DataTypes.STRING, allowNull: true, field: 'product_number' },
@@ -55,7 +56,7 @@ EightDReport.init(
     /* status */
     status: { type: DataTypes.ENUM('draft', 'in_progress', 'pending_verification', 'closed'), allowNull: false, defaultValue: 'draft', field: 'status' },
   },
-  { sequelize, tableName: 'eight_d_reports', paranoid: true, indexes: [{ unique: true, fields: ['report_no'] }] }
+  { sequelize, tableName: 'eight_d_reports', paranoid: true, indexes: [{ name: 'eight_d_reports_plant_report_no', unique: true, fields: ['plant_id', 'report_no'] }] }
 )
 
 encryptFields(EightDReport, [

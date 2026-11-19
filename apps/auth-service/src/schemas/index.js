@@ -6,6 +6,7 @@ const roleSchemas = require('./role.schema')
 const permissionSchemas = require('./permission.schema')
 const userSchemas = require('./user.schema')
 const adminSchemas = require('./admin.schema')
+const plantSchemas = require('./plant.schema')
 
 module.exports = {
   ...healthSchemas,
@@ -16,5 +17,6 @@ module.exports = {
   ...permissionSchemas,
   ...userSchemas,
   ...adminSchemas,
+  ...plantSchemas,
   CreateModuleSetInput: permissionSchemas.CreateModuleSetInput,
 }

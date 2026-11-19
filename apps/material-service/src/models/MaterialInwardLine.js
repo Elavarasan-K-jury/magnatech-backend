@@ -6,6 +6,7 @@ class MaterialInwardLine extends Model {}
 MaterialInwardLine.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     materialInwardId: { type: DataTypes.UUID, allowNull: false, field: 'material_inward_id' },
     partId: { type: DataTypes.UUID, allowNull: true, field: 'part_id' },
     materialCode: { type: DataTypes.STRING(100), allowNull: true, field: 'material_code' },

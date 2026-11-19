@@ -3,6 +3,7 @@ const sequelize = require('../config/database')
 class MaterialReturnedNote extends Model {}
 MaterialReturnedNote.init({
   id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
   returnNoteNo: { type: DataTypes.STRING(100), allowNull: false, field: 'return_note_no' },
   date: { type: DataTypes.DATEONLY, allowNull: true, field: 'date' },
   mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },

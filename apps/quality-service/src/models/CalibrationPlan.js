@@ -7,6 +7,7 @@ class CalibrationPlan extends Model {}
 CalibrationPlan.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     calibrationId: { type: DataTypes.STRING, allowNull: false, field: 'calibration_id' },
     instrumentId: { type: DataTypes.STRING, allowNull: false, field: 'instrument_id' },
     instrumentName: { type: DataTypes.STRING, allowNull: false, field: 'instrument_name' },

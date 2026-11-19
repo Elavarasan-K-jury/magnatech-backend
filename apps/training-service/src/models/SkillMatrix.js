@@ -6,6 +6,7 @@ class SkillMatrix extends Model {}
 SkillMatrix.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     employeeId: { type: DataTypes.UUID, allowNull: false, field: 'employee_id' },
     employeeCode: { type: DataTypes.STRING(100), allowNull: true, field: 'employee_code' },
     employeeName: { type: DataTypes.STRING(200), allowNull: false, field: 'employee_name' },

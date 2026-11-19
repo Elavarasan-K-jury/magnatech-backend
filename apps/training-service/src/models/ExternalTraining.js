@@ -7,6 +7,7 @@ class ExternalTraining extends Model {}
 ExternalTraining.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     topic: { type: DataTypes.STRING(500), allowNull: false, field: 'topic' },
     trainingDate: { type: DataTypes.DATEONLY, allowNull: false, field: 'training_date' },
     durationHours: { type: DataTypes.DECIMAL(6, 2), allowNull: true, field: 'duration_hours' },

@@ -6,6 +6,7 @@ class MachineDetail extends Model {}
 MachineDetail.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     machineId: { type: DataTypes.STRING, allowNull: false, field: 'machine_id' },
     machineName: { type: DataTypes.STRING, allowNull: false, field: 'machine_name' },
     machineType: { type: DataTypes.STRING, allowNull: false, field: 'machine_type' },

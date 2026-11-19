@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem, TrainingAssignment, TrainingRecord, ExternalTraining, SkillMatrix, Competency } = require('../models')
-const { AppError, NotFoundError, ValidationError, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, getPlantCode, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
 
 function generateId(prefix, num) {
   return `${prefix}-${new Date().getFullYear()}-${String(num).padStart(3, '0')}`
@@ -12,14 +12,16 @@ function generateId(prefix, num) {
  */
 async function nextSeqId(Model, attr, prefix) {
   const year = new Date().getFullYear()
+  const plantCode = getPlantCode()
+  const scopedPrefix = plantCode ? `${plantCode}-${prefix}` : prefix
   const rows = await Model.findAll({ paranoid: false, attributes: [attr] })
-  const re = new RegExp(`^${prefix}-(\\d{4})-(\\d+)$`)
+  const re = new RegExp(`^${scopedPrefix}-(\\d{4})-(\\d+)$`)
   let max = 0
   for (const r of rows) {
     const m = re.exec(r[attr] || '')
     if (m && Number(m[1]) === year) max = Math.max(max, Number(m[2]))
   }
-  return generateId(prefix, max + 1)
+  return generateId(scopedPrefix, max + 1)
 }
 
 class TrainingService {

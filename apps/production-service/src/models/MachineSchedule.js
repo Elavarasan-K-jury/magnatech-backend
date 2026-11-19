@@ -7,6 +7,7 @@ class MachineSchedule extends Model {}
 MachineSchedule.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     scheduleId: { type: DataTypes.STRING(100), allowNull: false, field: 'schedule_id' },
     machineName: { type: DataTypes.STRING(200), allowNull: false, field: 'machine_name' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },

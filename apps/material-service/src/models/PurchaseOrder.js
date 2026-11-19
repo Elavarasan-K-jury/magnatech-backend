@@ -7,6 +7,7 @@ class PurchaseOrder extends Model {}
 PurchaseOrder.init(
   {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    plantId: { type: DataTypes.UUID, allowNull: false, field: 'plant_id' },
     poNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'po_number' },
     supplierId: { type: DataTypes.UUID, allowNull: false, field: 'supplier_id' },
     poDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'po_date' },

@@ -1,4 +1,5 @@
 const sequelize = require('../config/database')
+const { registerPlantScopeHooks } = require('@aerospace/shared-utils')
 const TrainingCategory = require('./TrainingCategory')
 const TrainingItem = require('./TrainingItem')
 const TrainingPlan = require('./TrainingPlan')
@@ -8,6 +9,8 @@ const TrainingRecord = require('./TrainingRecord')
 const ExternalTraining = require('./ExternalTraining')
 const SkillMatrix = require('./SkillMatrix')
 const Competency = require('./Competency')
+
+registerPlantScopeHooks(sequelize)
 
 module.exports = {
   TrainingCategory, TrainingItem, TrainingPlan, TrainingPlanItem,
