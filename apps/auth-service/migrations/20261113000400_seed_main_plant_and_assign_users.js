@@ -17,7 +17,7 @@ module.exports = {
          AND (r.slug IS NULL OR r.slug <> 'system-admin')
          AND NOT EXISTS (
            SELECT 1 FROM user_plant_assignments a
-           WHERE a.user_id = u.id AND a.deleted_at IS NULL AND a.valid_to IS NULL
+           WHERE a.user_id = u.id AND a.valid_to IS NULL
          )`,
       { replacements: { plantId } },
     )
