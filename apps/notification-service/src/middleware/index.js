@@ -1,6 +1,6 @@
 'use strict'
 
-const { verifyToken, isSessionActive } = require('@aerospace/shared-utils')
+const { verifyToken, isSessionActive, isOrgModeCompatible } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const sequelize = require('../config/database')
 
@@ -24,6 +24,9 @@ async function requireAuth(req, res, next) {
       return res.status(401).json({ success: false, message: 'Authentication required' })
     }
     const decoded = verifyToken(authHeader.split(' ')[1], config.jwt.secret)
+    if (!isOrgModeCompatible(decoded, config.features)) {
+      return res.status(401).json({ success: false, message: 'Session expired, please login again' })
+    }
     if (!decoded.sid || !(await isSessionActive(sequelize, decoded.sid))) {
       return res.status(401).json({ success: false, message: 'Session expired, please login again' })
     }

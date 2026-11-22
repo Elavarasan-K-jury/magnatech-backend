@@ -45,11 +45,28 @@ function resolvePlantContext({
   plantCodes = {},
   allPlants = false,
   requestedPlantId = null,
+  singlePlant = false,
 } = {}) {
   const ids = [...new Set((Array.isArray(plantIds) ? plantIds : []).filter(Boolean))]
   const requested = requestedPlantId == null ? null : String(requestedPlantId).trim()
   const codes = plantCodes && typeof plantCodes === 'object' ? plantCodes : {}
   const base = { plantIds: ids, primaryPlantId: primaryPlantId || null }
+
+  // Single-facility mode: ignore any client-supplied selection (including
+  // stale "all" values) and always resolve to one plant.
+  if (singlePlant) {
+    const plantId = primaryPlantId && (allPlants || ids.includes(primaryPlantId))
+      ? primaryPlantId
+      : (ids[0] || null)
+    return {
+      plantIds: plantId ? [plantId] : [],
+      primaryPlantId: plantId,
+      plantId,
+      plantCode: plantId ? (codes[plantId] || null) : null,
+      allPlants: false,
+      error: null,
+    }
+  }
 
   if (requested === 'all') {
     if (!allPlants) {
@@ -76,13 +93,26 @@ function resolvePlantContext({
   return { ...base, plantId: null, plantCode: null, allPlants: Boolean(allPlants), error: null }
 }
 
-function attachPlantContext(req, res, next, { requireForWrites = false } = {}) {
+/**
+ * Access tokens are stamped with the deployment's organisation mode. Reject
+ * tokens minted under a different mode so flipping MULTI_LEVEL_ORG cannot
+ * leave stale multi-plant claims usable. Legacy tokens without the claim are
+ * accepted only in multi-plant mode (the pre-flag default).
+ */
+function isOrgModeCompatible(decoded, features) {
+  const expected = features?.multiLevelOrg === false ? 'single' : 'multi'
+  if (!decoded?.orgMode) return expected === 'multi'
+  return decoded.orgMode === expected
+}
+
+function attachPlantContext(req, res, next, { requireForWrites = false, singlePlant = false } = {}) {
   const context = resolvePlantContext({
     plantIds: req.user?.plantIds,
     primaryPlantId: req.user?.primaryPlantId,
     plantCodes: req.user?.plantCodes,
     allPlants: req.user?.allPlants,
     requestedPlantId: req.get('X-Plant-Id') || req.query?.plantId || null,
+    singlePlant,
   })
 
   if (context.error) return sendError(res, context.error, 403)
@@ -106,4 +136,4 @@ function requirePlantContext(req, res, next) {
   next()
 }
 
-module.exports = { resolvePlantContext, attachPlantContext, requirePlantContext, getPlantContext, runWithPlantContext, getPlantCode, getPlantSqlFilter }
+module.exports = { resolvePlantContext, attachPlantContext, requirePlantContext, isOrgModeCompatible, getPlantContext, runWithPlantContext, getPlantCode, getPlantSqlFilter }

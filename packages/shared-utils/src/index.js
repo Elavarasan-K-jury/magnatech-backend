@@ -26,7 +26,7 @@ const { cacheMiddleware, invalidateCache, cacheGet, cacheSet, cacheDel, cacheInv
 const { createServiceMigrator, runServiceMigrations, serviceMigrationStatus, revertServiceMigration, baselineServiceMigrations } = require('./migrations')
 
 // Plant context (X-Plant-Id resolution)
-const { resolvePlantContext, attachPlantContext, requirePlantContext, getPlantContext, runWithPlantContext, getPlantCode, getPlantSqlFilter } = require('./plantContext')
+const { resolvePlantContext, attachPlantContext, requirePlantContext, isOrgModeCompatible, getPlantContext, runWithPlantContext, getPlantCode, getPlantSqlFilter } = require('./plantContext')
 const { registerPlantScopeHooks, NO_PLANT_ID } = require('./plantScopeHooks')
 
 // List-pagination clamp (limit/page guard)
@@ -72,7 +72,7 @@ module.exports = {
   createServiceMigrator, runServiceMigrations, serviceMigrationStatus, revertServiceMigration, baselineServiceMigrations,
 
   // Plant context
-  resolvePlantContext, attachPlantContext, requirePlantContext, getPlantContext, runWithPlantContext, getPlantCode, getPlantSqlFilter,
+  resolvePlantContext, attachPlantContext, requirePlantContext, isOrgModeCompatible, getPlantContext, runWithPlantContext, getPlantCode, getPlantSqlFilter,
   registerPlantScopeHooks, NO_PLANT_ID,
 
   // List-pagination clamp

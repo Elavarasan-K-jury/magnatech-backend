@@ -16,6 +16,7 @@ const mockUser = {
 jest.mock('../middleware', () => ({
   authenticate: (req, res, next) => { req.user = mockUser; next() },
   requirePermission: () => (req, res, next) => next(),
+  requireMultiLevelOrg: (_req, _res, next) => next(),
   cacheMiddleware: () => (req, res, next) => next(),
   invalidateCache: () => (req, res, next) => next(),
   getRedisClient: () => ({ scan: jest.fn().mockResolvedValue(['0', []]), del: jest.fn().mockResolvedValue(0), get: jest.fn(), set: jest.fn() }),

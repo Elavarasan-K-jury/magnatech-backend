@@ -47,6 +47,12 @@ async function start() {
     await sequelize.sync({ alter: true })
     console.log('Database synced')
 
+    if (config.features?.multiLevelOrg === false) {
+      const { plantService } = require('./services')
+      const result = await plantService.backfillDefaultPlant()
+      console.log(`Single-facility mode: default plant ${result.plant?.code || 'none'} (${result.backfilled} user assignment(s) backfilled)`)
+    }
+
     app.listen(config.port, () => {
       console.log(`Auth service running on port ${config.port}`)
       console.log(`Swagger docs: http://localhost:${config.port}/api-docs`)

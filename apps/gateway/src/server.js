@@ -86,6 +86,17 @@ const licence = require('./license').init()
 // Route-level JSON parsing only (global express.json would swallow proxy bodies).
 app.post('/api/v1/license/renew-link', express.json({ limit: '16kb' }), licence.renewLinkHandler)
 app.get('/metrics', licence.metricsHandler)
+// Deployment capabilities are public and independent of the licence state:
+// the SPA needs them before it can decide which navigation/UI to render.
+app.get('/api/v1/capabilities', (_req, res) => {
+  res.set('Cache-Control', 'no-store')
+  res.json({
+    success: true,
+    data: {
+      multiLevelOrg: config.features?.multiLevelOrg !== false,
+    },
+  })
+})
 app.use(licence.middleware)
 app.get('/api/v1/license/status', licence.statusHandler)
 

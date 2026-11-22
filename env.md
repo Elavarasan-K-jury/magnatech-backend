@@ -342,6 +342,34 @@ On read (Sequelize hooks auto-decrypt):
 
 ---
 
+## Deployment Capabilities
+
+```
+# true = multi-plant / multi-facility module enabled (default in development).
+# false = single facility; plant switching and plant management are hidden.
+# Required in production.
+MULTI_LEVEL_ORG=true
+
+# Optional, used only when MULTI_LEVEL_ORG=false. If the code is unset or
+# inactive, the headquarters plant is used, then the oldest active plant,
+# then a new "Main Plant" (MAIN) is created.
+DEFAULT_PLANT_CODE=MAIN
+DEFAULT_PLANT_NAME=Main Plant
+```
+
+**Purpose:** Runtime feature switch, not a build-time frontend flag. The
+backend enforces it (plant management routes return 404, and every request is
+scoped to one plant) and exposes it to the frontend through
+`GET /api/v1/capabilities`. Existing plants and user assignments are preserved,
+so flipping the flag back to `true` restores the multi-plant UI and behaviour.
+Restart the backend services after changing it and reload open frontend tabs
+so they re-read the capability. Access tokens minted under the other mode are
+rejected and refreshed automatically. Changing `DEFAULT_PLANT_CODE` while in
+single mode takes effect on the next token refresh; re-login applies it
+immediately.
+
+---
+
 ## Summary Table
 
 | Key | Used By | What Happens Without It |
@@ -367,6 +395,8 @@ On read (Sequelize hooks auto-decrypt):
 | `KAFKA_CLIENT_ID` | Event services | No inter-service events |
 | `REDIS_URL` | Caching/rate-limit | No cache, no rate limiting |
 | `NODE_ENV` | All services | Defaults to development |
+| `MULTI_LEVEL_ORG` | All services + gateway | Production refuses to boot; development defaults to `true` |
+| `DEFAULT_PLANT_CODE` / `DEFAULT_PLANT_NAME` | Auth service (single mode) | Falls back to HQ, oldest active plant, or `MAIN` |
 | `INTERNAL_API_KEY` | Gateway + services | Internal API calls rejected |
 | `ENCRYPTION_KEY` | All models | Encryption fails, crash |
 

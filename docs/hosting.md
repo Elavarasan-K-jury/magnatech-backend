@@ -665,6 +665,15 @@ REDIS_URL=redis://localhost:6379
 KAFKA_BROKER=localhost:9092
 KAFKA_CLIENT_ID=aerospace-erp
 
+# === DEPLOYMENT CAPABILITIES ===
+# true = multi-plant / multi-facility module enabled.
+# false = single facility; plant switching and plant management are hidden.
+# Required in production (services refuse to boot without it).
+MULTI_LEVEL_ORG=true
+# Optional, used only when MULTI_LEVEL_ORG=false:
+# DEFAULT_PLANT_CODE=MAIN
+# DEFAULT_PLANT_NAME=Main Plant
+
 # === NODE ===
 NODE_ENV=production
 EOF

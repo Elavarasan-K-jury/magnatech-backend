@@ -63,6 +63,22 @@ const boolEnv = (key, def = false) => {
   return String(v).toLowerCase() === 'true'
 }
 
+// Deployment capability flags. These describe what this installation is
+// licensed/configured to expose, independent of the plan-feature licence
+// system. MULTI_LEVEL_ORG controls the multi-plant/facility module.
+const rawMultiLevelOrg = process.env.MULTI_LEVEL_ORG == null
+  ? ''
+  : String(process.env.MULTI_LEVEL_ORG).trim().toLowerCase()
+if (rawMultiLevelOrg && !['true', 'false'].includes(rawMultiLevelOrg)) {
+  throw new Error('[config] MULTI_LEVEL_ORG must be either "true" or "false".')
+}
+if (nodeEnv === 'production' && !rawMultiLevelOrg) {
+  throw new Error('[config] MULTI_LEVEL_ORG must be explicitly set to "true" or "false" in production.')
+}
+const features = {
+  multiLevelOrg: rawMultiLevelOrg === '' ? true : rawMultiLevelOrg === 'true',
+}
+
 const licenseGuard = {
   enabled: boolEnv('LICENSE_GUARD_ENABLED', false),
   urls: (process.env.MASTER_CONTROLLER_URLS || process.env.MASTER_CONTROLLER_URL || '')
@@ -229,4 +245,15 @@ const gatewayConfig = {
   licenseGuard,
 }
 
-module.exports = { licenseGuard, supportConfig, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
+// Every service receives the deployment feature flags so its auth middleware
+// can enforce single-plant mode consistently.
+for (const cfg of [
+  authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig,
+  engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig,
+  qualityServiceConfig, settingsServiceConfig, trainingServiceConfig,
+  notificationServiceConfig, gatewayConfig,
+]) {
+  cfg.features = features
+}
+
+module.exports = { features, licenseGuard, supportConfig, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }

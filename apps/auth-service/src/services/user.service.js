@@ -1,5 +1,7 @@
 const { User, Department, Role, RolePermission, UserPermission, Permission, LoginLog, sequelize } = require('../models')
 const { plantAssignmentService, plantAccessPayload, serializeAssignment } = require('./plantAssignment.service')
+const { plantService } = require('./plant.service')
+const { config } = require('../config')
 const { Op } = require('sequelize')
 const { AppError, NotFoundError, hashPassword, redisDel, getRedisClient, decryptAssociations, emitEvent, revokeAllUserSessions, invalidateSessionVerdicts } = require('@aerospace/shared-utils')
 const { getChildrenOf } = require('../utils/permission-tree')
@@ -73,7 +75,15 @@ class UserService {
     })
 
     await decryptAssociations(rows)
-    return { users: rows.map((u) => this.sanitize(u, this.plantAccessFromUser(u))), total: count, page, limit }
+    const singleAccess = config.features?.multiLevelOrg === false
+      ? await this.singlePlantAccess()
+      : null
+    return {
+      users: rows.map((u) => this.sanitize(u, singleAccess || this.plantAccessFromUser(u))),
+      total: count,
+      page,
+      limit,
+    }
   }
 
   async findById(id) {
@@ -89,7 +99,10 @@ class UserService {
       ],
     })
     if (!user) throw new NotFoundError('User')
-    return this.sanitize(user, this.plantAccessFromUser(user))
+    const access = config.features?.multiLevelOrg === false
+      ? await this.singlePlantAccess()
+      : this.plantAccessFromUser(user)
+    return this.sanitize(user, access)
   }
 
   async create(data, actorId = null) {
@@ -117,8 +130,18 @@ class UserService {
       include: [{ association: 'permissions', attributes: ['module'] }],
     })
     const roleHasAllAccess = role?.permissions?.some((p) => p.module === 'All')
-    const selectedPlantIds = [...new Set(plantIds.filter(Boolean))]
-    if (!roleHasAllAccess && selectedPlantIds.length === 0) {
+    const singlePlant = config.features?.multiLevelOrg === false
+    let selectedPlantIds = [...new Set(plantIds.filter(Boolean))]
+    let effectivePrimaryPlantId = primaryPlantId
+
+    if (singlePlant) {
+      const defaultPlant = await plantService.ensureDefaultPlant()
+      if (!defaultPlant) throw new AppError(500, 'Default plant is not configured')
+      selectedPlantIds = [defaultPlant.id]
+      effectivePrimaryPlantId = defaultPlant.id
+    }
+
+    if (!singlePlant && !roleHasAllAccess && selectedPlantIds.length === 0) {
       throw new AppError(400, 'At least one plant is required')
     }
     if (selectedPlantIds.length > 0) await plantAssignmentService.assertPlants(selectedPlantIds)
@@ -144,7 +167,7 @@ class UserService {
     if (selectedPlantIds.length > 0) {
       await plantAssignmentService.setInitialPlants(user.id, {
         plantIds: selectedPlantIds,
-        primaryPlantId,
+        primaryPlantId: effectivePrimaryPlantId,
         actorId,
       })
     }
@@ -158,8 +181,23 @@ class UserService {
     }
   }
 
+  async singlePlantAccess() {
+    const plant = await plantService.ensureDefaultPlant()
+    return {
+      plants: plant ? [plant] : [],
+      plantIds: plant ? [plant.id] : [],
+      primaryPlantId: plant?.id || null,
+      assignments: [],
+      scheduledAssignments: [],
+    }
+  }
+
   async getPlantAccess(id) {
-    await this.findById(id)
+    const user = await User.findByPk(id, { attributes: ['id'] })
+    if (!user) throw new NotFoundError('User')
+    if (config.features?.multiLevelOrg === false) {
+      return this.singlePlantAccess()
+    }
     return plantAssignmentService.getUserPlantAccess(id)
   }
 

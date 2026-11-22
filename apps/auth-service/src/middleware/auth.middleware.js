@@ -1,4 +1,4 @@
-const { verifyToken, sendError, isSessionActive, attachPlantContext } = require('@aerospace/shared-utils')
+const { verifyToken, sendError, isSessionActive, attachPlantContext, isOrgModeCompatible } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const sequelize = require('../config/database')
 const { User, Role, RolePermission, Permission, UserPermission } = require('../models')
@@ -73,6 +73,10 @@ const authenticate = async (req, res, next) => {
     const token = authHeader.split(' ')[1]
     const decoded = verifyToken(token, config.jwt.secret)
 
+    if (!isOrgModeCompatible(decoded, config.features)) {
+      return sendError(res, 'Session expired, please login again', 401)
+    }
+
     // Single-session enforcement: token must carry a live session id
     // (kicked immediately when the same account logs in elsewhere).
     if (!decoded.sid || !(await isSessionActive(sequelize, decoded.sid))) {
@@ -116,11 +120,13 @@ const authenticate = async (req, res, next) => {
       plantIds: Array.isArray(decoded.plantIds) ? decoded.plantIds : [],
       primaryPlantId: decoded.primaryPlantId || null,
       plantCodes: decoded.plantCodes || {},
-      allPlants: !!decoded.allPlants || allAccess,
+      allPlants: config.features?.multiLevelOrg === false ? false : (!!decoded.allPlants || allAccess),
       sid: decoded.sid,
     }
 
-    return attachPlantContext(req, res, next)
+    return attachPlantContext(req, res, next, {
+      singlePlant: config.features?.multiLevelOrg === false,
+    })
   } catch (error) {
     return sendError(res, 'Invalid or expired token', 401)
   }

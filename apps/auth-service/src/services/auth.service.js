@@ -14,6 +14,7 @@ const {
 } = require('../utils/authThrottle')
 const { createPasswordChangeToken, consumePasswordChangeToken } = require('../utils/passwordChangeToken')
 const { plantAssignmentService, plantAccessPayload } = require('./plantAssignment.service')
+const { plantService } = require('./plant.service')
 
 const OTP_TTL_SECONDS = 300
 const PERMS_CACHE_TTL_SECONDS = 300
@@ -40,7 +41,9 @@ class AuthService {
     })
     if (!profile) throw new NotFoundError('User')
     const permissions = await this.getUserPermissions(user.id)
-    const allPlants = permissions.includes('ALL_ACCESS') || profile.role?.slug === 'system-admin'
+    const allPlants = config.features?.multiLevelOrg === false
+      ? false
+      : (permissions.includes('ALL_ACCESS') || profile.role?.slug === 'system-admin')
     const plantAccess = await this.getPlantAccessForClaims(user.id, allPlants)
     return {
       ...this.sanitizeUser(profile),
@@ -200,10 +203,12 @@ class AuthService {
 
     const permissions = await this.getUserPermissions(user.id)
     const allAccess = permissions.includes('ALL_ACCESS')
-    const allPlants = allAccess || profile?.role?.slug === 'system-admin'
+    const allPlants = config.features?.multiLevelOrg === false
+      ? false
+      : (allAccess || profile?.role?.slug === 'system-admin')
     const plantAccess = await this.getPlantAccessForClaims(user.id, allPlants)
     const accessToken = signToken(
-      { id: user.id, email: user.email, roleId: user.roleId, roleSlug: profile?.role?.slug || '', departmentId: user.departmentId, permissions, allAccess, plantIds: plantAccess.plantIds, primaryPlantId: plantAccess.primaryPlantId, allPlants, plantCodes: Object.fromEntries((plantAccess.plants || []).map((plant) => [plant.id, plant.code])), sid: decoded.sid, type: 'access' },
+      { id: user.id, email: user.email, roleId: user.roleId, roleSlug: profile?.role?.slug || '', departmentId: user.departmentId, permissions, allAccess, plantIds: plantAccess.plantIds, primaryPlantId: plantAccess.primaryPlantId, allPlants, plantCodes: Object.fromEntries((plantAccess.plants || []).map((plant) => [plant.id, plant.code])), orgMode: config.features?.multiLevelOrg === false ? 'single' : 'multi', sid: decoded.sid, type: 'access' },
       config.jwt.secret,
       config.jwt.accessExpiresIn
     )
@@ -341,6 +346,19 @@ class AuthService {
   }
 
   async getPlantAccessForClaims(userId, allPlants) {
+    // Single-facility mode: every user, including admins, resolves to one
+    // hidden default plant. This keeps plant_id scoping intact.
+    if (config.features?.multiLevelOrg === false) {
+      const plant = await plantService.ensureDefaultPlant()
+      return {
+        plants: plant ? [plant] : [],
+        plantIds: plant ? [plant.id] : [],
+        primaryPlantId: plant?.id || null,
+        assignments: [],
+        scheduledAssignments: [],
+      }
+    }
+
     const plantAccess = await plantAssignmentService.getUserPlantAccess(userId)
     if (!allPlants) return plantAccess
     const plants = await Plant.findAll({ where: { isActive: true }, order: [['name', 'ASC']] })
@@ -360,7 +378,9 @@ class AuthService {
     })
     if (!user) throw new NotFoundError('User')
     const permissions = await this.getUserPermissions(userId)
-    const allPlants = permissions.includes('ALL_ACCESS') || user.role?.slug === 'system-admin'
+    const allPlants = config.features?.multiLevelOrg === false
+      ? false
+      : (permissions.includes('ALL_ACCESS') || user.role?.slug === 'system-admin')
     const plantAccess = await this.getPlantAccessForClaims(userId, allPlants)
     return {
       ...this.sanitizeUser(user),
@@ -516,7 +536,9 @@ class AuthService {
       roleSlug = profile?.role?.slug || ''
     }
     const allAccess = permissions.includes('ALL_ACCESS')
-    const allPlants = allAccess || roleSlug === 'system-admin'
+    const allPlants = config.features?.multiLevelOrg === false
+      ? false
+      : (allAccess || roleSlug === 'system-admin')
     const plantAccess = await this.getPlantAccessForClaims(user.id, allPlants)
     const payload = {
       id: user.id,
@@ -530,6 +552,7 @@ class AuthService {
       primaryPlantId: plantAccess.primaryPlantId,
       allPlants,
       plantCodes: Object.fromEntries((plantAccess.plants || []).map((plant) => [plant.id, plant.code])),
+      orgMode: config.features?.multiLevelOrg === false ? 'single' : 'multi',
     }
 
     const sid = require('crypto').randomUUID()

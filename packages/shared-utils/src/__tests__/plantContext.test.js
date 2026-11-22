@@ -1,4 +1,4 @@
-const { resolvePlantContext, getPlantCode, getPlantSqlFilter, runWithPlantContext } = require('../plantContext')
+const { resolvePlantContext, isOrgModeCompatible, getPlantCode, getPlantSqlFilter, runWithPlantContext } = require('../plantContext')
 
 describe('resolvePlantContext', () => {
   const assigned = { plantIds: ['p1', 'p2'], primaryPlantId: 'p2', plantCodes: { p1: 'PL01', p2: 'PL02' } }
@@ -29,6 +29,41 @@ describe('resolvePlantContext', () => {
   it('defaults all-plants users without assignments to the all view', () => {
     const ctx = resolvePlantContext({ allPlants: true })
     expect(ctx).toMatchObject({ plantId: null, allPlants: true, error: null })
+  })
+
+  it('single-plant mode ignores explicit and all-plant selections', () => {
+    const explicit = resolvePlantContext({ ...assigned, requestedPlantId: 'p1', singlePlant: true })
+    expect(explicit).toMatchObject({ plantId: 'p2', plantCode: 'PL02', allPlants: false, error: null })
+
+    const all = resolvePlantContext({ ...assigned, allPlants: true, requestedPlantId: 'all', singlePlant: true })
+    expect(all).toMatchObject({ plantId: 'p2', plantCode: 'PL02', allPlants: false, error: null })
+  })
+
+  it('single-plant mode falls back to the first assigned plant', () => {
+    const ctx = resolvePlantContext({
+      plantIds: ['p1', 'p2'], plantCodes: { p1: 'PL01' }, singlePlant: true,
+    })
+    expect(ctx).toMatchObject({ plantId: 'p1', plantCode: 'PL01', allPlants: false, error: null })
+  })
+})
+
+describe('isOrgModeCompatible', () => {
+  const multi = { multiLevelOrg: true }
+  const single = { multiLevelOrg: false }
+
+  it('accepts tokens minted under the current mode', () => {
+    expect(isOrgModeCompatible({ orgMode: 'multi' }, multi)).toBe(true)
+    expect(isOrgModeCompatible({ orgMode: 'single' }, single)).toBe(true)
+  })
+
+  it('rejects tokens minted under the other mode', () => {
+    expect(isOrgModeCompatible({ orgMode: 'multi' }, single)).toBe(false)
+    expect(isOrgModeCompatible({ orgMode: 'single' }, multi)).toBe(false)
+  })
+
+  it('accepts legacy tokens only in multi-plant mode', () => {
+    expect(isOrgModeCompatible({}, multi)).toBe(true)
+    expect(isOrgModeCompatible({}, single)).toBe(false)
   })
 })
 
