@@ -200,7 +200,7 @@ class EngineeringController {
   async getProcessMachineMappingOptions(req, res, next) {
     try {
       const rows = await ProcessMachineMapping.findAll({
-        attributes: ['id', 'productId', 'operationDetail', 'machineName', 'machineId'],
+        attributes: ['id', 'productId', 'productNumber', 'operationDetail', 'machineName', 'machineId', 'alternativeMachines'],
         order: [['createdAt', 'DESC']],
       })
       sendSuccess(res, rows, 'Process machine mapping options fetched')

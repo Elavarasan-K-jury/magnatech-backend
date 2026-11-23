@@ -325,19 +325,72 @@ class ProductionService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
-  async createMachineSchedule(data) {
-    return MachineSchedule.create(data)
+  normalizeOperationDetail(value) {
+    return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')
   }
 
-  async findMachineScheduleById(id) {
-    const schedule = await MachineSchedule.findByPk(id)
+  async syncScheduledMachine(schedule, options = {}) {
+    const batchNumber = String(schedule.workOrderBatchNumber || '').trim()
+    const operationDetail = this.normalizeOperationDetail(schedule.operationDetail)
+    const machineName = String(schedule.machineName || '').trim()
+    if (!batchNumber || !operationDetail || !machineName) return 0
+
+    const { transaction } = options
+    const batches = await Batch.findAll({ where: { batchNumber }, attributes: ['id'], transaction })
+    const batchIds = batches.map((b) => b.id)
+    const cardWhere = batchIds.length
+      ? { [Op.or]: [{ workOrderBatchNumber: batchNumber }, { batchId: { [Op.in]: batchIds } }] }
+      : { workOrderBatchNumber: batchNumber }
+    const cards = await RouteCard.findAll({ where: cardWhere, attributes: ['id'], transaction })
+    if (!cards.length) return 0
+
+    const lines = await RouteCardLine.findAll({
+      where: { routeCardId: { [Op.in]: cards.map((c) => c.id) } },
+      transaction,
+    })
+    const matching = lines.filter((line) => this.normalizeOperationDetail(line.operationDetail) === operationDetail)
+    let updated = 0
+    for (const line of matching) {
+      if (line.machineAssigned === machineName) continue
+      await line.update({ machineAssigned: machineName }, { transaction })
+      updated += 1
+    }
+    return updated
+  }
+
+  async createMachineSchedule(data) {
+    const schedule = await sequelize.transaction(async (transaction) => {
+      const created = await MachineSchedule.create(data, { transaction })
+      await this.syncScheduledMachine(created, { transaction })
+      return created
+    })
+    await Promise.all([
+      cacheInvalidatePattern('production:machine-schedules'),
+      cacheInvalidatePattern('production:route-cards'),
+      cacheInvalidatePattern('production:route-card-lines'),
+    ])
+    return schedule
+  }
+
+  async findMachineScheduleById(id, options = {}) {
+    const schedule = await MachineSchedule.findByPk(id, options)
     if (!schedule) throw new NotFoundError('Machine Schedule')
     return schedule
   }
 
   async updateMachineSchedule(id, data) {
-    const schedule = await this.findMachineScheduleById(id)
-    await schedule.update(data)
+    const schedule = await sequelize.transaction(async (transaction) => {
+      const existing = await this.findMachineScheduleById(id, { transaction })
+      await existing.update(data, { transaction })
+      await existing.reload({ transaction })
+      await this.syncScheduledMachine(existing, { transaction })
+      return existing
+    })
+    await Promise.all([
+      cacheInvalidatePattern('production:machine-schedules'),
+      cacheInvalidatePattern('production:route-cards'),
+      cacheInvalidatePattern('production:route-card-lines'),
+    ])
     return schedule
   }
 
