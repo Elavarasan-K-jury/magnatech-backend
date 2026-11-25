@@ -74,6 +74,8 @@ const CreateMachineScheduleInput = z.object({
   machineName: z.string().min(1).openapi({ example: 'CNC Machine 01' }),
   workOrderBatchNumber: z.string().nullish().openapi({ example: 'BATCH-001' }),
   operationDetail: z.string().nullish().openapi({ example: 'CNC Turning' }),
+  assignedUserId: z.string().uuid().nullish().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
+  assignedUserName: z.string().max(500).nullish().openapi({ example: 'John Smith' }),
   scheduledDate: z.string().nullish().openapi({ example: '2024-03-15' }),
   shift: z.string().nullish().openapi({ example: '1st Shift' }),
   setupTime: z.string().nullish().openapi({ example: '00:30:00' }),

@@ -76,6 +76,35 @@ class EngineeringController {
     } catch (e) { next(e) }
   }
 
+  /* ─────────── SUB ASSEMBLY ─────────── */
+
+  async findAllSubAssemblies(req, res, next) {
+    try { const result = await engineeringService.findAllSubAssemblies(req.query); sendSuccess(res, result.data, 'Sub Assemblies fetched') }
+    catch (e) { next(e) }
+  }
+  async getSubAssemblyOptions(req, res, next) {
+    try {
+      const rows = await engineeringService.getSubAssemblyOptions(req.query)
+      sendSuccess(res, rows, 'Sub Assy options fetched')
+    } catch (e) { next(e) }
+  }
+  async createSubAssembly(req, res, next) {
+    try { const result = await engineeringService.createSubAssembly(req.body, meta(req)); sendSuccess(res, result, 'Sub Assy created', 201) }
+    catch (e) { next(e) }
+  }
+  async findSubAssemblyById(req, res, next) {
+    try { const result = await engineeringService.findSubAssemblyById(req.params.id); sendSuccess(res, result, 'Sub Assy fetched') }
+    catch (e) { next(e) }
+  }
+  async updateSubAssembly(req, res, next) {
+    try { const result = await engineeringService.updateSubAssembly(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Sub Assy updated') }
+    catch (e) { next(e) }
+  }
+  async deleteSubAssembly(req, res, next) {
+    try { await engineeringService.deleteSubAssembly(req.params.id, meta(req)); sendSuccess(res, null, 'Sub Assy deleted') }
+    catch (e) { next(e) }
+  }
+
   /* ─────────── BOM ─────────── */
 
   async findAllBOMs(req, res, next) {
@@ -206,6 +235,29 @@ class EngineeringController {
       sendSuccess(res, rows, 'Process machine mapping options fetched')
     } catch (e) { next(e) }
   }
+  /* ─────────── PROJECT ─────────── */
+
+  async findAllProjects(req, res, next) {
+    try { const result = await engineeringService.findAllProjects(req.query); sendSuccess(res, result, 'Projects fetched') }
+    catch (e) { next(e) }
+  }
+  async createProject(req, res, next) {
+    try { const result = await engineeringService.createProject(req.body, meta(req)); sendSuccess(res, result, 'Project created', 201) }
+    catch (e) { next(e) }
+  }
+  async findProjectById(req, res, next) {
+    try { const result = await engineeringService.findProjectById(req.params.id); sendSuccess(res, result, 'Project fetched') }
+    catch (e) { next(e) }
+  }
+  async updateProject(req, res, next) {
+    try { const result = await engineeringService.updateProject(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Project updated') }
+    catch (e) { next(e) }
+  }
+  async deleteProject(req, res, next) {
+    try { await engineeringService.deleteProject(req.params.id, meta(req)); sendSuccess(res, null, 'Project deleted') }
+    catch (e) { next(e) }
+  }
+
   async getStats(req, res, next) {
     try { const result = await engineeringService.getStats(req.query); sendSuccess(res, result, 'Engineering stats fetched') }
     catch (e) { next(e) }

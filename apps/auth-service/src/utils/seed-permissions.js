@@ -39,7 +39,9 @@ const HEADLINES = [
     slug: 'SECTION_ENGINEERING',
     label: 'Engineering / Planning',
     features: [
+      { label: 'Projects', slugs: ['ENGINEERING_PROJECT_VIEW', 'ENGINEERING_PROJECT_CREATE', 'ENGINEERING_PROJECT_EDIT', 'ENGINEERING_PROJECT_DELETE'] },
       { label: 'Product Detail', slugs: ['ENGINEERING_PRODUCT_VIEW', 'ENGINEERING_PRODUCT_CREATE', 'ENGINEERING_PRODUCT_EDIT', 'ENGINEERING_PRODUCT_DELETE'] },
+      { label: 'Sub Assy', slugs: ['ENGINEERING_SUB_ASSY_VIEW', 'ENGINEERING_SUB_ASSY_CREATE', 'ENGINEERING_SUB_ASSY_EDIT', 'ENGINEERING_SUB_ASSY_DELETE'] },
       { label: 'Process Detail', slugs: ['ENGINEERING_PROCESS_DETAIL_VIEW', 'ENGINEERING_PROCESS_DETAIL_CREATE', 'ENGINEERING_PROCESS_DETAIL_EDIT', 'ENGINEERING_PROCESS_DETAIL_DELETE'] },
       { label: 'Raw Material Details', slugs: ['ENGINEERING_PART_VIEW', 'ENGINEERING_PART_CREATE', 'ENGINEERING_PART_EDIT', 'ENGINEERING_PART_DELETE'] },
       { label: 'BOM', slugs: ['ENGINEERING_BOM_VIEW', 'ENGINEERING_BOM_CREATE', 'ENGINEERING_BOM_EDIT', 'ENGINEERING_BOM_DELETE'] },
@@ -272,6 +274,7 @@ const ROLE_PERMISSIONS = {
     'SALES_CUSTOMER_VIEW', 'SALES_QUOTATION_VIEW', 'SALES_QUOTATION_CREATE',
     'SALES_CUSTOMER_ORDER_VIEW', 'SALES_WORK_ORDER_VIEW',
     'ENGINEERING_PRODUCT_VIEW', 'ENGINEERING_PROCESS_DETAIL_VIEW',
+    'ENGINEERING_PROJECT_VIEW', 'ENGINEERING_PROJECT_CREATE', 'ENGINEERING_PROJECT_EDIT',
   ],
 }
 
@@ -405,6 +408,34 @@ async function seedPermissions() {
       })
       if (wasCreated) linksCreated++
     }
+  }
+
+  // Keep Sub Assy access aligned with existing BOM access for every role.
+  const BOM_TO_SUB_ASSY = {
+    ENGINEERING_BOM_VIEW: 'ENGINEERING_SUB_ASSY_VIEW',
+    ENGINEERING_BOM_CREATE: 'ENGINEERING_SUB_ASSY_CREATE',
+    ENGINEERING_BOM_EDIT: 'ENGINEERING_SUB_ASSY_EDIT',
+    ENGINEERING_BOM_DELETE: 'ENGINEERING_SUB_ASSY_DELETE',
+  }
+  const bomLinks = await RolePermission.findAll({
+    attributes: ['roleId'],
+    include: [{
+      model: Permission,
+      as: 'permission',
+      attributes: ['slug'],
+      where: { slug: { [Op.in]: Object.keys(BOM_TO_SUB_ASSY) } },
+      required: true,
+    }],
+  })
+  for (const link of bomLinks) {
+    const subSlug = BOM_TO_SUB_ASSY[link.permission.slug]
+    const perm = permMap[subSlug]
+    if (!perm) continue
+    const [, wasCreated] = await RolePermission.findOrCreate({
+      where: { roleId: link.roleId, permissionId: perm.id },
+      defaults: { roleId: link.roleId, permissionId: perm.id },
+    })
+    if (wasCreated) linksCreated++
   }
 
   invalidatePermissionTree()

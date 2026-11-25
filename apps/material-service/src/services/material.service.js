@@ -11,6 +11,126 @@ const {
 const { AppError, NotFoundError, getPlantCode, getPlantSqlFilter, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
 const { shortageService } = require('./shortage.service')
 
+const num = (value) => {
+  const n = Number(value)
+  return Number.isFinite(n) ? n : 0
+}
+
+const roundQty = (value) => Math.round(num(value) * 10000) / 10000
+
+function normalizeBreakdownEntry(entry, fallback = {}) {
+  const name = String(entry?.name || entry?.subAssemblyName || fallback.name || '').trim()
+  const subAssemblyQtyPerProduct = entry?.subAssemblyQtyPerProduct ?? fallback.subAssemblyQtyPerProduct
+  const subAssemblyQtyTotal = entry?.subAssemblyQtyTotal ?? fallback.subAssemblyQtyTotal
+  return {
+    subAssemblyId: entry?.subAssemblyId || entry?.subAssemblyID || fallback.subAssemblyId || null,
+    code: String(entry?.code || entry?.subAssemblyCode || fallback.code || '').trim() || null,
+    name: name || 'Direct',
+    qtyPerProduct: roundQty(entry?.qtyPerProduct ?? entry?.quantityRequired ?? fallback.qtyPerProduct),
+    qtyTotal: roundQty(entry?.qtyTotal ?? entry?.quantityTotal ?? fallback.qtyTotal),
+    subAssemblyQtyPerProduct: subAssemblyQtyPerProduct != null ? roundQty(subAssemblyQtyPerProduct) : null,
+    subAssemblyQtyTotal: subAssemblyQtyTotal != null ? roundQty(subAssemblyQtyTotal) : null,
+  }
+}
+
+function breakdownForRequirementRow(row) {
+  const raw = Array.isArray(row.subAssemblyBreakdown) ? row.subAssemblyBreakdown : []
+  if (raw.length > 0) {
+    return raw.map((entry) => normalizeBreakdownEntry(entry, {
+      subAssemblyId: row.subAssemblyId,
+      code: row.subAssemblyCode,
+      name: row.subAssemblyName,
+      qtyPerProduct: row.quantityRequired,
+      qtyTotal: row.quantityTotal,
+    }))
+  }
+  return [normalizeBreakdownEntry({}, {
+    subAssemblyId: row.subAssemblyId,
+    code: row.subAssemblyCode,
+    name: row.subAssemblyName || 'Direct',
+    qtyPerProduct: row.quantityRequired,
+    qtyTotal: row.quantityTotal,
+  })]
+}
+
+function mergeBreakdownEntries(entries) {
+  const merged = []
+  const index = new Map()
+  for (const entry of entries) {
+    const key = entry.subAssemblyId
+      ? `id:${entry.subAssemblyId}`
+      : `name:${(entry.code || '').toLowerCase()}|${entry.name.toLowerCase()}`
+    if (!index.has(key)) {
+      const copy = { ...entry }
+      index.set(key, copy)
+      merged.push(copy)
+      continue
+    }
+    const target = index.get(key)
+    target.qtyPerProduct = roundQty(target.qtyPerProduct + entry.qtyPerProduct)
+    target.qtyTotal = roundQty(target.qtyTotal + entry.qtyTotal)
+    if (entry.subAssemblyQtyPerProduct != null && target.subAssemblyQtyPerProduct == null) {
+      target.subAssemblyQtyPerProduct = entry.subAssemblyQtyPerProduct
+    }
+    if (entry.subAssemblyQtyTotal != null) {
+      target.subAssemblyQtyTotal = Math.max(roundQty(num(target.subAssemblyQtyTotal)), roundQty(entry.subAssemblyQtyTotal))
+    }
+  }
+  return merged
+}
+
+function aggregateRequirementRows(rows) {
+  const byPart = new Map()
+  for (const row of rows) {
+    const partNo = String(row.componentPartNo || '').trim()
+    if (!partNo) continue
+    const key = partNo.toLowerCase()
+    const breakdown = breakdownForRequirementRow(row)
+    const existing = byPart.get(key)
+
+    if (!existing) {
+      byPart.set(key, {
+        ...row,
+        componentPartNo: partNo,
+        quantityRequired: roundQty(row.quantityRequired),
+        quantityTotal: roundQty(row.quantityTotal),
+        subAssemblyBreakdown: breakdown,
+      })
+      continue
+    }
+
+    const existingUnit = String(existing.unit || '').trim().toLowerCase()
+    const nextUnit = String(row.unit || '').trim().toLowerCase()
+    if (existingUnit && nextUnit && existingUnit !== nextUnit) {
+      throw new AppError(400, `Unit mismatch for component ${partNo}: ${existing.unit} vs ${row.unit}`)
+    }
+    if (!existing.unit && row.unit) existing.unit = row.unit
+    if (!existing.componentPartName && row.componentPartName) existing.componentPartName = row.componentPartName
+    if (!existing.productPartNo && row.productPartNo) existing.productPartNo = row.productPartNo
+    if (!existing.productPartName && row.productPartName) existing.productPartName = row.productPartName
+
+    existing.quantityRequired = roundQty(num(existing.quantityRequired) + num(row.quantityRequired))
+    existing.quantityTotal = roundQty(num(existing.quantityTotal) + num(row.quantityTotal))
+    existing.subAssemblyBreakdown = mergeBreakdownEntries([
+      ...existing.subAssemblyBreakdown,
+      ...breakdown,
+    ])
+  }
+
+  for (const row of byPart.values()) {
+    const breakdown = mergeBreakdownEntries(row.subAssemblyBreakdown)
+    const names = [...new Set(breakdown.map((entry) => entry.name).filter(Boolean))]
+    const codes = [...new Set(breakdown.map((entry) => entry.code).filter(Boolean))]
+    const subEntries = breakdown.filter((entry) => entry.subAssemblyId)
+    row.subAssemblyBreakdown = breakdown
+    row.subAssemblyName = names.join(', ') || null
+    row.subAssemblyCode = codes.join(', ') || null
+    row.subAssemblyId = breakdown.length === 1 && subEntries.length === 1 ? subEntries[0].subAssemblyId : null
+  }
+
+  return [...byPart.values()]
+}
+
 class MaterialService {
 
   /* ─────────── ORDER REGISTER ─────────── */
@@ -1414,16 +1534,7 @@ class MaterialService {
     const batchField = batchNumber ? 'batchNumber' : 'workOrderBatchNumber'
     const productPartNo = rows[0].productPartNo || null
 
-    const seen = new Set()
-    let uniqueRows = []
-    for (const row of rows) {
-      const part = (row.componentPartNo || '').trim()
-      if (!part) continue
-      const key = part.toLowerCase()
-      if (seen.has(key)) continue
-      seen.add(key)
-      uniqueRows.push(row)
-    }
+    let uniqueRows = aggregateRequirementRows(rows)
     if (uniqueRows.length === 0) return []
 
     if (batchKey && productPartNo) {
@@ -1471,6 +1582,10 @@ class MaterialService {
                 quantityTotal: row.quantityTotal ?? hit.quantityTotal,
                 unit: row.unit ?? hit.unit,
                 componentPartName: row.componentPartName ?? hit.componentPartName,
+                subAssemblyId: row.subAssemblyId ?? hit.subAssemblyId,
+                subAssemblyCode: row.subAssemblyCode ?? hit.subAssemblyCode,
+                subAssemblyName: row.subAssemblyName ?? hit.subAssemblyName,
+                subAssemblyBreakdown: row.subAssemblyBreakdown ?? hit.subAssemblyBreakdown,
               }, { transaction: tx })
               updated.push(hit)
             }
@@ -1494,6 +1609,10 @@ class MaterialService {
             await hit.update({
               quantityRequired: row.quantityRequired ?? hit.quantityRequired,
               quantityTotal: row.quantityTotal ?? hit.quantityTotal,
+              subAssemblyId: row.subAssemblyId ?? hit.subAssemblyId,
+              subAssemblyCode: row.subAssemblyCode ?? hit.subAssemblyCode,
+              subAssemblyName: row.subAssemblyName ?? hit.subAssemblyName,
+              subAssemblyBreakdown: row.subAssemblyBreakdown ?? hit.subAssemblyBreakdown,
             })
             adopted.push(hit)
           }
@@ -1574,7 +1693,41 @@ class MaterialService {
     const requirement = await this.findMaterialRequirementById(id)
     const previousWorkOrderId = requirement.workOrderId
     const previousPartNumber = requirement.componentPartNo
-    await requirement.update(data)
+    const next = { ...data }
+    const componentChanged = next.componentPartNo !== undefined && next.componentPartNo !== requirement.componentPartNo
+
+    if (componentChanged && next.subAssemblyBreakdown === undefined) {
+      const qtyPerProduct = roundQty(next.quantityRequired ?? requirement.quantityRequired)
+      const qtyTotal = roundQty(next.quantityTotal ?? requirement.quantityTotal)
+      Object.assign(next, {
+        subAssemblyId: null,
+        subAssemblyCode: null,
+        subAssemblyName: 'Direct',
+        subAssemblyBreakdown: [{
+          subAssemblyId: null,
+          code: null,
+          name: 'Direct',
+          qtyPerProduct,
+          qtyTotal,
+        }],
+      })
+    } else if (
+      next.quantityRequired !== undefined &&
+      next.subAssemblyBreakdown === undefined &&
+      Array.isArray(requirement.subAssemblyBreakdown) &&
+      requirement.subAssemblyBreakdown.length > 0
+    ) {
+      const oldRequired = num(requirement.quantityRequired)
+      const newRequired = num(next.quantityRequired)
+      const factor = oldRequired > 0 ? newRequired / oldRequired : 1
+      next.subAssemblyBreakdown = requirement.subAssemblyBreakdown.map((entry) => ({
+        ...entry,
+        qtyPerProduct: roundQty(num(entry.qtyPerProduct) * factor),
+        qtyTotal: roundQty(num(entry.qtyTotal) * factor),
+      }))
+    }
+
+    await requirement.update(next)
     if (previousWorkOrderId && previousPartNumber &&
       (previousWorkOrderId !== requirement.workOrderId || previousPartNumber !== requirement.componentPartNo)) {
       await shortageService.evaluateWorkOrderPart(previousWorkOrderId, previousPartNumber)

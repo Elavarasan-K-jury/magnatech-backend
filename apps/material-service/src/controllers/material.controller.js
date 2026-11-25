@@ -452,6 +452,14 @@ class MaterialController {
     catch (e) { next(e) }
   }
 
+  async listStockShortageGroups(req, res, next) {
+    try {
+      const result = await shortageService.listShortageGroups({ includeClosed: req.query.includeClosed === '1' || req.query.includeClosed === 'true' })
+      sendSuccess(res, result, 'Stock shortage groups fetched')
+    }
+    catch (e) { next(e) }
+  }
+
   /* ─────────── REJECTION RETURNS ─────────── */
 
   async findAllRejectionReturns(req, res, next) {
@@ -528,7 +536,11 @@ class MaterialController {
   async getMaterialRequirementOptions(_req, res, next) {
     try {
       const rows = await MaterialRequirement.findAll({
-        attributes: ['id', 'mrNumber', 'componentPartNo', 'quantityRequired'],
+        attributes: [
+          'id', 'mrNumber', 'componentPartNo', 'componentPartName', 'quantityRequired',
+          'quantityTotal', 'unit', 'productPartNo', 'productPartName', 'workOrderBatchNumber', 'batchNumber',
+          'subAssemblyId', 'subAssemblyCode', 'subAssemblyName', 'subAssemblyBreakdown', 'createdAt',
+        ],
         order: [['createdAt', 'DESC']],
       })
       sendSuccess(res, rows, 'Material requirement options fetched')

@@ -17,8 +17,20 @@ BOM.init(
     unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     componentRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'component_revision' },
+    subAssemblyId: { type: DataTypes.UUID, allowNull: true, field: 'sub_assembly_id' },
+    subAssemblyCode: { type: DataTypes.STRING(100), allowNull: true, field: 'sub_assembly_code' },
+    subAssemblyName: { type: DataTypes.STRING(500), allowNull: true, field: 'sub_assembly_name' },
+    subAssemblyQty: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'sub_assembly_qty' },
+    sequenceNo: { type: DataTypes.INTEGER, allowNull: true, field: 'sequence_no' },
   },
-  { sequelize, tableName: 'boms', paranoid: true }
+  {
+    sequelize,
+    tableName: 'boms',
+    paranoid: true,
+    indexes: [
+      { name: 'boms_sub_assembly', fields: ['sub_assembly_id'] },
+    ],
+  }
 )
 
 module.exports = BOM

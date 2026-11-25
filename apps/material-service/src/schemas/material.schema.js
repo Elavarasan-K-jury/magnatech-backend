@@ -274,6 +274,14 @@ const CreateMaterialReturnedNoteInput = z.object({
 
 const UpdateMaterialReturnedNoteInput = CreateMaterialReturnedNoteInput.partial().openapi('UpdateMaterialReturnedNoteInput')
 
+const SubAssemblyBreakdownInput = z.object({
+  subAssemblyId: z.string().nullish(),
+  code: z.string().nullish(),
+  name: z.string().nullish(),
+  qtyPerProduct: z.number().nonnegative().nullish(),
+  qtyTotal: z.number().nonnegative().nullish(),
+}).passthrough()
+
 const CreateMaterialRequirementInput = z.object({
   mrNumber: z.string().nullish(),
   workOrderId: z.string().nullish(),
@@ -285,6 +293,10 @@ const CreateMaterialRequirementInput = z.object({
   componentPartNo: z.string().min(1).openapi({ example: 'COMP-001' }),
   componentPartName: z.string().nullish(),
   unit: z.string().nullish(),
+  subAssemblyId: z.string().uuid().nullish(),
+  subAssemblyCode: z.string().nullish(),
+  subAssemblyName: z.string().nullish(),
+  subAssemblyBreakdown: z.array(SubAssemblyBreakdownInput).nullish(),
   quantityRequired: z.number().positive().openapi({ example: 2 }),
   quantityTotal: z.number().positive().openapi({ example: 100 }),
   issuedQuantity: z.number().nonnegative().nullish().default(0),

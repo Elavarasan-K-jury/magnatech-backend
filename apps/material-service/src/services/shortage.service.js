@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize')
 const { notifyInApp } = require('@aerospace/shared-utils')
-const { StockShortage, StockRegister, MaterialRequirement } = require('../models')
+const { StockShortage, StockRegister, MaterialRequirement, sequelize } = require('../models')
 const { purchaseHistoryService } = require('./purchase-history.service')
 
 const SHORTAGE_LINK = '/dashboard/material-management/shortage-stock'
@@ -25,6 +25,112 @@ function pairKey(workOrderId, partNumber) {
 
 function requiredQty(req) {
   return Number(req.quantityTotal ?? req.quantityRequired) || 0
+}
+
+function toQty(value) {
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.round(n * 10000) / 10000 : 0
+}
+
+function productPartKey(value) {
+  return String(value || '').split(' - ')[0].trim().toLowerCase()
+}
+
+function allocateShortage(shortage, quantities) {
+  const pending = toQty(Math.max(0, Number(shortage) || 0))
+  if (quantities.length <= 1) return [pending]
+  const totalQty = quantities.reduce((sum, value) => sum + (Number(value) || 0), 0)
+  if (totalQty <= 0) {
+    const result = quantities.map(() => 0)
+    result[result.length - 1] = pending
+    return result
+  }
+
+  const wholeShortage = Math.round(pending)
+  if (Math.abs(pending - wholeShortage) < 1e-9) {
+    const raw = quantities.map((value) => (wholeShortage * value) / totalQty)
+    const result = raw.map((value) => Math.floor(value))
+    const remaining = wholeShortage - result.reduce((sum, value) => sum + value, 0)
+    const order = raw
+      .map((value, index) => ({ index, fraction: value - Math.floor(value) }))
+      .sort((a, b) => b.fraction - a.fraction)
+    for (let i = 0; i < remaining; i += 1) result[order[i % order.length].index] += 1
+    return result.map((value) => toQty(value))
+  }
+
+  let allocated = 0
+  return quantities.map((value, index) => {
+    const share = index === quantities.length - 1
+      ? toQty(Math.max(0, pending - allocated))
+      : toQty(pending * (value / totalQty))
+    allocated = toQty(allocated + share)
+    return share
+  })
+}
+
+function requirementBreakdown(req) {
+  if (Array.isArray(req.subAssemblyBreakdown) && req.subAssemblyBreakdown.length > 0) {
+    return req.subAssemblyBreakdown.map((entry) => ({
+      subAssemblyId: entry.subAssemblyId || null,
+      code: entry.code || entry.subAssemblyCode || null,
+      name: entry.name || entry.subAssemblyName || 'Direct',
+      qtyPerProduct: toQty(entry.qtyPerProduct ?? entry.quantityRequired),
+      qtyTotal: toQty(entry.qtyTotal ?? entry.quantityTotal),
+      subAssemblyQtyPerProduct: entry.subAssemblyQtyPerProduct != null ? toQty(entry.subAssemblyQtyPerProduct) : null,
+      subAssemblyQtyTotal: entry.subAssemblyQtyTotal != null ? toQty(entry.subAssemblyQtyTotal) : null,
+    }))
+  }
+  return [{
+    subAssemblyId: req.subAssemblyId || null,
+    code: req.subAssemblyCode || null,
+    name: req.subAssemblyName || 'Direct',
+    qtyPerProduct: toQty(req.quantityRequired),
+    qtyTotal: toQty(req.quantityTotal),
+    subAssemblyQtyPerProduct: null,
+    subAssemblyQtyTotal: null,
+  }]
+}
+
+function mergeRequirementBreakdown(requirements) {
+  const merged = []
+  const index = new Map()
+  for (const req of requirements) {
+    for (const entry of requirementBreakdown(req)) {
+      const key = entry.subAssemblyId
+        ? `id:${entry.subAssemblyId}`
+        : `name:${(entry.code || '').toLowerCase()}|${String(entry.name || '').toLowerCase()}`
+      if (!index.has(key)) {
+        const copy = { ...entry }
+        index.set(key, copy)
+        merged.push(copy)
+        continue
+      }
+      const target = index.get(key)
+      target.qtyPerProduct = toQty(target.qtyPerProduct + entry.qtyPerProduct)
+      target.qtyTotal = toQty(target.qtyTotal + entry.qtyTotal)
+      if (entry.subAssemblyQtyPerProduct != null && target.subAssemblyQtyPerProduct == null) {
+        target.subAssemblyQtyPerProduct = entry.subAssemblyQtyPerProduct
+      }
+      if (entry.subAssemblyQtyTotal != null) {
+        target.subAssemblyQtyTotal = toQty((target.subAssemblyQtyTotal || 0) + entry.subAssemblyQtyTotal)
+      }
+    }
+  }
+  return merged
+}
+
+function shortageDisplay(requirements) {
+  const breakdown = mergeRequirementBreakdown(requirements)
+  const names = [...new Set(breakdown.map((entry) => entry.name).filter(Boolean))]
+  const codes = [...new Set(breakdown.map((entry) => entry.code).filter(Boolean))]
+  const product = requirements.find((req) => req.productPartNo || req.productPartName) || null
+  return {
+    productPartNo: product?.productPartNo || null,
+    productPartName: product?.productPartName || null,
+    subAssemblyCode: codes.join(', ') || null,
+    subAssemblyName: names.join(', ') || null,
+    subAssemblyBreakdown: breakdown.length ? breakdown : null,
+  }
 }
 
 class ShortageService {
@@ -100,6 +206,7 @@ class ShortageService {
     }
 
     const source = requirements[0]
+    const display = shortageDisplay(requirements)
     if (!primary) {
       const created = await StockShortage.create({
         requirementId: null,
@@ -109,6 +216,7 @@ class ShortageService {
         partNumber: canonicalPart,
         partName: source.componentPartName || null,
         unit: source.unit || null,
+        ...display,
         requiredQty: required,
         pendingQty: pending,
         status: 'open',
@@ -127,6 +235,7 @@ class ShortageService {
       partNumber: canonicalPart,
       partName: source.componentPartName || primary.partName || null,
       unit: source.unit || primary.unit || null,
+      ...display,
       requiredQty: required,
       pendingQty: pending,
       status: wasClosed ? 'open' : primary.status,
@@ -249,6 +358,7 @@ class ShortageService {
     }
 
     const pending = required - stock
+    const display = shortageDisplay([req])
     if (existing) {
       const reopen = existing.status === 'closed'
       await existing.update({
@@ -259,6 +369,7 @@ class ShortageService {
         mrNumber: req.mrNumber || existing.mrNumber,
         workOrderId: req.workOrderId || existing.workOrderId,
         workOrderBatchNumber: req.workOrderBatchNumber || existing.workOrderBatchNumber,
+        ...display,
         ...(reopen ? { status: 'open', poId: null, poNumber: null, inwardId: null, acceptedQty: 0, rejectedQty: 0 } : {}),
       })
       if (reopen) this._notifyOpened(existing, req.componentPartNo, required, stock, pending, 'Shortage reopened')
@@ -273,6 +384,7 @@ class ShortageService {
       partNumber: req.componentPartNo,
       partName: req.componentPartName || null,
       unit: req.unit || null,
+      ...display,
       requiredQty: required,
       pendingQty: pending,
       status: 'open',
@@ -420,6 +532,11 @@ class ShortageService {
         partNumber: item.partNumber,
         partName: item.description,
         unit: item.unit,
+        productPartNo: null,
+        productPartName: null,
+        subAssemblyCode: null,
+        subAssemblyName: null,
+        subAssemblyBreakdown: null,
         requiredQty: Math.round(item.reorderLevel * 10000) / 10000,
         pendingQty: Math.round((item.reorderLevel - item.currentStock) * 10000) / 10000,
         status: 'open',
@@ -452,6 +569,288 @@ class ShortageService {
         lastPoDate: last?.poDate || null,
       }
     })
+  }
+
+  async _bomSubAssemblyMap() {
+    const map = new Map()
+    const [rows] = await sequelize.query(`
+      SELECT product_part_no, sub_assembly_id, sub_assembly_qty
+      FROM boms
+      WHERE deleted_at IS NULL AND sub_assembly_id IS NOT NULL
+    `)
+    for (const row of rows || []) {
+      const productKey = productPartKey(row.product_part_no)
+      if (!productKey || !row.sub_assembly_id) continue
+      const qty = Number(row.sub_assembly_qty)
+      map.set(`${productKey}::${String(row.sub_assembly_id)}`, Number.isFinite(qty) && qty > 0 ? qty : 1)
+    }
+    return map
+  }
+
+  /* ─── Grouped shortage view: WO + product accordions ─── */
+
+  async listShortageGroups({ includeClosed = false } = {}) {
+    await this.reconcileWorkOrderShortages({ notify: false })
+
+    const requirements = await MaterialRequirement.findAll({
+      where: { workOrderId: { [Op.ne]: null }, status: { [Op.notIn]: TERMINAL_REQ_STATUSES } },
+      order: [['createdAt', 'ASC']],
+    })
+    if (!requirements.length) {
+      return { groups: [], reorderRows: await this._enrichRows(await this._reorderShortages(new Set())) }
+    }
+
+    const workOrderIds = [...new Set(requirements.map((req) => req.workOrderId).filter(Boolean))]
+    const shortageWhere = { workOrderId: { [Op.in]: workOrderIds } }
+    if (!includeClosed) shortageWhere.status = { [Op.ne]: 'closed' }
+
+    const [shortageRows, bomQtyMap] = await Promise.all([
+      StockShortage.findAll({ where: shortageWhere, order: [['createdAt', 'ASC']] }),
+      this._bomSubAssemblyMap(),
+    ])
+
+    const shortageIndex = new Map()
+    for (const row of shortageRows) {
+      const groupKey = `${row.workOrderId || ''}::${productPartKey(row.productPartNo)}`
+      const key = `${groupKey}::${String(row.partNumber || '').trim().toLowerCase()}`
+      const existing = shortageIndex.get(key)
+      if (!existing) {
+        shortageIndex.set(key, { ...row.toJSON(), pendingQty: toQty(row.pendingQty), requiredQty: toQty(row.requiredQty) })
+        continue
+      }
+      existing.pendingQty = toQty(existing.pendingQty + toQty(row.pendingQty))
+      existing.requiredQty = toQty(existing.requiredQty + toQty(row.requiredQty))
+      if (!existing.poNumber && row.poNumber) existing.poNumber = row.poNumber
+      if (!existing.poId && row.poId) existing.poId = row.poId
+    }
+
+    const groups = new Map()
+    for (const req of requirements) {
+      const groupKey = `${req.workOrderId || ''}::${productPartKey(req.productPartNo)}`
+      let group = groups.get(groupKey)
+      if (!group) {
+        group = {
+          key: groupKey,
+          workOrderId: req.workOrderId || null,
+          workOrderBatchNumber: req.workOrderBatchNumber || null,
+          productPartNo: req.productPartNo || null,
+          productPartName: req.productPartName || null,
+          workOrderQty: 0,
+          batchQty: new Map(),
+          mrNumbers: new Set(),
+          subAssemblies: new Map(),
+          directMaterials: new Map(),
+          subAssemblyMaterials: new Map(),
+        }
+        groups.set(groupKey, group)
+      }
+      if (!group.workOrderBatchNumber && req.workOrderBatchNumber) group.workOrderBatchNumber = req.workOrderBatchNumber
+      if (!group.productPartName && req.productPartName) group.productPartName = req.productPartName
+      if (req.mrNumber) group.mrNumbers.add(req.mrNumber)
+
+      const batchKey = req.batchNumber || req.workOrderBatchNumber || req.mrNumber || req.id
+      const batchQty = toQty(req.quantityRequired) > 0
+        ? toQty(toQty(req.quantityTotal) / toQty(req.quantityRequired))
+        : 0
+      if (!group.batchQty.has(batchKey)) group.batchQty.set(batchKey, batchQty)
+
+      for (const entry of requirementBreakdown(req)) {
+        const isDirect = !entry.subAssemblyId && (!entry.name || entry.name === 'Direct')
+        const partNumber = String(req.componentPartNo || '').trim()
+        if (!partNumber) continue
+        const partKey = partNumber.toLowerCase()
+
+        if (isDirect) {
+          const row = group.directMaterials.get(partKey) || {
+            partNumber,
+            partName: req.componentPartName || null,
+            unit: req.unit || null,
+            qtyTotal: 0,
+            mrNumbers: new Set(),
+          }
+          row.qtyTotal = toQty(row.qtyTotal + toQty(entry.qtyTotal))
+          if (!row.partName && req.componentPartName) row.partName = req.componentPartName
+          if (!row.unit && req.unit) row.unit = req.unit
+          if (req.mrNumber) row.mrNumbers.add(req.mrNumber)
+          group.directMaterials.set(partKey, row)
+          continue
+        }
+
+        const subKey = entry.subAssemblyId
+          ? `id:${entry.subAssemblyId}`
+          : `name:${String(entry.code || '').toLowerCase()}|${String(entry.name || '').toLowerCase()}`
+        const sub = group.subAssemblies.get(subKey) || {
+          key: subKey,
+          subAssemblyId: entry.subAssemblyId || null,
+          code: entry.code || null,
+          name: entry.name || null,
+          qtyPerProduct: null,
+          batchTotals: new Map(),
+        }
+        const bomQty = entry.subAssemblyQtyPerProduct != null
+          ? toQty(entry.subAssemblyQtyPerProduct)
+          : bomQtyMap.get(`${productPartKey(req.productPartNo)}::${entry.subAssemblyId}`)
+        const qtyTotal = entry.subAssemblyQtyTotal != null
+          ? toQty(entry.subAssemblyQtyTotal)
+          : (bomQty != null && batchQty > 0 ? toQty(bomQty * batchQty) : 0)
+        const batchTotal = sub.batchTotals.get(batchKey) || 0
+        sub.batchTotals.set(batchKey, Math.max(batchTotal, qtyTotal))
+        if (sub.qtyPerProduct == null && bomQty != null) sub.qtyPerProduct = toQty(bomQty)
+        group.subAssemblies.set(subKey, sub)
+
+        const row = group.subAssemblyMaterials.get(partKey) || {
+          partNumber,
+          partName: req.componentPartName || null,
+          unit: req.unit || null,
+          qtyTotal: 0,
+          labels: new Set(),
+          mrNumbers: new Set(),
+        }
+        row.qtyTotal = toQty(row.qtyTotal + toQty(entry.qtyTotal))
+        if (!row.partName && req.componentPartName) row.partName = req.componentPartName
+        if (!row.unit && req.unit) row.unit = req.unit
+        if (req.mrNumber) row.mrNumbers.add(req.mrNumber)
+        const label = [entry.code, entry.name].filter(Boolean).join(' - ')
+        if (label) row.labels.add(label)
+        group.subAssemblyMaterials.set(partKey, row)
+      }
+    }
+
+    const output = []
+    for (const group of groups.values()) {
+      group.workOrderQty = toQty([...group.batchQty.values()].reduce((sum, value) => sum + (Number(value) || 0), 0))
+
+      const subAssemblies = [...group.subAssemblies.values()]
+        .map((sub) => {
+          const qtyTotal = toQty([...sub.batchTotals.values()].reduce((sum, value) => sum + (Number(value) || 0), 0))
+          const qtyPerProduct = sub.qtyPerProduct != null
+            ? toQty(sub.qtyPerProduct)
+            : (group.workOrderQty > 0 ? toQty(qtyTotal / group.workOrderQty) : 0)
+          return {
+            key: sub.key,
+            subAssemblyId: sub.subAssemblyId,
+            code: sub.code,
+            name: sub.name,
+            qtyPerProduct,
+            qtyTotal,
+            shortageQty: qtyTotal,
+          }
+        })
+        .sort((a, b) => String(a.code || a.name || '').localeCompare(String(b.code || b.name || '')))
+
+      const directMaterials = [...group.directMaterials.values()].map((row) => ({
+        ...row,
+        kind: 'direct',
+      }))
+      const subAssemblyMaterials = [...group.subAssemblyMaterials.values()].map((row) => ({
+        ...row,
+        kind: 'sub',
+      }))
+
+      const totalsByPart = new Map()
+      for (const row of directMaterials) {
+        const key = row.partNumber.toLowerCase()
+        const totals = totalsByPart.get(key) || { direct: 0, sub: 0 }
+        totals.direct = toQty(totals.direct + toQty(row.qtyTotal))
+        totalsByPart.set(key, totals)
+      }
+      for (const row of subAssemblyMaterials) {
+        const key = row.partNumber.toLowerCase()
+        const totals = totalsByPart.get(key) || { direct: 0, sub: 0 }
+        totals.sub = toQty(totals.sub + toQty(row.qtyTotal))
+        totalsByPart.set(key, totals)
+      }
+
+      const buildMaterialRow = (row) => {
+        const key = row.partNumber.toLowerCase()
+        const totals = totalsByPart.get(key) || { direct: 0, sub: 0 }
+        const shortage = shortageIndex.get(`${group.key}::${key}`) || null
+        const allocations = allocateShortage(shortage?.pendingQty || 0, [totals.direct, totals.sub])
+        const allocated = row.kind === 'direct' ? allocations[0] : allocations[1]
+        const qtyTotal = toQty(row.qtyTotal)
+        return {
+          key: `${group.key}::${row.kind}::${key}`,
+          partNumber: row.partNumber,
+          partName: row.partName || null,
+          unit: row.unit || null,
+          qtyPerProduct: group.workOrderQty > 0 ? toQty(qtyTotal / group.workOrderQty) : 0,
+          qtyTotal,
+          shortageQty: toQty(allocated),
+          availableQty: toQty(Math.max(0, qtyTotal - allocated)),
+          status: shortage?.status || 'covered',
+          poId: shortage?.poId || null,
+          poNumber: shortage?.poNumber || null,
+          inwardId: shortage?.inwardId || null,
+          acceptedQty: toQty(shortage?.acceptedQty || 0),
+          rejectedQty: toQty(shortage?.rejectedQty || 0),
+          lastInspectedAt: shortage?.lastInspectedAt || null,
+          mrNumbers: [...(row.mrNumbers || [])],
+          subAssemblyLabels: row.kind === 'sub' ? [...(row.labels || [])] : [],
+        }
+      }
+
+      const direct = directMaterials.map(buildMaterialRow).sort((a, b) => a.partNumber.localeCompare(b.partNumber))
+      const sub = subAssemblyMaterials.map(buildMaterialRow).sort((a, b) => a.partNumber.localeCompare(b.partNumber))
+      const allMaterialRows = [...direct, ...sub]
+
+      const hasSub = subAssemblies.length > 0
+      const hasRmShortage = allMaterialRows.some((row) => toQty(row.shortageQty) > 0)
+      if (!hasSub && !hasRmShortage) continue
+
+      const statuses = allMaterialRows.map((row) => row.status).filter((status) => status !== 'covered')
+      const status = statuses.includes('open')
+        ? 'open'
+        : statuses.includes('po_created')
+          ? 'po_created'
+          : statuses.includes('inward_created')
+            ? 'inward_created'
+            : 'covered'
+
+      output.push({
+        key: group.key,
+        workOrderId: group.workOrderId,
+        workOrderBatchNumber: group.workOrderBatchNumber,
+        productPartNo: group.productPartNo,
+        productPartName: group.productPartName,
+        workOrderQty: group.workOrderQty,
+        mrNumbers: [...group.mrNumbers],
+        subAssemblies,
+        directMaterials: direct,
+        subAssemblyMaterials: sub,
+        status,
+        rmShortageTotal: toQty(allMaterialRows.reduce((sum, row) => sum + toQty(row.shortageQty), 0)),
+        subAssemblyRequiredTotal: toQty(subAssemblies.reduce((sum, row) => sum + toQty(row.qtyTotal), 0)),
+      })
+    }
+
+    const flatMaterialRows = output.flatMap((group) => [...group.directMaterials, ...group.subAssemblyMaterials])
+    const enriched = await this._enrichRows(flatMaterialRows)
+    const enrichmentByPart = new Map()
+    for (const row of enriched) {
+      const key = String(row.partNumber || '').toLowerCase()
+      if (!enrichmentByPart.has(key)) {
+        enrichmentByPart.set(key, {
+          lastPoNumber: row.lastPoNumber || null,
+          lastPurchasePrice: row.lastPurchasePrice ?? null,
+          lastPurchaseUnit: row.lastPurchaseUnit || null,
+          lastPoDate: row.lastPoDate || null,
+        })
+      }
+    }
+    for (const group of output) {
+      const applyEnrichment = (row) => {
+        const extra = enrichmentByPart.get(String(row.partNumber || '').toLowerCase())
+        return extra ? { ...row, ...extra } : row
+      }
+      group.directMaterials = group.directMaterials.map(applyEnrichment)
+      group.subAssemblyMaterials = group.subAssemblyMaterials.map(applyEnrichment)
+    }
+
+    output.sort((a, b) => String(a.productPartNo || '').localeCompare(String(b.productPartNo || '')) || String(a.workOrderBatchNumber || '').localeCompare(String(b.workOrderBatchNumber || '')))
+
+    const activeParts = new Set(flatMaterialRows.map((row) => String(row.partNumber || '').toLowerCase()))
+    const reorderRows = await this._enrichRows(await this._reorderShortages(activeParts))
+    return { groups: output, reorderRows }
   }
 
   /* ─── List with live stock recompute ─── */

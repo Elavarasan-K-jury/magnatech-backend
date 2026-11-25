@@ -43,6 +43,31 @@ const CreatePartInput = z.object({
 
 const UpdatePartInput = CreatePartInput.partial().openapi('UpdatePartInput')
 
+/* ─────────── SUB ASSEMBLY ─────────── */
+
+const SubAssemblyMaterialInput = z.object({
+  partId: z.string().min(1).openapi({ example: 'PART-001' }),
+  partNo: z.string().nullish().openapi({ example: 'PART-001' }),
+  partName: z.string().nullish().openapi({ example: 'Bearing Housing' }),
+  quantityRequired: z.number().positive().openapi({ example: 4 }),
+  unit: z.string().min(1).openapi({ example: 'pcs' }),
+  sequenceNo: z.coerce.number().int().nonnegative().nullish().openapi({ example: 0 }),
+})
+
+const CreateSubAssemblyInput = z.object({
+  productId: z.string().min(1).openapi({ example: 'PROD-001' }),
+  code: z.string().min(1).openapi({ example: '3-290-0001' }),
+  name: z.string().min(1).openapi({ example: 'Mother Board' }),
+  materials: z.array(SubAssemblyMaterialInput).min(1).openapi({ example: [{ partId: 'PART-001', quantityRequired: 1, unit: 'pcs' }] }),
+}).openapi('CreateSubAssemblyInput')
+
+const UpdateSubAssemblyInput = z.object({
+  productId: z.string().min(1).nullish().openapi({ example: 'PROD-001' }),
+  code: z.string().min(1).nullish().openapi({ example: '3-290-0001' }),
+  name: z.string().min(1).nullish().openapi({ example: 'Mother Board' }),
+  materials: z.array(SubAssemblyMaterialInput).min(1).nullish(),
+}).openapi('UpdateSubAssemblyInput')
+
 /* ─────────── BOM ─────────── */
 
 const CreateBOMInput = z.object({
@@ -56,6 +81,11 @@ const CreateBOMInput = z.object({
   unit: z.string().nullish().openapi({ example: 'pcs' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   componentRevision: z.string().nullish().openapi({ example: 'B' }),
+  subAssemblyId: z.string().uuid().nullish().openapi({ example: 'uuid' }),
+  subAssemblyCode: z.string().nullish().openapi({ example: '3-290-0001' }),
+  subAssemblyName: z.string().nullish().openapi({ example: 'Mother Board' }),
+  subAssemblyQty: z.number().positive().nullish().openapi({ example: 1 }),
+  sequenceNo: z.coerce.number().int().nonnegative().nullish().openapi({ example: 0 }),
 }).openapi('CreateBOMInput')
 
 const UpdateBOMInput = CreateBOMInput.partial().openapi('UpdateBOMInput')
@@ -135,12 +165,27 @@ const CreateProcessMachineMappingInput = z.object({
 
 const UpdateProcessMachineMappingInput = CreateProcessMachineMappingInput.partial().openapi('UpdateProcessMachineMappingInput')
 
+/* ─────────── PROJECT ─────────── */
+
+const CreateProjectInput = z.object({
+  name: z.string().trim().min(1).max(200).openapi({ example: 'GAN Power Amplifier Program' }),
+  customerId: z.string().uuid().openapi({ example: '550e8400-e29b-41d4-a716-446655440000' }),
+  customerName: z.string().trim().min(1).max(500).openapi({ example: 'Acme Corp' }),
+  productIds: z.array(z.string().uuid()).min(1).max(100).openapi({
+    example: ['550e8400-e29b-41d4-a716-446655440001'],
+  }),
+}).openapi('CreateProjectInput')
+
+const UpdateProjectInput = CreateProjectInput.partial().openapi('UpdateProjectInput')
+
 module.exports = {
   CreateProductInput, UpdateProductInput,
   CreatePartInput, UpdatePartInput,
+  CreateSubAssemblyInput, UpdateSubAssemblyInput,
   CreateBOMInput, UpdateBOMInput,
   CreateEngineeringChangeNoteInput, UpdateEngineeringChangeNoteInput,
   UpdateActionStatusInput,
   CreateProcessDetailInput, UpdateProcessDetailInput,
   CreateProcessMachineMappingInput, UpdateProcessMachineMappingInput,
+  CreateProjectInput, UpdateProjectInput,
 }

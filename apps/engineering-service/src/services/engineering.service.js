@@ -1,5 +1,9 @@
 const { Op } = require('sequelize')
-const { sequelize, Product, Part, BOM, EngineeringChangeNote, EngineeringChangeAction, ProcessDetail, ProcessMachineMapping } = require('../models')
+const {
+  sequelize, Product, Part, BOM, EngineeringChangeNote, EngineeringChangeAction,
+  ProcessDetail, ProcessMachineMapping, Project, ProjectProduct,
+  SubAssembly, SubAssemblyMaterial,
+} = require('../models')
 const { AppError, NotFoundError, emitEvent, callInternalApi, notifyInApp } = require('@aerospace/shared-utils')
 
 const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL || 'http://localhost:4001'
@@ -140,6 +144,263 @@ class EngineeringService {
     return { id }
   }
 
+  /* ─────────── SUB ASSEMBLY ─────────── */
+
+  async _validateSubAssemblyUniqueness({ code, name, productId, excludeId = null }) {
+    const exclude = excludeId ? { id: { [Op.ne]: excludeId } } : {}
+    if (code !== undefined && code !== null) {
+      const codeHit = await SubAssembly.findOne({
+        where: { code: { [Op.iLike]: String(code).trim() }, ...exclude },
+        attributes: ['id'],
+      })
+      if (codeHit) throw new AppError(400, `Sub Assy code "${code}" already exists`)
+    }
+    if (name !== undefined && name !== null && productId) {
+      const nameHit = await SubAssembly.findOne({
+        where: { productId, name: { [Op.iLike]: String(name).trim() }, ...exclude },
+        attributes: ['id'],
+      })
+      if (nameHit) throw new AppError(400, `Sub Assy name "${name}" already exists for this product`)
+    }
+  }
+
+  async _prepareSubAssemblyMaterials(materials) {
+    const rows = Array.isArray(materials) ? materials : []
+    if (rows.length === 0) throw new AppError(400, 'Add at least one raw material')
+
+    const partIds = rows.map((m) => String(m.partId || '').trim())
+    if (partIds.some((id) => !id)) throw new AppError(400, 'Select a raw material for every row')
+
+    const uniqueIds = [...new Set(partIds)]
+    if (uniqueIds.length !== partIds.length) {
+      throw new AppError(400, 'The same raw material cannot be added twice to one Sub Assy')
+    }
+
+    const parts = await Part.findAll({
+      where: { id: { [Op.in]: uniqueIds } },
+      attributes: ['id', 'partNo', 'name'],
+    })
+    if (parts.length !== uniqueIds.length) {
+      throw new AppError(400, 'One or more selected raw materials are invalid for the active plant')
+    }
+    const byId = new Map(parts.map((p) => [String(p.id), p]))
+
+    return rows.map((m, index) => {
+      const part = byId.get(String(m.partId))
+      const quantityRequired = Number(m.quantityRequired)
+      if (!Number.isFinite(quantityRequired) || quantityRequired <= 0) {
+        throw new AppError(400, `Quantity must be greater than 0 for ${part.partNo}`)
+      }
+      const unit = String(m.unit || '').trim()
+      if (!unit) throw new AppError(400, `Unit is required for ${part.partNo}`)
+      return {
+        partId: part.id,
+        partNo: part.partNo,
+        partName: part.name,
+        quantityRequired,
+        unit,
+        sequenceNo: Number.isInteger(Number(m.sequenceNo)) ? Number(m.sequenceNo) : index,
+      }
+    })
+  }
+
+  async findAllSubAssemblies(query) {
+    const { search, productId, page = 1, limit = 50 } = query
+    const where = {}
+    if (productId) where.productId = productId
+    if (search) {
+      const q = String(search).trim()
+      const products = await Product.findAll({
+        where: {
+          [Op.or]: [
+            { productNo: { [Op.iLike]: `%${q}%` } },
+            { name: { [Op.iLike]: `%${q}%` } },
+          ],
+        },
+        attributes: ['id'],
+      })
+      where[Op.or] = [
+        { code: { [Op.iLike]: `%${q}%` } },
+        { name: { [Op.iLike]: `%${q}%` } },
+        ...(products.length ? [{ productId: { [Op.in]: products.map((p) => p.id) } }] : []),
+      ]
+    }
+
+    const offset = (Math.max(1, parseInt(page) || 1) - 1) * (parseInt(limit) || 50)
+    const { rows, count } = await SubAssembly.findAndCountAll({
+      where,
+      include: [{
+        model: Product,
+        as: 'product',
+        attributes: ['id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision', 'approvalStatus', 'status'],
+      }],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
+      offset,
+      limit: parseInt(limit) || 50,
+    })
+
+    const ids = rows.map((r) => r.id)
+    const materials = ids.length
+      ? await SubAssemblyMaterial.findAll({
+          where: { subAssemblyId: { [Op.in]: ids } },
+          order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']],
+        })
+      : []
+    const bySub = new Map()
+    for (const material of materials) {
+      const key = String(material.subAssemblyId)
+      if (!bySub.has(key)) bySub.set(key, [])
+      bySub.get(key).push(material)
+    }
+
+    return {
+      data: rows.map((row) => ({
+        ...row.toJSON(),
+        materials: bySub.get(String(row.id)) || [],
+      })),
+      total: count,
+      page: parseInt(page) || 1,
+      limit: parseInt(limit) || 50,
+    }
+  }
+
+  async getSubAssemblyOptions(query) {
+    const where = {}
+    if (query.productId) where.productId = query.productId
+    return SubAssembly.findAll({
+      where,
+      attributes: ['id', 'code', 'name', 'productId'],
+      order: [['code', 'ASC'], ['name', 'ASC']],
+    })
+  }
+
+  async findSubAssemblyById(id) {
+    const subAssembly = await SubAssembly.findByPk(id, {
+      include: [
+        {
+          model: Product,
+          as: 'product',
+          attributes: ['id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision', 'approvalStatus', 'status'],
+        },
+        {
+          model: SubAssemblyMaterial,
+          as: 'materials',
+          required: false,
+        },
+      ],
+      order: [[{ model: SubAssemblyMaterial, as: 'materials' }, 'sequenceNo', 'ASC']],
+    })
+    if (!subAssembly) throw new NotFoundError('Sub Assy')
+    return subAssembly
+  }
+
+  async createSubAssembly(data) {
+    const code = String(data.code || '').trim()
+    const name = String(data.name || '').trim()
+    if (!code) throw new AppError(400, 'Sub Assy code is required')
+    if (!name) throw new AppError(400, 'Sub Assy name is required')
+
+    const product = await Product.findByPk(data.productId)
+    if (!product) throw new AppError(400, 'Selected product is invalid for the active plant')
+
+    await this._validateSubAssemblyUniqueness({ code, name, productId: product.id })
+    const materials = await this._prepareSubAssemblyMaterials(data.materials)
+
+    const created = await sequelize.transaction(async (transaction) => {
+      const subAssembly = await SubAssembly.create({
+        productId: product.id,
+        code,
+        name,
+      }, { transaction })
+      await SubAssemblyMaterial.bulkCreate(
+        materials.map((m) => ({ ...m, subAssemblyId: subAssembly.id })),
+        { transaction }
+      )
+      return subAssembly
+    })
+
+    emitEvent('sub_assembly.created', {
+      subAssemblyId: created.id,
+      code: created.code,
+      name: created.name,
+      productNo: product.productNo,
+    })
+    return this.findSubAssemblyById(created.id)
+  }
+
+  async updateSubAssembly(id, data) {
+    const subAssembly = await SubAssembly.findByPk(id)
+    if (!subAssembly) throw new NotFoundError('Sub Assy')
+
+    if (data.productId !== undefined && data.productId !== null && String(data.productId) !== String(subAssembly.productId)) {
+      throw new AppError(400, 'Product cannot be changed after a Sub Assy is created')
+    }
+
+    const code = data.code !== undefined && data.code !== null ? String(data.code).trim() : undefined
+    const name = data.name !== undefined && data.name !== null ? String(data.name).trim() : undefined
+    if (code !== undefined && !code) throw new AppError(400, 'Sub Assy code is required')
+    if (name !== undefined && !name) throw new AppError(400, 'Sub Assy name is required')
+
+    await this._validateSubAssemblyUniqueness({
+      code,
+      name,
+      productId: subAssembly.productId,
+      excludeId: subAssembly.id,
+    })
+
+    const materials = Array.isArray(data.materials)
+      ? await this._prepareSubAssemblyMaterials(data.materials)
+      : null
+
+    await sequelize.transaction(async (transaction) => {
+      const changes = {}
+      if (code !== undefined) changes.code = code
+      if (name !== undefined) changes.name = name
+      if (Object.keys(changes).length > 0) await subAssembly.update(changes, { transaction })
+
+      if (materials) {
+        await SubAssemblyMaterial.destroy({
+          where: { subAssemblyId: subAssembly.id },
+          transaction,
+        })
+        await SubAssemblyMaterial.bulkCreate(
+          materials.map((m) => ({ ...m, subAssemblyId: subAssembly.id })),
+          { transaction }
+        )
+      }
+
+      if (code !== undefined || name !== undefined) {
+        await BOM.update(
+          {
+            ...(code !== undefined ? { subAssemblyCode: code } : {}),
+            ...(name !== undefined ? { subAssemblyName: name } : {}),
+          },
+          { where: { subAssemblyId: subAssembly.id }, transaction }
+        )
+      }
+    })
+
+    emitEvent('sub_assembly.updated', { subAssemblyId: subAssembly.id, code: subAssembly.code, name: subAssembly.name })
+    return this.findSubAssemblyById(subAssembly.id)
+  }
+
+  async deleteSubAssembly(id) {
+    const subAssembly = await SubAssembly.findByPk(id)
+    if (!subAssembly) throw new NotFoundError('Sub Assy')
+
+    const bomCount = await BOM.count({ where: { subAssemblyId: id } })
+    if (bomCount > 0) {
+      throw new AppError(409, `Cannot delete Sub Assy "${subAssembly.code} - ${subAssembly.name}" because it is used in ${bomCount} BOM line${bomCount === 1 ? '' : 's'}`)
+    }
+
+    await sequelize.transaction(async (transaction) => {
+      await SubAssemblyMaterial.destroy({ where: { subAssemblyId: id }, transaction })
+      await subAssembly.destroy({ transaction })
+    })
+    emitEvent('sub_assembly.deleted', { subAssemblyId: id, code: subAssembly.code })
+    return { id }
+  }
+
   /* ─────────── BOM ─────────── */
 
   async findAllBOMs(query) {
@@ -150,6 +411,8 @@ class EngineeringService {
         { productPartNo: { [Op.iLike]: `%${search}%` } },
         { componentPartNo: { [Op.iLike]: `%${search}%` } },
         { componentPartName: { [Op.iLike]: `%${search}%` } },
+        { subAssemblyCode: { [Op.iLike]: `%${search}%` } },
+        { subAssemblyName: { [Op.iLike]: `%${search}%` } },
       ]
     }
     if (productPartId) where.productPartId = { [Op.iLike]: `%${productPartId}%` }
@@ -171,8 +434,34 @@ class EngineeringService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
+  async _prepareBOMSubAssembly(data, productPartId) {
+    if (!Object.prototype.hasOwnProperty.call(data, 'subAssemblyId')) return data
+    if (!data.subAssemblyId) {
+      return {
+        ...data,
+        subAssemblyId: null,
+        subAssemblyCode: null,
+        subAssemblyName: null,
+        subAssemblyQty: null,
+      }
+    }
+
+    const subAssembly = await SubAssembly.findByPk(data.subAssemblyId)
+    if (!subAssembly) throw new AppError(400, 'Selected Sub Assy is invalid for the active plant')
+    if (productPartId && String(subAssembly.productId) !== String(productPartId)) {
+      throw new AppError(400, 'Selected Sub Assy does not belong to the selected product')
+    }
+    return {
+      ...data,
+      subAssemblyCode: subAssembly.code,
+      subAssemblyName: subAssembly.name,
+      subAssemblyQty: data.subAssemblyQty != null ? data.subAssemblyQty : 1,
+    }
+  }
+
   async createBOM(data) {
-    return BOM.create(data)
+    const prepared = await this._prepareBOMSubAssembly(data, data.productPartId)
+    return BOM.create(prepared)
   }
 
   async findBOMById(id) {
@@ -183,7 +472,9 @@ class EngineeringService {
 
   async updateBOM(id, data) {
     const bom = await this.findBOMById(id)
-    await bom.update(data)
+    const nextProductPartId = data.productPartId !== undefined ? data.productPartId : bom.productPartId
+    const prepared = await this._prepareBOMSubAssembly(data, nextProductPartId)
+    await bom.update(prepared)
     return bom
   }
 
@@ -430,6 +721,115 @@ class EngineeringService {
   async deleteProcessMachineMapping(id) {
     const mapping = await this.findProcessMachineMappingById(id)
     await mapping.destroy()
+    return { id }
+  }
+
+  /* ─────────── PROJECT ─────────── */
+
+  async findAllProjects(query) {
+    const { search } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { name: { [Op.iLike]: `%${search}%` } },
+        { customerName: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    return Project.findAll({
+      where,
+      include: [{
+        model: Product,
+        as: 'products',
+        attributes: [
+          'id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision',
+          'processSheet', 'processSheetRevision', 'approvalStatus', 'status',
+        ],
+        through: { attributes: [] },
+      }],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
+    })
+  }
+
+  async findProjectById(id) {
+    const project = await Project.findByPk(id, {
+      include: [{
+        model: Product,
+        as: 'products',
+        attributes: [
+          'id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision',
+          'processSheet', 'processSheetRevision', 'approvalStatus', 'status',
+        ],
+        through: { attributes: [] },
+      }],
+    })
+    if (!project) throw new NotFoundError('Project')
+    return project
+  }
+
+  async validateProjectProducts(productIds) {
+    const uniqueIds = [...new Set(productIds)]
+    if (uniqueIds.length === 0) throw new AppError(400, 'Select at least one product')
+    const products = await Product.findAll({
+      where: { id: { [Op.in]: uniqueIds } },
+      attributes: ['id'],
+    })
+    if (products.length !== uniqueIds.length) {
+      throw new AppError(400, 'One or more selected products are invalid for the active plant')
+    }
+    return uniqueIds
+  }
+
+  async createProject(data) {
+    const productIds = await this.validateProjectProducts(data.productIds)
+    const project = await sequelize.transaction(async (transaction) => {
+      const created = await Project.create({
+        name: data.name,
+        customerId: data.customerId,
+        customerName: data.customerName,
+      }, { transaction })
+      await ProjectProduct.bulkCreate(
+        productIds.map((productId) => ({ projectId: created.id, productId })),
+        { transaction }
+      )
+      return created
+    })
+    return this.findProjectById(project.id)
+  }
+
+  async updateProject(id, data) {
+    const project = await Project.findByPk(id)
+    if (!project) throw new NotFoundError('Project')
+
+    const productIds = Array.isArray(data.productIds)
+      ? await this.validateProjectProducts(data.productIds)
+      : null
+
+    await sequelize.transaction(async (transaction) => {
+      const changes = {}
+      if (data.name !== undefined) changes.name = data.name
+      if (data.customerId !== undefined) changes.customerId = data.customerId
+      if (data.customerName !== undefined) changes.customerName = data.customerName
+      if (Object.keys(changes).length > 0) await project.update(changes, { transaction })
+
+      if (productIds) {
+        await ProjectProduct.destroy({ where: { projectId: id }, transaction, force: true })
+        await ProjectProduct.bulkCreate(
+          productIds.map((productId) => ({ projectId: id, productId })),
+          { transaction }
+        )
+      }
+    })
+
+    return this.findProjectById(id)
+  }
+
+  async deleteProject(id) {
+    const project = await Project.findByPk(id)
+    if (!project) throw new NotFoundError('Project')
+    await sequelize.transaction(async (transaction) => {
+      await ProjectProduct.destroy({ where: { projectId: id }, transaction, force: true })
+      await project.destroy({ transaction })
+    })
     return { id }
   }
 
