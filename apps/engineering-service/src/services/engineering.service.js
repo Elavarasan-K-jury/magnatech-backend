@@ -204,6 +204,28 @@ class EngineeringService {
     })
   }
 
+  async _attachMaterialPartDetails(materials) {
+    if (!materials.length) return materials
+    const partIds = [...new Set(materials.map((material) => String(material.partId)))].filter(Boolean)
+    const parts = partIds.length
+      ? await Part.findAll({
+          where: { id: { [Op.in]: partIds } },
+          attributes: ['id', 'revision', 'make', 'manufacturingNo'],
+        })
+      : []
+    const byId = new Map(parts.map((part) => [String(part.id), part]))
+    return materials.map((material) => {
+      const json = material.toJSON ? material.toJSON() : material
+      const part = byId.get(String(json.partId))
+      return {
+        ...json,
+        revision: part?.revision ?? null,
+        make: part?.make ?? null,
+        manufacturingNo: part?.manufacturingNo ?? null,
+      }
+    })
+  }
+
   async findAllSubAssemblies(query) {
     const { search, productId, page = 1, limit = 50 } = query
     const where = {}
@@ -241,10 +263,10 @@ class EngineeringService {
 
     const ids = rows.map((r) => r.id)
     const materials = ids.length
-      ? await SubAssemblyMaterial.findAll({
+      ? await this._attachMaterialPartDetails(await SubAssemblyMaterial.findAll({
           where: { subAssemblyId: { [Op.in]: ids } },
           order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']],
-        })
+        }))
       : []
     const bySub = new Map()
     for (const material of materials) {
@@ -276,27 +298,29 @@ class EngineeringService {
 
   async findSubAssemblyById(id) {
     const subAssembly = await SubAssembly.findByPk(id, {
-      include: [
-        {
-          model: Product,
-          as: 'product',
-          attributes: ['id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision', 'approvalStatus', 'status'],
-        },
-        {
-          model: SubAssemblyMaterial,
-          as: 'materials',
-          required: false,
-        },
-      ],
-      order: [[{ model: SubAssemblyMaterial, as: 'materials' }, 'sequenceNo', 'ASC']],
+      include: [{
+        model: Product,
+        as: 'product',
+        attributes: ['id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision', 'approvalStatus', 'status'],
+      }],
     })
     if (!subAssembly) throw new NotFoundError('Sub Assy')
-    return subAssembly
+
+    const materials = await SubAssemblyMaterial.findAll({
+      where: { subAssemblyId: id },
+      order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC']],
+    })
+
+    return {
+      ...subAssembly.toJSON(),
+      materials: await this._attachMaterialPartDetails(materials),
+    }
   }
 
   async createSubAssembly(data) {
     const code = String(data.code || '').trim()
     const name = String(data.name || '').trim()
+    const revision = data.revision !== undefined && data.revision !== null ? String(data.revision).trim() : null
     if (!code) throw new AppError(400, 'Sub Assy code is required')
     if (!name) throw new AppError(400, 'Sub Assy name is required')
 
@@ -311,6 +335,7 @@ class EngineeringService {
         productId: product.id,
         code,
         name,
+        revision: revision || null,
       }, { transaction })
       await SubAssemblyMaterial.bulkCreate(
         materials.map((m) => ({ ...m, subAssemblyId: subAssembly.id })),
@@ -338,6 +363,7 @@ class EngineeringService {
 
     const code = data.code !== undefined && data.code !== null ? String(data.code).trim() : undefined
     const name = data.name !== undefined && data.name !== null ? String(data.name).trim() : undefined
+    const revision = data.revision !== undefined && data.revision !== null ? String(data.revision).trim() : undefined
     if (code !== undefined && !code) throw new AppError(400, 'Sub Assy code is required')
     if (name !== undefined && !name) throw new AppError(400, 'Sub Assy name is required')
 
@@ -356,6 +382,7 @@ class EngineeringService {
       const changes = {}
       if (code !== undefined) changes.code = code
       if (name !== undefined) changes.name = name
+      if (revision !== undefined) changes.revision = revision || null
       if (Object.keys(changes).length > 0) await subAssembly.update(changes, { transaction })
 
       if (materials) {

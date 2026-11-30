@@ -39,6 +39,8 @@
     "test:training": "npm run test --workspace=apps/training-service",
     "dev:notification": "npm run dev --workspace=apps/notification-service",
     "test:notification": "npm run test --workspace=apps/notification-service",
+    "dev:design": "npm run dev --workspace=apps/design-service",
+    "test:design": "npm run test --workspace=apps/design-service",
     "seed:initial": "npm run seed:initial --workspace=apps/auth-service",
     "seed:demo": "npm run seed:demo --workspace=apps/quality-service",
     "seed:dummy": "node scripts/seed-dummy.js",

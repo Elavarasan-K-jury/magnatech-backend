@@ -13,8 +13,15 @@ const PurchaseOrder = require('./PurchaseOrder')
 const PurchaseOrderLine = require('./PurchaseOrderLine')
 const PurchaseOrderTerm = require('./PurchaseOrderTerm')
 const PurchaseOrderTermSelection = require('./PurchaseOrderTermSelection')
+const OutsourcingOrder = require('./OutsourcingOrder')
+const OutsourcingOrderLine = require('./OutsourcingOrderLine')
+const OutsourcingOrderLineMaterial = require('./OutsourcingOrderLineMaterial')
+const OutsourcingOrderTermSelection = require('./OutsourcingOrderTermSelection')
+const OutsourcingInward = require('./OutsourcingInward')
+const OutsourcingInwardLine = require('./OutsourcingInwardLine')
 const StockRegister = require('./StockRegister')
 const MaterialIssue = require('./MaterialIssue')
+const RmPicklistDeliveryChallan = require('./RmPicklistDeliveryChallan')
 const MaterialReturn = require('./MaterialReturn')
 const MaterialReturnedNote = require('./MaterialReturnedNote')
 const MaterialRequirement = require('./MaterialRequirement')
@@ -66,11 +73,42 @@ PurchaseOrderTermSelection.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrder
 PurchaseOrderTerm.hasMany(PurchaseOrderTermSelection, { foreignKey: 'termId', as: 'selections' })
 PurchaseOrderTermSelection.belongsTo(PurchaseOrderTerm, { foreignKey: 'termId', as: 'term' })
 
+Supplier.hasMany(OutsourcingOrder, { foreignKey: 'supplierId', as: 'outsourcingOrders' })
+OutsourcingOrder.belongsTo(Supplier, { foreignKey: 'supplierId', as: 'supplier' })
+
+OutsourcingOrder.hasMany(OutsourcingOrderLine, { foreignKey: 'outsourcingOrderId', as: 'lines' })
+OutsourcingOrderLine.belongsTo(OutsourcingOrder, { foreignKey: 'outsourcingOrderId', as: 'outsourcingOrder' })
+
+OutsourcingOrderLine.hasMany(OutsourcingOrderLineMaterial, { foreignKey: 'outsourcingOrderLineId', as: 'materials' })
+OutsourcingOrderLineMaterial.belongsTo(OutsourcingOrderLine, { foreignKey: 'outsourcingOrderLineId', as: 'outsourcingOrderLine' })
+
+OutsourcingOrder.hasMany(RmPicklistDeliveryChallan, { foreignKey: 'outsourcingOrderId', as: 'deliveryChallans' })
+RmPicklistDeliveryChallan.belongsTo(OutsourcingOrder, { foreignKey: 'outsourcingOrderId', as: 'outsourcingOrder' })
+
+OutsourcingOrder.hasMany(OutsourcingOrderTermSelection, { foreignKey: 'outsourcingOrderId', as: 'termSelections' })
+OutsourcingOrderTermSelection.belongsTo(OutsourcingOrder, { foreignKey: 'outsourcingOrderId', as: 'outsourcingOrder' })
+
+PurchaseOrderTerm.hasMany(OutsourcingOrderTermSelection, { foreignKey: 'termId', as: 'outsourcingSelections' })
+OutsourcingOrderTermSelection.belongsTo(PurchaseOrderTerm, { foreignKey: 'termId', as: 'term' })
+
+OutsourcingOrder.hasMany(OutsourcingInward, { foreignKey: 'outsourcingOrderId', as: 'inwards' })
+OutsourcingInward.belongsTo(OutsourcingOrder, { foreignKey: 'outsourcingOrderId', as: 'outsourcingOrder' })
+
+OutsourcingInward.hasMany(OutsourcingInwardLine, { foreignKey: 'outsourcingInwardId', as: 'lines' })
+OutsourcingInwardLine.belongsTo(OutsourcingInward, { foreignKey: 'outsourcingInwardId', as: 'outsourcingInward' })
+
+OutsourcingOrderLine.hasMany(OutsourcingInwardLine, { foreignKey: 'outsourcingOrderLineId', as: 'inwardLines' })
+OutsourcingInwardLine.belongsTo(OutsourcingOrderLine, { foreignKey: 'outsourcingOrderLineId', as: 'outsourcingOrderLine' })
+
 PurchaseInward.hasMany(PurchaseInwardLine, { foreignKey: 'purchaseInwardId', as: 'lines' })
 PurchaseInwardLine.belongsTo(PurchaseInward, { foreignKey: 'purchaseInwardId', as: 'purchaseInward' })
 
 PurchaseOrder.hasMany(PurchaseInward, { foreignKey: 'purchaseOrderId', as: 'purchaseInwards' })
 PurchaseInward.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId', as: 'purchaseOrder' })
+
+MaterialIssue.belongsTo(OutsourcingOrder, { foreignKey: 'outsourcingOrderId', as: 'outsourcingOrder' })
+MaterialIssue.belongsTo(OutsourcingOrderLine, { foreignKey: 'outsourcingOrderLineId', as: 'outsourcingOrderLine' })
+MaterialIssue.belongsTo(OutsourcingOrderLineMaterial, { foreignKey: 'outsourcingOrderLineMaterialId', as: 'outsourcingOrderLineMaterial' })
 
 registerPlantScopeHooks(sequelize)
 
@@ -78,7 +116,9 @@ module.exports = {
   OrderRegister, Customer, Supplier, MaterialInward, MaterialInwardLine, Batch, BatchEvent,
   DeliveryChallan, DeliveryChallanLine, PurchaseOrder, PurchaseOrderLine,
   PurchaseOrderTerm, PurchaseOrderTermSelection,
-  StockRegister, MaterialIssue, MaterialRequirement, RejectionReturn,
+  OutsourcingOrder, OutsourcingOrderLine, OutsourcingOrderLineMaterial, OutsourcingOrderTermSelection,
+  OutsourcingInward, OutsourcingInwardLine,
+  StockRegister, MaterialIssue, RmPicklistDeliveryChallan, MaterialRequirement, RejectionReturn,
   MaterialReturn, MaterialReturnedNote,
   PurchaseInward, PurchaseInwardLine, Location, StockShortage, sequelize,
 }

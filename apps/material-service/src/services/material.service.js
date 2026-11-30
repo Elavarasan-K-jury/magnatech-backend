@@ -3,13 +3,16 @@ const {
   Customer, Supplier, MaterialInward, MaterialInwardLine,
   Batch, BatchEvent, DeliveryChallan, DeliveryChallanLine,
   PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection,
-  StockRegister, MaterialIssue, MaterialReturn, MaterialRequirement, RejectionReturn,
+  StockRegister, MaterialIssue, RmPicklistDeliveryChallan, MaterialReturn, MaterialRequirement, RejectionReturn,
   MaterialReturnedNote, OrderRegister,
+  OutsourcingOrder, OutsourcingOrderLine, OutsourcingOrderLineMaterial,
   PurchaseInward, PurchaseInwardLine, Location,
   sequelize,
 } = require('../models')
 const { AppError, NotFoundError, getPlantCode, getPlantSqlFilter, decryptAssociations, emitEvent, notifyInApp } = require('@aerospace/shared-utils')
 const { shortageService } = require('./shortage.service')
+const { purchaseHistoryService } = require('./purchase-history.service')
+const { buildRmPicklistDeliveryChallanWorkbook } = require('../utils/rm-delivery-challan-workbook')
 
 const num = (value) => {
   const n = Number(value)
@@ -17,6 +20,7 @@ const num = (value) => {
 }
 
 const roundQty = (value) => Math.round(num(value) * 10000) / 10000
+const roundMoney = (value) => Math.round(num(value) * 100) / 100
 
 function normalizeBreakdownEntry(entry, fallback = {}) {
   const name = String(entry?.name || entry?.subAssemblyName || fallback.name || '').trim()
@@ -1134,9 +1138,19 @@ class MaterialService {
   /* ─────────── MATERIAL ISSUES ─────────── */
 
   async findAllMaterialIssues(query) {
-    const { search, startDate, endDate, page = 1, limit = 50 } = query
+    const { search, startDate, endDate, issueType, page = 1, limit = 50 } = query
     const where = {}
-    if (search) { where[Op.or] = [{ issueNo: { [Op.iLike]: `%${search}%` } }, { partNumber: { [Op.iLike]: `%${search}%` } }] }
+    if (issueType) where.issueType = issueType
+    if (search) {
+      where[Op.or] = [
+        { issueNo: { [Op.iLike]: `%${search}%` } },
+        { partNumber: { [Op.iLike]: `%${search}%` } },
+        { rmPicklistNumber: { [Op.iLike]: `%${search}%` } },
+        { outsourcingPoNumber: { [Op.iLike]: `%${search}%` } },
+        { subAssemblyCode: { [Op.iLike]: `%${search}%` } },
+        { subAssemblyName: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
     if (startDate || endDate) {
       where.date = {}
       if (startDate) where.date[Op.gte] = startDate
@@ -1145,6 +1159,562 @@ class MaterialService {
     const offset = (page - 1) * limit
     const { rows, count } = await MaterialIssue.findAndCountAll({ where, offset, limit: parseInt(limit), order: [['createdAt', 'DESC']] })
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
+  }
+
+  async findVendorStock(query) {
+    const { search, vendorId, startDate, endDate, page = 1, limit = 50 } = query
+    const where = { issueType: 'rm_picklist' }
+    if (startDate || endDate) {
+      where.date = {}
+      if (startDate) where.date[Op.gte] = startDate
+      if (endDate) where.date[Op.lte] = endDate
+    }
+    const issues = await MaterialIssue.findAll({
+      where,
+      subQuery: false,
+      include: [
+        {
+          association: 'outsourcingOrder',
+          attributes: ['id', 'rmPicklistNumber', 'outsourcingPoNumber', 'poDate', 'supplierId'],
+          required: Boolean(vendorId),
+          where: vendorId ? { supplierId: vendorId } : undefined,
+          include: [{ association: 'supplier', attributes: ['id', 'name', 'code'] }],
+        },
+        {
+          association: 'outsourcingOrderLine',
+          attributes: ['id', 'productNo', 'productName', 'subAssemblyCode', 'subAssemblyName', 'quantity', 'unit'],
+        },
+        { association: 'outsourcingOrderLineMaterial', attributes: ['id', 'revision', 'quantityRequired'] },
+      ],
+      order: [['date', 'DESC'], ['createdAt', 'DESC']],
+    })
+    await decryptAssociations(issues)
+
+    const orderLineIds = [...new Set(issues.map((issue) => issue.outsourcingOrderLineId).filter(Boolean))]
+    const acceptedPlantScope = getPlantSqlFilter('oil.plant_id')
+    const acceptedRows = orderLineIds.length
+      ? await sequelize.query(
+          `SELECT oil.outsourcing_order_line_id AS "lineId",
+                  COALESCE(SUM(oil.quantity_accepted), 0) AS "accepted"
+           FROM outsourcing_inward_lines oil
+           JOIN outsourcing_inwards oi ON oi.id = oil.outsourcing_inward_id
+           WHERE oil.outsourcing_order_line_id IN (:orderLineIds)
+             AND oi.deleted_at IS NULL
+             AND oil.deleted_at IS NULL
+             AND oil.inspection_status IN ('passed', 'partial')${acceptedPlantScope.clause}
+           GROUP BY oil.outsourcing_order_line_id`,
+          { replacements: { orderLineIds, ...acceptedPlantScope.replacements }, type: sequelize.QueryTypes.SELECT }
+        )
+      : []
+    const acceptedByOrderLine = new Map(acceptedRows.map((row) => [String(row.lineId), num(row.accepted)]))
+
+    const partNumbers = [...new Set(issues.map((issue) => String(issue.partNumber || '').trim()).filter(Boolean))]
+    const lastPurchases = partNumbers.length
+      ? await purchaseHistoryService.findLastPurchases(partNumbers)
+      : []
+    const priceByPart = new Map(lastPurchases.map((purchase) => [
+      String(purchase.partNumber || '').toLowerCase(),
+      purchase,
+    ]))
+
+    const groups = new Map()
+    const materialTargets = new Map()
+    for (const issue of issues) {
+      const order = issue.outsourcingOrder
+      const line = issue.outsourcingOrderLine
+      const material = issue.outsourcingOrderLineMaterial
+      const supplier = order?.supplier
+      const groupKey = [
+        supplier?.id || '',
+        order?.id || '',
+        issue.outsourcingOrderLineId || issue.subAssemblyId || 'direct',
+      ].join('|')
+      const acceptedSubAssembly = acceptedByOrderLine.get(String(issue.outsourcingOrderLineId)) || 0
+
+      let group = groups.get(groupKey)
+      if (!group) {
+        group = {
+          id: groupKey,
+          vendor: supplier ? { id: supplier.id, name: supplier.name, code: supplier.code } : null,
+          rmPicklistNumber: issue.rmPicklistNumber || order?.rmPicklistNumber || null,
+          outsourcingPoNumber: issue.outsourcingPoNumber || order?.outsourcingPoNumber || null,
+          poDate: order?.poDate || null,
+          productNo: line?.productNo || null,
+          productName: line?.productName || null,
+          subAssemblyCode: issue.subAssemblyCode || line?.subAssemblyCode || null,
+          subAssemblyName: issue.subAssemblyName || line?.subAssemblyName || null,
+          subAssemblyOrdered: roundQty(line?.quantity),
+          subAssemblyReceived: roundQty(Math.min(acceptedSubAssembly, num(line?.quantity))),
+          subAssemblyPending: roundQty(Math.max(0, num(line?.quantity) - acceptedSubAssembly)),
+          lines: [],
+          issuedQuantity: 0,
+          receivedQuantity: 0,
+          pendingQuantity: 0,
+          issuedValue: 0,
+          receivedValue: 0,
+          pendingValue: 0,
+          totalQuantity: 0,
+          totalValue: 0,
+          missingPriceCount: 0,
+          _lineMap: new Map(),
+        }
+        groups.set(groupKey, group)
+      }
+
+      const price = priceByPart.get(String(issue.partNumber || '').toLowerCase())
+      const lineKey = [
+        issue.partNumber,
+        issue.make,
+        issue.manufacturer,
+        issue.heatCode,
+        issue.unit,
+        material?.revision,
+      ].join('|')
+      const issueDate = issue.date || issue.createdAt
+
+      let stockLine = group._lineMap.get(lineKey)
+      const isNewStockLine = !stockLine
+      if (!stockLine) {
+        stockLine = {
+          id: lineKey,
+          partNumber: issue.partNumber,
+          description: issue.description || null,
+          revision: material?.revision || null,
+          make: issue.make || null,
+          manufacturer: issue.manufacturer || null,
+          heatCode: issue.heatCode || null,
+          unit: issue.unit || null,
+          quantityIssued: 0,
+          quantityReceived: 0,
+          quantityPending: 0,
+          unitPrice: price?.unitPrice ?? null,
+          issuedValue: 0,
+          receivedValue: 0,
+          pendingValue: 0,
+          totalValue: 0,
+          pricePoNumber: price?.poNumber || null,
+          pricePoDate: price?.poDate || null,
+          issueNos: [],
+          _firstIssueDate: issueDate,
+          _materialId: issue.outsourcingOrderLineMaterialId || null,
+        }
+        group._lineMap.set(lineKey, stockLine)
+      } else if (issueDate && (!stockLine._firstIssueDate || new Date(issueDate) < new Date(stockLine._firstIssueDate))) {
+        stockLine._firstIssueDate = issueDate
+      }
+
+      if (isNewStockLine && stockLine._materialId && material) {
+        const materialId = String(stockLine._materialId)
+        let target = materialTargets.get(materialId)
+        if (!target) {
+          target = {
+            quantity: roundQty(acceptedSubAssembly * num(material.quantityRequired)),
+            lines: [],
+          }
+          materialTargets.set(materialId, target)
+        }
+        target.lines.push(stockLine)
+      }
+
+      stockLine.quantityIssued = roundQty(stockLine.quantityIssued + num(issue.quantityIssued))
+      if (issue.issueNo && !stockLine.issueNos.includes(issue.issueNo)) stockLine.issueNos.push(issue.issueNo)
+    }
+
+    for (const target of materialTargets.values()) {
+      let remaining = roundQty(target.quantity)
+      const orderedLines = target.lines
+        .slice()
+        .sort((a, b) => new Date(a._firstIssueDate || 0).getTime() - new Date(b._firstIssueDate || 0).getTime())
+      for (const stockLine of orderedLines) {
+        if (remaining <= 0) break
+        const take = roundQty(Math.min(num(stockLine.quantityIssued), remaining))
+        if (take <= 0) continue
+        stockLine.quantityReceived = roundQty(num(stockLine.quantityReceived) + take)
+        remaining = roundQty(remaining - take)
+      }
+    }
+
+    const grouped = []
+    for (const group of groups.values()) {
+      group.lines = [...group._lineMap.values()].map((line) => {
+        const issued = num(line.quantityIssued)
+        const received = roundQty(Math.min(issued, num(line.quantityReceived)))
+        const pending = roundQty(Math.max(0, issued - received))
+        const issuedValue = line.unitPrice == null ? 0 : roundMoney(issued * num(line.unitPrice))
+        const receivedValue = line.unitPrice == null ? 0 : roundMoney(received * num(line.unitPrice))
+        const pendingValue = line.unitPrice == null ? 0 : roundMoney(pending * num(line.unitPrice))
+        if (line.unitPrice == null) group.missingPriceCount += 1
+        group.issuedQuantity = roundQty(group.issuedQuantity + issued)
+        group.receivedQuantity = roundQty(group.receivedQuantity + received)
+        group.pendingQuantity = roundQty(group.pendingQuantity + pending)
+        group.issuedValue = roundMoney(group.issuedValue + issuedValue)
+        group.receivedValue = roundMoney(group.receivedValue + receivedValue)
+        group.pendingValue = roundMoney(group.pendingValue + pendingValue)
+        const { _firstIssueDate, _materialId, ...rest } = line
+        return {
+          ...rest,
+          quantityReceived: received,
+          quantityPending: pending,
+          issuedValue,
+          receivedValue,
+          pendingValue,
+          totalValue: pendingValue,
+        }
+      })
+      group.subAssemblyPending = roundQty(Math.max(0, num(group.subAssemblyOrdered) - num(group.subAssemblyReceived)))
+      group.totalQuantity = group.pendingQuantity
+      group.totalValue = group.pendingValue
+      delete group._lineMap
+      grouped.push(group)
+    }
+
+    let filtered = grouped
+    if (search) {
+      const term = String(search).trim().toLowerCase()
+      filtered = grouped.filter((group) => {
+        const haystack = [
+          group.vendor?.name,
+          group.vendor?.code,
+          group.rmPicklistNumber,
+          group.outsourcingPoNumber,
+          group.productNo,
+          group.productName,
+          group.subAssemblyCode,
+          group.subAssemblyName,
+          ...group.lines.flatMap((line) => [
+            line.partNumber,
+            line.description,
+            line.make,
+            line.manufacturer,
+            line.heatCode,
+            ...line.issueNos,
+          ]),
+        ]
+        return haystack.some((value) => String(value || '').toLowerCase().includes(term))
+      })
+    }
+
+    filtered.sort((a, b) => {
+      const dateA = a.poDate ? new Date(a.poDate).getTime() : 0
+      const dateB = b.poDate ? new Date(b.poDate).getTime() : 0
+      if (dateB !== dateA) return dateB - dateA
+      return String(b.rmPicklistNumber || '').localeCompare(String(a.rmPicklistNumber || ''))
+    })
+
+    const summary = filtered.reduce((acc, group) => {
+      acc.vendorIds.add(group.vendor?.id || group.id)
+      if (group.rmPicklistNumber) acc.picklists.add(group.rmPicklistNumber)
+      acc.rmLines += group.lines.length
+      acc.issuedQuantity = roundQty(acc.issuedQuantity + num(group.issuedQuantity))
+      acc.receivedQuantity = roundQty(acc.receivedQuantity + num(group.receivedQuantity))
+      acc.pendingQuantity = roundQty(acc.pendingQuantity + num(group.pendingQuantity))
+      acc.issuedValue = roundMoney(acc.issuedValue + num(group.issuedValue))
+      acc.receivedValue = roundMoney(acc.receivedValue + num(group.receivedValue))
+      acc.pendingValue = roundMoney(acc.pendingValue + num(group.pendingValue))
+      acc.missingPrices += group.missingPriceCount
+      return acc
+    }, {
+      vendorIds: new Set(), picklists: new Set(), rmLines: 0,
+      issuedQuantity: 0, receivedQuantity: 0, pendingQuantity: 0,
+      issuedValue: 0, receivedValue: 0, pendingValue: 0, missingPrices: 0,
+    })
+
+    const pageNumber = Math.max(1, parseInt(page, 10) || 1)
+    const pageSize = Math.max(1, parseInt(limit, 10) || 50)
+    const offset = (pageNumber - 1) * pageSize
+    return {
+      data: filtered.slice(offset, offset + pageSize),
+      total: filtered.length,
+      page: pageNumber,
+      limit: pageSize,
+      summary: {
+        vendors: summary.vendorIds.size,
+        picklists: summary.picklists.size,
+        rmLines: summary.rmLines,
+        issuedQuantity: summary.issuedQuantity,
+        receivedQuantity: summary.receivedQuantity,
+        pendingQuantity: summary.pendingQuantity,
+        issuedValue: summary.issuedValue,
+        receivedValue: summary.receivedValue,
+        pendingValue: summary.pendingValue,
+        totalQuantity: summary.pendingQuantity,
+        totalValue: summary.pendingValue,
+        missingPrices: summary.missingPrices,
+      },
+    }
+  }
+
+  async findVendorStockVendors() {
+    const plantScope = getPlantSqlFilter('mi.plant_id')
+    const rows = await sequelize.query(
+      `SELECT DISTINCT oo.supplier_id AS "supplierId"
+       FROM material_issues mi
+       JOIN outsourcing_orders oo ON oo.id = mi.outsourcing_order_id AND oo.deleted_at IS NULL
+       WHERE mi.issue_type = 'rm_picklist'
+         AND mi.deleted_at IS NULL
+         AND oo.supplier_id IS NOT NULL${plantScope.clause}`,
+      { replacements: plantScope.replacements, type: sequelize.QueryTypes.SELECT }
+    )
+    const supplierIds = [...new Set(rows.map((row) => row.supplierId).filter(Boolean))]
+    if (!supplierIds.length) return []
+    const suppliers = await Supplier.findAll({
+      where: { id: { [Op.in]: supplierIds } },
+      attributes: ['id', 'name', 'code'],
+    })
+    await decryptAssociations(suppliers)
+    return suppliers
+      .map((supplier) => ({ id: supplier.id, name: supplier.name, code: supplier.code }))
+      .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+  }
+
+  async findRmPicklistIssueDetails(orderId) {
+    const order = await OutsourcingOrder.findByPk(orderId, {
+      include: [
+        {
+          association: 'supplier',
+          attributes: ['id', 'name', 'code', 'address', 'addressLine1', 'addressLine2', 'addressLine3', 'addressLine4', 'taxId'],
+        },
+        { association: 'lines', include: [{ association: 'materials' }] },
+      ],
+    })
+    if (!order) throw new NotFoundError('RM Picklist')
+    if (order.status !== 'approved') throw new AppError(400, 'Only approved RM picklists can be issued')
+    await decryptAssociations(order)
+
+    const lines = order.lines || []
+    const materialIds = lines.flatMap((line) => (line.materials || []).map((material) => material.id))
+    const existingIssues = materialIds.length
+      ? await MaterialIssue.findAll({
+          where: {
+            issueType: 'rm_picklist',
+            outsourcingOrderLineMaterialId: { [Op.in]: materialIds },
+          },
+          attributes: ['outsourcingOrderLineMaterialId', 'quantityIssued'],
+        })
+      : []
+    const issuedByMaterial = new Map()
+    for (const issue of existingIssues) {
+      const key = String(issue.outsourcingOrderLineMaterialId)
+      issuedByMaterial.set(key, roundQty((issuedByMaterial.get(key) || 0) + num(issue.quantityIssued)))
+    }
+
+    const partNumbers = [...new Set(lines.flatMap((line) => (line.materials || []).map((material) => String(material.partNo || '').trim())).filter(Boolean))]
+    const lastPurchases = partNumbers.length ? await purchaseHistoryService.findLastPurchases(partNumbers) : []
+    const priceByPart = new Map(lastPurchases.map((purchase) => [
+      String(purchase.partNumber || '').toLowerCase(),
+      purchase,
+    ]))
+
+    return {
+      id: order.id,
+      rmPicklistNumber: order.rmPicklistNumber,
+      outsourcingPoNumber: order.outsourcingPoNumber,
+      poDate: order.poDate,
+      status: order.status,
+      supplier: order.supplier ? {
+        id: order.supplier.id,
+        name: order.supplier.name,
+        code: order.supplier.code,
+        address: order.supplier.address,
+        addressLine1: order.supplier.addressLine1,
+        addressLine2: order.supplier.addressLine2,
+        addressLine3: order.supplier.addressLine3,
+        addressLine4: order.supplier.addressLine4,
+        taxId: order.supplier.taxId,
+      } : null,
+      lines: lines.map((line) => {
+        const lineJson = line.toJSON ? line.toJSON() : line
+        const lineQty = num(lineJson.quantity)
+        return {
+          id: lineJson.id,
+          productId: lineJson.productId,
+          productNo: lineJson.productNo,
+          productName: lineJson.productName,
+          revision: lineJson.revision,
+          subAssemblyId: lineJson.subAssemblyId,
+          subAssemblyCode: lineJson.subAssemblyCode,
+          subAssemblyName: lineJson.subAssemblyName,
+          quantity: lineQty,
+          unit: lineJson.unit,
+          materials: (lineJson.materials || []).map((material) => {
+            const totalRequired = roundQty(num(material.quantityRequired) * lineQty)
+            const issuedQty = roundQty(issuedByMaterial.get(String(material.id)) || 0)
+            const price = priceByPart.get(String(material.partNo || '').toLowerCase())
+            return {
+              id: material.id,
+              outsourcingOrderLineId: lineJson.id,
+              partId: material.partId,
+              partNo: material.partNo,
+              partName: material.partName,
+              revision: material.revision,
+              make: material.make,
+              manufacturingNo: material.manufacturingNo,
+              unit: material.unit || lineJson.unit || null,
+              quantityRequired: num(material.quantityRequired),
+              totalRequired,
+              issuedQty,
+              balanceQty: Math.max(0, roundQty(totalRequired - issuedQty)),
+              unitPrice: price?.unitPrice ?? null,
+              pricePoNumber: price?.poNumber || null,
+              pricePoDate: price?.poDate || null,
+            }
+          }),
+        }
+      }),
+    }
+  }
+
+  async createRmPicklistIssue(data) {
+    const created = await sequelize.transaction(async (tx) => {
+      const order = await OutsourcingOrder.findByPk(data.outsourcingOrderId, {
+        transaction: tx,
+        lock: tx.LOCK.UPDATE,
+      })
+      if (!order) throw new NotFoundError('RM Picklist')
+      if (order.status !== 'approved') throw new AppError(400, 'Only approved RM picklists can be issued')
+
+      const lines = await OutsourcingOrderLine.findAll({
+        where: { outsourcingOrderId: order.id },
+        include: [{ association: 'materials' }],
+        transaction: tx,
+      })
+      const lineById = new Map(lines.map((line) => [String(line.id), line]))
+      const materialById = new Map()
+      for (const line of lines) {
+        for (const material of line.materials || []) materialById.set(String(material.id), material)
+      }
+
+      const materialIds = [...materialById.keys()]
+      const existingIssues = materialIds.length
+        ? await MaterialIssue.findAll({
+            where: {
+              issueType: 'rm_picklist',
+              outsourcingOrderLineMaterialId: { [Op.in]: materialIds },
+            },
+            attributes: ['outsourcingOrderLineMaterialId', 'quantityIssued'],
+            transaction: tx,
+          })
+        : []
+      const issuedByMaterial = new Map()
+      for (const issue of existingIssues) {
+        const key = String(issue.outsourcingOrderLineMaterialId)
+        issuedByMaterial.set(key, roundQty((issuedByMaterial.get(key) || 0) + num(issue.quantityIssued)))
+      }
+
+      const payloads = []
+      for (const row of data.rows || []) {
+        const material = materialById.get(String(row.outsourcingOrderLineMaterialId))
+        if (!material) throw new AppError(400, 'Selected RM line does not belong to this RM picklist')
+        const line = lineById.get(String(material.outsourcingOrderLineId))
+        if (!line) throw new AppError(400, 'Selected RM line has no parent outsourcing line')
+
+        const qty = roundQty(row.quantityIssued)
+        if (!(qty > 0)) continue
+        const totalRequired = roundQty(num(material.quantityRequired) * num(line.quantity))
+        const alreadyIssued = roundQty(issuedByMaterial.get(String(material.id)) || 0)
+        const balance = Math.max(0, roundQty(totalRequired - alreadyIssued))
+        if (qty > balance) {
+          throw new AppError(400, `Issued qty for ${material.partNo} cannot exceed remaining balance (${balance})`)
+        }
+
+        payloads.push({
+          issueNo: String(data.issueNo || '').trim(),
+          date: data.date || null,
+          partNumber: material.partNo,
+          description: material.partName || null,
+          quantityIssued: qty,
+          remarks: data.remarks || null,
+          make: row.make || null,
+          manufacturer: row.manufacturer || null,
+          heatCode: row.heatCode || null,
+          issueType: 'rm_picklist',
+          rmPicklistNumber: order.rmPicklistNumber || null,
+          outsourcingOrderId: order.id,
+          outsourcingPoNumber: order.outsourcingPoNumber,
+          outsourcingOrderLineId: line.id,
+          outsourcingOrderLineMaterialId: material.id,
+          subAssemblyId: line.subAssemblyId || null,
+          subAssemblyCode: line.subAssemblyCode || null,
+          subAssemblyName: line.subAssemblyName || null,
+          requiredQty: totalRequired,
+          unit: material.unit || line.unit || null,
+        })
+        issuedByMaterial.set(String(material.id), roundQty(alreadyIssued + qty))
+      }
+
+      if (!payloads.length) throw new AppError(400, 'Enter issued quantity for at least one RM')
+
+      const issues = []
+      for (const payload of payloads) {
+        const issue = await MaterialIssue.create(payload, { transaction: tx })
+        await this.applyStockDelta(payload.partNumber, payload.description, -Number(payload.quantityIssued), tx, {
+          make: payload.make,
+          manufacturer: payload.manufacturer,
+        })
+        issues.push(issue)
+      }
+      return issues
+    })
+    return created
+  }
+
+  async findRmPicklistDeliveryChallan(orderId, issueNo) {
+    const normalizedIssueNo = String(issueNo || '').trim()
+    if (!normalizedIssueNo) throw new AppError(400, 'Issue No is required')
+    return RmPicklistDeliveryChallan.findOne({
+      where: { outsourcingOrderId: orderId, issueNo: normalizedIssueNo },
+    })
+  }
+
+  async saveRmPicklistDeliveryChallan(orderId, data) {
+    const issueNo = String(data.issueNo || '').trim()
+    if (!issueNo) throw new AppError(400, 'Issue No is required')
+
+    const issue = await MaterialIssue.findOne({
+      where: {
+        issueNo,
+        outsourcingOrderId: orderId,
+        issueType: 'rm_picklist',
+      },
+      attributes: ['id'],
+    })
+    if (!issue) throw new NotFoundError('RM picklist material issue')
+
+    const issueAt = data.issueAt ? new Date(data.issueAt) : null
+    if (issueAt && Number.isNaN(issueAt.getTime())) throw new AppError(400, 'Invalid issue date/time')
+
+    const payload = {
+      issueNo,
+      challanNo: data.challanNo || null,
+      challanDate: data.challanDate || null,
+      natureOfJobWork: data.natureOfJobWork || null,
+      modeOfTransport: data.modeOfTransport || null,
+      issueAt,
+      expectedDuration: data.expectedDuration || null,
+    }
+
+    const existing = await RmPicklistDeliveryChallan.findOne({
+      where: { outsourcingOrderId: orderId, issueNo },
+    })
+    if (existing) {
+      await existing.update(payload)
+      return existing
+    }
+    return RmPicklistDeliveryChallan.create({
+      ...payload,
+      outsourcingOrderId: orderId,
+    })
+  }
+
+  async exportRmPicklistDeliveryChallanExcel(data, res) {
+    const workbook = buildRmPicklistDeliveryChallanWorkbook(data)
+    const challanNo = String(data?.header?.challanNo || data?.header?.issueNo || 'RM-DC')
+      .replace(/[^a-z0-9_-]+/gi, '-')
+      .replace(/^-+|-+$/g, '')
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    res.setHeader('Content-Disposition', `attachment; filename=RM-DC-${challanNo || 'challan'}.xlsx`)
+    await workbook.xlsx.write(res)
+    res.end()
   }
 
   async findRequirementForIssue(data, tx) {
@@ -1228,6 +1798,10 @@ class MaterialService {
   async updateMaterialIssue(id, data) {
     const issue = await this.findMaterialIssueById(id)
     const oldQty = Number(issue.quantityIssued) || 0
+    const oldPartNumber = issue.partNumber
+    const oldDescription = issue.description
+    const oldMake = issue.make
+    const oldManufacturer = issue.manufacturer
     let previousRequirementId = null
     let nextRequirementId = null
     await sequelize.transaction(async (tx) => {
@@ -1245,11 +1819,36 @@ class MaterialService {
       }, tx)
       nextRequirementId = nextRequirement?.id || null
 
+      const newQty = data.quantityIssued != null ? Number(data.quantityIssued) : oldQty
+      if (issue.issueType === 'rm_picklist' && issue.outsourcingOrderLineMaterialId) {
+        const required = Number(issue.requiredQty) || 0
+        const otherIssued = await MaterialIssue.sum('quantityIssued', {
+          where: {
+            outsourcingOrderLineMaterialId: issue.outsourcingOrderLineMaterialId,
+            issueType: 'rm_picklist',
+            id: { [Op.ne]: issue.id },
+          },
+          transaction: tx,
+        })
+        const balance = Math.max(0, roundQty(required - (Number(otherIssued) || 0)))
+        if (newQty > balance) {
+          throw new AppError(400, `Issued qty for ${issue.partNumber} cannot exceed remaining balance (${balance})`)
+        }
+      }
+
       const payload = { ...data }
       if (nextRequirementId) payload.mrRequirementId = nextRequirementId
       await issue.update(payload, { transaction: tx })
-      const newQty = data.quantityIssued != null ? Number(data.quantityIssued) : oldQty
-      if (newQty !== oldQty) await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
+
+      const locationChanged = issue.partNumber !== oldPartNumber
+        || (issue.make || null) !== (oldMake || null)
+        || (issue.manufacturer || null) !== (oldManufacturer || null)
+      if (locationChanged) {
+        if (oldQty > 0) await this.applyStockDelta(oldPartNumber, oldDescription, oldQty, tx, { make: oldMake, manufacturer: oldManufacturer })
+        if (newQty > 0) await this.applyStockDelta(issue.partNumber, issue.description, -newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
+      } else if (newQty !== oldQty) {
+        await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
+      }
       if (previousRequirementId) await this.recalculateRequirement(previousRequirementId, tx)
       if (nextRequirementId && nextRequirementId !== previousRequirementId) {
         await this.recalculateRequirement(nextRequirementId, tx)

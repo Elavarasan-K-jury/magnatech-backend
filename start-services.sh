@@ -15,6 +15,7 @@ services=(
   "settings-service"
   "training-service"
   "notification-service"
+  "design-service"
 )
 
 npx pm2 delete all 2>/dev/null

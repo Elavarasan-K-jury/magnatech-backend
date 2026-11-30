@@ -228,6 +228,7 @@ const CreateMaterialIssueInput = z.object({
   issuedTo: z.string().nullish(),
   mrNumber: z.string().nullish(),
   mrRequirementId: z.string().uuid().nullable().nullish(),
+  issueType: z.enum(['direct', 'rm_picklist']).nullish().default('direct'),
   remarks: z.string().nullish(),
   make: z.string().nullish(),
   manufacturer: z.string().nullish(),
@@ -235,6 +236,72 @@ const CreateMaterialIssueInput = z.object({
 }).openapi('CreateMaterialIssueInput')
 
 const UpdateMaterialIssueInput = CreateMaterialIssueInput.partial().openapi('UpdateMaterialIssueInput')
+
+const RmPicklistIssueRowInput = z.object({
+  outsourcingOrderLineMaterialId: z.string().uuid(),
+  quantityIssued: z.number().positive(),
+  make: z.string().max(200).nullish(),
+  manufacturer: z.string().max(200).nullish(),
+  heatCode: z.string().max(100).nullish(),
+}).openapi('RmPicklistIssueRowInput')
+
+const CreateRmPicklistIssueInput = z.object({
+  issueNo: z.string().min(1).openapi({ example: 'MI-2024-001' }),
+  date: z.string().nullish(),
+  outsourcingOrderId: z.string().uuid(),
+  remarks: z.string().nullish(),
+  rows: z.array(RmPicklistIssueRowInput).min(1),
+}).openapi('CreateRmPicklistIssueInput')
+
+const SaveRmPicklistDeliveryChallanInput = z.object({
+  issueNo: z.string().min(1),
+  challanNo: z.string().max(100).nullish(),
+  challanDate: z.string().nullish(),
+  natureOfJobWork: z.string().max(500).nullish(),
+  modeOfTransport: z.string().max(100).nullish(),
+  issueAt: z.string().nullish(),
+  expectedDuration: z.string().max(100).nullish(),
+}).openapi('SaveRmPicklistDeliveryChallanInput')
+
+const RmDeliveryChallanPartyInput = z.object({
+  name: z.string().nullish(),
+  address: z.string().nullish(),
+  gstin: z.string().nullish(),
+  state: z.string().nullish(),
+}).partial().openapi('RmDeliveryChallanPartyInput')
+
+const RmDeliveryChallanProductInput = z.object({
+  productNo: z.string().nullish(),
+  description: z.string().nullish(),
+  revision: z.string().nullish(),
+}).partial().openapi('RmDeliveryChallanProductInput')
+
+const RmDeliveryChallanItemInput = z.object({
+  partNumber: z.string().min(1),
+  description: z.string().nullish(),
+  heatCode: z.string().nullish(),
+  quantity: z.number().nonnegative(),
+  unit: z.string().nullish(),
+  unitPrice: z.number().nonnegative().nullish(),
+}).openapi('RmDeliveryChallanItemInput')
+
+const ExportRmPicklistDeliveryChallanInput = z.object({
+  company: RmDeliveryChallanPartyInput,
+  vendor: RmDeliveryChallanPartyInput,
+  product: RmDeliveryChallanProductInput,
+  header: z.object({
+    issueNo: z.string().min(1),
+    rmPicklistNumber: z.string().nullish(),
+    outsourcingPoNumber: z.string().nullish(),
+    challanNo: z.string().nullish(),
+    challanDate: z.string().nullish(),
+    natureOfJobWork: z.string().nullish(),
+    modeOfTransport: z.string().nullish(),
+    issueAt: z.string().nullish(),
+    expectedDuration: z.string().nullish(),
+  }),
+  items: z.array(RmDeliveryChallanItemInput).min(1),
+}).openapi('ExportRmPicklistDeliveryChallanInput')
 
 const CreateMaterialReturnInput = z.object({
   returnNo: z.string().min(1).openapi({ example: 'MRN-2024-001' }),
@@ -398,6 +465,9 @@ module.exports = {
   CreateCustomerInput,
   CreateStockRegisterInput, UpdateStockRegisterInput,
   CreateMaterialIssueInput, UpdateMaterialIssueInput,
+  CreateRmPicklistIssueInput, RmPicklistIssueRowInput,
+  SaveRmPicklistDeliveryChallanInput, ExportRmPicklistDeliveryChallanInput,
+  RmDeliveryChallanPartyInput, RmDeliveryChallanProductInput, RmDeliveryChallanItemInput,
   CreateMaterialReturnInput, UpdateMaterialReturnInput,
   CreateMaterialReturnedNoteInput, UpdateMaterialReturnedNoteInput,
   CreateMaterialRequirementInput, UpdateMaterialRequirementInput,

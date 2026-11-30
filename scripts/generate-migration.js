@@ -30,7 +30,7 @@ const ROOT = path.join(__dirname, '..')
 const SERVICES = [
   'auth-service', 'file-service', 'material-service', 'sales-service',
   'engineering-service', 'production-service', 'maintenance-service',
-  'quality-service', 'settings-service', 'training-service', 'notification-service',
+  'quality-service', 'settings-service', 'training-service', 'notification-service', 'design-service',
 ]
 const VALID_TYPES = ['TEXT', 'STRING', 'STRING(n)', 'INTEGER', 'BIGINT', 'FLOAT', 'DECIMAL', 'BOOLEAN', 'UUID', 'DATE', 'DATEONLY', 'JSONB']
 

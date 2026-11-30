@@ -18,6 +18,7 @@ MachineSchedule.init(
     shift: { type: DataTypes.STRING(50), allowNull: true, field: 'shift' },
     setupTime: { type: DataTypes.STRING(50), allowNull: true, field: 'setup_time' },
     machineTime: { type: DataTypes.STRING(50), allowNull: true, field: 'machine_time' },
+    quantity: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity' },
     status: { type: DataTypes.STRING(50), defaultValue: 'Scheduled', field: 'status' },
   },
   { sequelize, tableName: 'machine_schedules', paranoid: true }

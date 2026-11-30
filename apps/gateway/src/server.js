@@ -128,6 +128,7 @@ const QUALITY_PREFIX = '/api/v1/quality'
 const SETTINGS_PREFIX = '/api/v1/settings'
 const TRAINING_PREFIX = '/api/v1/training'
 const NOTIFICATION_PREFIX = '/api/v1/notifications'
+const DESIGN_PREFIX = '/api/v1/design'
 const SUPPORT_PREFIX = '/api/v1/support'
 // Frontend direct-check namespace (licenseStore.ts MC_CHECK_PATH) — kept
 // separate from /api/v1/mc because it is public and rate-limited on MC.
@@ -139,6 +140,7 @@ const qualityServiceTarget = `http://localhost:${config.qualityServicePort}`
 const settingsServiceTarget = `http://localhost:${config.settingsServicePort}`
 const trainingServiceTarget = `http://localhost:${config.trainingServicePort}`
 const notificationServiceTarget = `http://localhost:${config.notificationServicePort}`
+const designServiceTarget = `http://localhost:${config.designServicePort}`
 
 // Master Controller itself — portal auth/billing + public payment links
 // (Milestone N). Target = first entry of the same ordered list the licence
@@ -265,6 +267,15 @@ const proxyRoutes = [
     },
   },
   {
+    prefix: DESIGN_PREFIX,
+    target: designServiceTarget,
+    pathRewrite(path) {
+      const rest = path.slice(DESIGN_PREFIX.length)
+      if (rest === '/health') return '/api/health'
+      return '/api' + rest
+    },
+  },
+  {
     // Support tickets: frontend → gateway → notification-service → MC (device auth)
     prefix: SUPPORT_PREFIX,
     target: notificationServiceTarget,
@@ -369,6 +380,7 @@ async function start() {
       { name: 'quality-service', port: config.qualityServicePort },
       { name: 'training-service', port: config.trainingServicePort },
       { name: 'notification-service', port: config.notificationServicePort },
+      { name: 'design-service', port: config.designServicePort },
     ]
 
     const mergedSpec = await buildMergedSpec(swaggerServices, config.port)

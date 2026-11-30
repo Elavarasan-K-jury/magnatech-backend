@@ -58,6 +58,7 @@ const CreateSubAssemblyInput = z.object({
   productId: z.string().min(1).openapi({ example: 'PROD-001' }),
   code: z.string().min(1).openapi({ example: '3-290-0001' }),
   name: z.string().min(1).openapi({ example: 'Mother Board' }),
+  revision: z.string().nullish().openapi({ example: 'A' }),
   materials: z.array(SubAssemblyMaterialInput).min(1).openapi({ example: [{ partId: 'PART-001', quantityRequired: 1, unit: 'pcs' }] }),
 }).openapi('CreateSubAssemblyInput')
 
@@ -65,6 +66,7 @@ const UpdateSubAssemblyInput = z.object({
   productId: z.string().min(1).nullish().openapi({ example: 'PROD-001' }),
   code: z.string().min(1).nullish().openapi({ example: '3-290-0001' }),
   name: z.string().min(1).nullish().openapi({ example: 'Mother Board' }),
+  revision: z.string().nullish().openapi({ example: 'A' }),
   materials: z.array(SubAssemblyMaterialInput).min(1).nullish(),
 }).openapi('UpdateSubAssemblyInput')
 

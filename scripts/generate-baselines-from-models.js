@@ -47,6 +47,7 @@ const SERVICES = [
   'settings-service',
   'training-service',
   'notification-service',
+  'design-service',
 ]
 
 /**

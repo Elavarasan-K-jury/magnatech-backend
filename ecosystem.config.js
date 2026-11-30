@@ -12,5 +12,6 @@ module.exports = {
     { name: 'settings-service', cwd: './apps/settings-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' }, restart_delay: 8000, kill_timeout: 5000 },
     { name: 'training-service', cwd: './apps/training-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' }, restart_delay: 8000, kill_timeout: 5000 },
     { name: 'notification-service', cwd: './apps/notification-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' }, restart_delay: 8000, kill_timeout: 5000 },
+    { name: 'design-service', cwd: './apps/design-service', script: 'src/server.js', env_production: { NODE_ENV: 'production' }, restart_delay: 8000, kill_timeout: 5000 },
   ],
 }

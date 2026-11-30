@@ -80,6 +80,7 @@ const CreateMachineScheduleInput = z.object({
   shift: z.string().nullish().openapi({ example: '1st Shift' }),
   setupTime: z.string().nullish().openapi({ example: '00:30:00' }),
   machineTime: z.string().nullish().openapi({ example: '08:00:00' }),
+  quantity: z.number().int().positive().nullish().openapi({ example: 100 }),
   status: z.string().default('Scheduled').openapi({ example: 'In Progress' }),
 }).openapi('CreateMachineScheduleInput')
 

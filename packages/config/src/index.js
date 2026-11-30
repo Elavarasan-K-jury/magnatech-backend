@@ -227,6 +227,15 @@ const notificationServiceConfig = {
   internalApiKey,
 }
 
+const designServiceConfig = {
+  port: parseInt(process.env.DESIGN_SERVICE_PORT || '4013', 10),
+  nodeEnv,
+  db: dbConfig,
+  jwt: jwtConfig,
+  kafka: kafkaConfig,
+  internalApiKey,
+}
+
 const gatewayConfig = {
   port: parseInt(process.env.GATEWAY_PORT || '4000', 10),
   nodeEnv,
@@ -242,6 +251,7 @@ const gatewayConfig = {
   settingsServicePort: parseInt(process.env.SETTINGS_SERVICE_PORT || '4010', 10),
   trainingServicePort: parseInt(process.env.TRAINING_SERVICE_PORT || '4011', 10),
   notificationServicePort: parseInt(process.env.NOTIFICATION_SERVICE_PORT || '4012', 10),
+  designServicePort: parseInt(process.env.DESIGN_SERVICE_PORT || '4013', 10),
   licenseGuard,
 }
 
@@ -251,9 +261,9 @@ for (const cfg of [
   authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig,
   engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig,
   qualityServiceConfig, settingsServiceConfig, trainingServiceConfig,
-  notificationServiceConfig, gatewayConfig,
+  notificationServiceConfig, designServiceConfig, gatewayConfig,
 ]) {
   cfg.features = features
 }
 
-module.exports = { features, licenseGuard, supportConfig, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }
+module.exports = { features, licenseGuard, supportConfig, authServiceConfig, fileServiceConfig, materialServiceConfig, salesServiceConfig, engineeringServiceConfig, productionServiceConfig, maintenanceServiceConfig, qualityServiceConfig, settingsServiceConfig, trainingServiceConfig, notificationServiceConfig, designServiceConfig, gatewayConfig, dbConfig, jwtConfig, kafkaConfig, redisConfig, internalApiKey }

@@ -22,7 +22,7 @@ const path = require('path')
 const SERVICES = [
   'auth-service', 'file-service', 'material-service', 'sales-service',
   'engineering-service', 'production-service', 'maintenance-service',
-  'quality-service', 'settings-service', 'training-service', 'notification-service',
+  'quality-service', 'settings-service', 'training-service', 'notification-service', 'design-service',
 ]
 
 async function main() {

@@ -25,7 +25,10 @@ const materialRequirementRoutes = require('./material-requirement.routes')
 const rejectionReturnRoutes = require('./rejection-return.routes')
 const purchaseInwardRoutes = require('./purchase-inward.routes')
 const stockShortageRoutes = require('./stock-shortage.routes')
-const { Customer, Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTermSelection, MaterialInward, MaterialInwardLine, DeliveryChallan, DeliveryChallanLine, Batch, BatchEvent, PurchaseInward, PurchaseInwardLine, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, OrderRegister } = require('../models')
+const vendorStockRoutes = require('./vendor-stock.routes')
+const outsourcingOrderRoutes = require('./outsourcing-order.routes')
+const outsourcingInwardRoutes = require('./outsourcing-inward.routes')
+const { Customer, Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTermSelection, MaterialInward, MaterialInwardLine, DeliveryChallan, DeliveryChallanLine, Batch, BatchEvent, PurchaseInward, PurchaseInwardLine, MaterialIssue, MaterialReturn, MaterialReturnedNote, MaterialRequirement, RejectionReturn, OrderRegister, OutsourcingOrder, OutsourcingOrderLine, OutsourcingOrderTermSelection, OutsourcingInward, OutsourcingInwardLine } = require('../models')
 const { Op } = require('sequelize')
 
 const router = Router()
@@ -53,6 +56,9 @@ router.use('/material-requirements', materialRequirementRoutes)
 router.use('/rejection-returns', rejectionReturnRoutes)
 router.use('/purchase-inward', purchaseInwardRoutes)
 router.use('/stock-shortages', stockShortageRoutes)
+router.use('/vendor-stock', vendorStockRoutes)
+router.use('/outsourcing-orders', outsourcingOrderRoutes)
+router.use('/outsourcing-inwards', outsourcingInwardRoutes)
 router.get('/stats', authenticate, requirePermission('MATERIAL_PO_MANAGE'), materialController.getStats)
 
 const depMap = {
@@ -63,12 +69,21 @@ const depMap = {
   ],
   supplier: [
     { model: 'PurchaseOrder', desc: 'Purchase Orders', check: async (id) => PurchaseOrder.count({ where: { supplierId: id }, paranoid: false }) },
+    { model: 'OutsourcingOrder', desc: 'Outsourcing Orders', check: async (id) => OutsourcingOrder.count({ where: { supplierId: id }, paranoid: false }) },
     { model: 'DeliveryChallan', desc: 'Delivery Challans', check: async (id) => DeliveryChallan.count({ where: { supplierId: id }, paranoid: false }) },
   ],
   purchaseorder: [
     { model: 'PurchaseOrderLine', desc: 'PO Line Items', check: async (id) => PurchaseOrderLine.count({ where: { purchaseOrderId: id }, paranoid: false }) },
     { model: 'PurchaseOrderTermSelection', desc: 'PO Term Selections', check: async (id) => PurchaseOrderTermSelection.count({ where: { purchaseOrderId: id }, paranoid: false }) },
     { model: 'PurchaseInward', desc: 'Purchase Inwards', check: async (id) => PurchaseInward.count({ where: { purchaseOrderId: id }, paranoid: false }) },
+  ],
+  outsourcingorder: [
+    { model: 'OutsourcingOrderLine', desc: 'Outsourcing Order Lines', check: async (id) => OutsourcingOrderLine.count({ where: { outsourcingOrderId: id }, paranoid: false }) },
+    { model: 'OutsourcingOrderTermSelection', desc: 'Outsourcing Term Selections', check: async (id) => OutsourcingOrderTermSelection.count({ where: { outsourcingOrderId: id }, paranoid: false }) },
+    { model: 'OutsourcingInward', desc: 'Outsourcing Inwards', check: async (id) => OutsourcingInward.count({ where: { outsourcingOrderId: id }, paranoid: false }) },
+  ],
+  outsourcinginward: [
+    { model: 'OutsourcingInwardLine', desc: 'Outsourcing Inward Lines', check: async (id) => OutsourcingInwardLine.count({ where: { outsourcingInwardId: id }, paranoid: false }) },
   ],
   materialinward: [
     { model: 'MaterialInwardLine', desc: 'Inward Lines', check: async (id) => MaterialInwardLine.count({ where: { materialInwardId: id }, paranoid: false }) },

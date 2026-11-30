@@ -1,7 +1,7 @@
 const { materialService } = require('../services')
 const { shortageService } = require('../services/shortage.service')
 const { purchaseHistoryService } = require('../services/purchase-history.service')
-const { sendSuccess } = require('@aerospace/shared-utils')
+const { sendSuccess, sendPaginated } = require('@aerospace/shared-utils')
 const {
   Supplier, PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm,
   StockRegister, Location, MaterialRequirement, PurchaseInward, PurchaseInwardLine, Batch,
@@ -342,8 +342,46 @@ class MaterialController {
     try { const result = await materialService.findAllMaterialIssues(req.query); sendSuccess(res, result.data, 'Material issues fetched') }
     catch (e) { next(e) }
   }
+  async findVendorStock(req, res, next) {
+    try {
+      const result = await materialService.findVendorStock(req.query)
+      sendPaginated(res, result.data, {
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        summary: result.summary,
+      }, 'Vendor stock fetched')
+    } catch (e) { next(e) }
+  }
+
+  async findVendorStockVendors(_req, res, next) {
+    try {
+      const result = await materialService.findVendorStockVendors()
+      sendSuccess(res, result, 'Vendor stock vendors fetched')
+    } catch (e) { next(e) }
+  }
   async createMaterialIssue(req, res, next) {
     try { const result = await materialService.createMaterialIssue(req.body, meta(req)); sendSuccess(res, result, 'Material issue created', 201) }
+    catch (e) { next(e) }
+  }
+  async findRmPicklistIssueDetails(req, res, next) {
+    try { const result = await materialService.findRmPicklistIssueDetails(req.params.orderId); sendSuccess(res, result, 'RM picklist issue details fetched') }
+    catch (e) { next(e) }
+  }
+  async createRmPicklistIssue(req, res, next) {
+    try { const result = await materialService.createRmPicklistIssue(req.body, meta(req)); sendSuccess(res, result, 'RM picklist material issue created', 201) }
+    catch (e) { next(e) }
+  }
+  async findRmPicklistDeliveryChallan(req, res, next) {
+    try { const result = await materialService.findRmPicklistDeliveryChallan(req.params.orderId, req.query.issueNo); sendSuccess(res, result, 'RM picklist delivery challan fetched') }
+    catch (e) { next(e) }
+  }
+  async saveRmPicklistDeliveryChallan(req, res, next) {
+    try { const result = await materialService.saveRmPicklistDeliveryChallan(req.params.orderId, req.body); sendSuccess(res, result, 'RM picklist delivery challan saved') }
+    catch (e) { next(e) }
+  }
+  async exportRmPicklistDeliveryChallanExcel(req, res, next) {
+    try { await materialService.exportRmPicklistDeliveryChallanExcel(req.body, res) }
     catch (e) { next(e) }
   }
   async findMaterialIssueById(req, res, next) {
