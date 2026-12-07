@@ -576,7 +576,7 @@ class ShortageService {
     const [rows] = await sequelize.query(`
       SELECT product_part_no, sub_assembly_id, sub_assembly_qty
       FROM boms
-      WHERE deleted_at IS NULL AND sub_assembly_id IS NOT NULL
+      WHERE deleted_at IS NULL AND status = 'Active' AND sub_assembly_id IS NOT NULL
     `)
     for (const row of rows || []) {
       const productKey = productPartKey(row.product_part_no)

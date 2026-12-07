@@ -1,6 +1,7 @@
 const SupplierScope = require('./SupplierScope')
 const CustomerSegment = require('./CustomerSegment')
 const NameConfiguration = require('./NameConfiguration')
+const DocumentSeries = require('./DocumentSeries')
 const MachineType = require('./MachineType')
 const Company = require('./Company')
 const SkillMatrixField = require('./SkillMatrixField')
@@ -9,5 +10,5 @@ const Backup = require('./Backup')
 const BackupConfig = require('./BackupConfig')
 const sequelize = require('../config/database')
 
-module.exports = { SupplierScope, CustomerSegment, NameConfiguration, MachineType, Company, SkillMatrixField, DataWipe, Backup, BackupConfig, sequelize }
+module.exports = { SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Company, SkillMatrixField, DataWipe, Backup, BackupConfig, sequelize }
 module.exports.default = sequelize

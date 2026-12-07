@@ -22,6 +22,7 @@ BOM.init(
     subAssemblyName: { type: DataTypes.STRING(500), allowNull: true, field: 'sub_assembly_name' },
     subAssemblyQty: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'sub_assembly_qty' },
     sequenceNo: { type: DataTypes.INTEGER, allowNull: true, field: 'sequence_no' },
+    status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'Active', field: 'status' },
   },
   {
     sequelize,

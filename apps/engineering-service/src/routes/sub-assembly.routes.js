@@ -12,6 +12,7 @@ router.post('/', requirePermission('ENGINEERING_SUB_ASSY_CREATE'), validateZod(C
 router.get('/options', engineeringController.getSubAssemblyOptions)
 router.get('/:id', requirePermission('ENGINEERING_SUB_ASSY_VIEW'), engineeringController.findSubAssemblyById)
 router.put('/:id', requirePermission('ENGINEERING_SUB_ASSY_EDIT'), validateZod(UpdateSubAssemblyInput), invalidateCache('engineering:boms'), engineeringController.updateSubAssembly)
+router.post('/:id/activate', requirePermission('ENGINEERING_SUB_ASSY_EDIT'), invalidateCache('engineering:boms'), engineeringController.activateSubAssemblyRevision)
 router.delete('/:id', requirePermission('ENGINEERING_SUB_ASSY_DELETE'), invalidateCache('engineering:boms'), engineeringController.deleteSubAssembly)
 
 module.exports = router

@@ -420,7 +420,17 @@ class AuthService {
       include: [{ association: 'permission', attributes: ['slug', 'module'], where: { isActive: true }, required: true }],
     })
 
-    const userSlugs = userPerms.map((up) => up.permission.slug)
+    const actionBySuffix = { VIEW: 'canView', CREATE: 'canCreate', EDIT: 'canEdit', DELETE: 'canDelete' }
+    const deniedUserSlugs = new Set()
+    const grantedUserSlugs = []
+    for (const up of userPerms) {
+      const match = up.permission.slug.match(/_(VIEW|CREATE|EDIT|DELETE)$/)
+      if (match && !up[actionBySuffix[match[1]]]) {
+        deniedUserSlugs.add(up.permission.slug)
+      } else {
+        grantedUserSlugs.push(up.permission.slug)
+      }
+    }
     const userAllAccess = allAccess || userPerms.some((up) => up.permission.module === 'All')
 
     // Every employee can see their own assigned trainings (My Trainings) by default.
@@ -428,9 +438,12 @@ class AuthService {
     // Competency, External, Skill Matrix) require an explicit permission grant.
     const DEFAULT_TRAINING_VIEW = ['TRAINING_ASSIGNMENT_VIEW']
 
-    let slugs = [...new Set([...roleSlugs, ...userSlugs, ...DEFAULT_TRAINING_VIEW])]
-    if (userAllAccess) slugs = [...new Set([...slugs, 'ALL_ACCESS'])]
+    let slugs = [...new Set([...roleSlugs, ...grantedUserSlugs, ...DEFAULT_TRAINING_VIEW])]
     slugs = await expandSlugs(slugs)
+    if (!userAllAccess && !slugs.includes('SYSTEM_ADMIN')) {
+      slugs = slugs.filter((slug) => !deniedUserSlugs.has(slug))
+    }
+    if (userAllAccess) slugs = [...new Set([...slugs, 'ALL_ACCESS'])]
 
     try {
       await redisSet(cacheKey, JSON.stringify(slugs), PERMS_CACHE_TTL_SECONDS)

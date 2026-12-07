@@ -1,5 +1,6 @@
 const { Op } = require('sequelize')
-const { SupplierScope, CustomerSegment, NameConfiguration, MachineType, Company, SkillMatrixField } = require('../models')
+const { SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Company, SkillMatrixField } = require('../models')
+const { DOCUMENT_SERIES_CATALOG, DOCUMENT_SERIES_BY_KEY, formatDocumentSeries, cleanPart } = require('../utils/document-series-catalog')
 const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
 
 class SettingsService {
@@ -224,6 +225,85 @@ class SettingsService {
       }
     }
     return this.findAllNameConfigurations()
+  }
+
+  /* ─────────── DOCUMENT SERIES ─────────── */
+
+  serializeDocumentSeries(row) {
+    const json = row.toJSON ? row.toJSON() : row
+    return { ...json, series: formatDocumentSeries(json) }
+  }
+
+  async ensureDocumentSeries() {
+    for (const def of DOCUMENT_SERIES_CATALOG) {
+      await DocumentSeries.findOrCreate({
+        where: { moduleKey: def.moduleKey },
+        defaults: {
+          moduleKey: def.moduleKey,
+          moduleName: def.moduleName,
+          section: def.section,
+          prefix: def.prefix || null,
+          number: def.number,
+          suffix: def.suffix || null,
+        },
+      })
+    }
+  }
+
+  async findAllDocumentSeries() {
+    await this.ensureDocumentSeries()
+    const rows = await DocumentSeries.findAll({ order: [['section', 'ASC'], ['moduleName', 'ASC']] })
+    return rows.map((row) => this.serializeDocumentSeries(row))
+  }
+
+  async createDocumentSeries(data) {
+    const def = DOCUMENT_SERIES_BY_KEY.get(data.moduleKey)
+    if (!def) throw new ValidationError('Select a module that supports document exports')
+    await this.ensureDocumentSeries()
+    const existing = await DocumentSeries.findOne({ where: { moduleKey: data.moduleKey } })
+    if (existing) throw new ValidationError('A document series already exists for this module')
+    const row = await DocumentSeries.create({
+      moduleKey: def.moduleKey,
+      moduleName: def.moduleName,
+      section: def.section,
+      prefix: cleanPart(data.prefix) || null,
+      number: cleanPart(data.number),
+      suffix: cleanPart(data.suffix) || null,
+    })
+    return this.serializeDocumentSeries(row)
+  }
+
+  async updateDocumentSeries(moduleKey, data) {
+    const def = DOCUMENT_SERIES_BY_KEY.get(moduleKey)
+    if (!def) throw new NotFoundError('Document Series')
+    await this.ensureDocumentSeries()
+    const row = await DocumentSeries.findOne({ where: { moduleKey } })
+    if (!row) throw new NotFoundError('Document Series')
+    await row.update({
+      prefix: data.prefix === undefined ? row.prefix : cleanPart(data.prefix) || null,
+      number: data.number === undefined ? row.number : cleanPart(data.number),
+      suffix: data.suffix === undefined ? row.suffix : cleanPart(data.suffix) || null,
+    })
+    return this.serializeDocumentSeries(row)
+  }
+
+  async resetDocumentSeries(moduleKey) {
+    const def = DOCUMENT_SERIES_BY_KEY.get(moduleKey)
+    if (!def) throw new NotFoundError('Document Series')
+    await this.ensureDocumentSeries()
+    const row = await DocumentSeries.findOne({ where: { moduleKey } })
+    if (!row) throw new NotFoundError('Document Series')
+    await row.update({ prefix: def.prefix || null, number: def.number, suffix: def.suffix || null })
+    return this.serializeDocumentSeries(row)
+  }
+
+  async resolveDocumentSeries(moduleKey) {
+    const def = DOCUMENT_SERIES_BY_KEY.get(moduleKey)
+    if (!def) return null
+    await this.ensureDocumentSeries()
+    const row = await DocumentSeries.findOne({ where: { moduleKey } })
+    if (!row) return { moduleKey, series: formatDocumentSeries(def) }
+    return this.serializeDocumentSeries(row)
   }
 
   /* ─────────── COMPANY ─────────── */

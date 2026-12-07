@@ -14,6 +14,6 @@ router.post('/', requirePermission('OUTSOURCING_INWARD_CREATE'), validateZod(Cre
 router.get('/:id', requirePermission(inwardReadPermissions), cacheMiddleware('material:outsourcing-inwards', 120), outsourcingController.findInwardById)
 router.put('/:id', requirePermission('OUTSOURCING_INWARD_EDIT'), validateZod(UpdateOutsourcingInwardInput), invalidateCache('material:outsourcing-inwards'), invalidateCache('material:outsourcing-orders'), outsourcingController.updateInward)
 router.delete('/:id', requirePermission('OUTSOURCING_INWARD_DELETE'), invalidateCache('material:outsourcing-inwards'), invalidateCache('material:outsourcing-orders'), outsourcingController.deleteInward)
-router.patch('/:id/inspection', requirePermission('QUALITY_INCOMING_INSPECTION_EDIT'), validateZod(InspectOutsourcingInwardInput), invalidateCache('material:outsourcing-inwards'), invalidateCache('material:outsourcing-orders'), outsourcingController.inspectInward)
+router.patch('/:id/inspection', requirePermission('QUALITY_INCOMING_INSPECTION_EDIT'), validateZod(InspectOutsourcingInwardInput), invalidateCache('material:outsourcing-inwards'), invalidateCache('material:outsourcing-orders'), invalidateCache('material:stock-register'), outsourcingController.inspectInward)
 
 module.exports = router

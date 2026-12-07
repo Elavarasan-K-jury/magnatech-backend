@@ -23,6 +23,7 @@ class EngineeringService {
     if (search) {
       where[Op.or] = [
         { productNo: { [Op.iLike]: `%${search}%` } },
+        { internalPn: { [Op.iLike]: `%${search}%` } },
         { name: { [Op.iLike]: `%${search}%` } },
         { drawingNo: { [Op.iLike]: `%${search}%` } },
       ]
@@ -146,21 +147,23 @@ class EngineeringService {
 
   /* ─────────── SUB ASSEMBLY ─────────── */
 
-  async _validateSubAssemblyUniqueness({ code, name, productId, excludeId = null }) {
+  async _validateSubAssemblyUniqueness({ code, name, productId, revision = null, excludeId = null }) {
     const exclude = excludeId ? { id: { [Op.ne]: excludeId } } : {}
-    if (code !== undefined && code !== null) {
+    const revisionWhere = revision === null ? { [Op.is]: null } : String(revision).trim()
+    const productWhere = productId ? { productId } : {}
+    if (code !== undefined && code !== null && productId) {
       const codeHit = await SubAssembly.findOne({
-        where: { code: { [Op.iLike]: String(code).trim() }, ...exclude },
+        where: { ...productWhere, code: { [Op.iLike]: String(code).trim() }, revision: revisionWhere, ...exclude },
         attributes: ['id'],
       })
-      if (codeHit) throw new AppError(400, `Sub Assy code "${code}" already exists`)
+      if (codeHit) throw new AppError(400, `Sub Assy code "${code}" already exists for this product and revision`)
     }
     if (name !== undefined && name !== null && productId) {
       const nameHit = await SubAssembly.findOne({
-        where: { productId, name: { [Op.iLike]: String(name).trim() }, ...exclude },
+        where: { ...productWhere, name: { [Op.iLike]: String(name).trim() }, revision: revisionWhere, ...exclude },
         attributes: ['id'],
       })
-      if (nameHit) throw new AppError(400, `Sub Assy name "${name}" already exists for this product`)
+      if (nameHit) throw new AppError(400, `Sub Assy name "${name}" already exists for this product and revision`)
     }
   }
 
@@ -227,8 +230,9 @@ class EngineeringService {
   }
 
   async findAllSubAssemblies(query) {
-    const { search, productId, page = 1, limit = 50 } = query
+    const { search, productId, page = 1, limit = 50, includeInactive } = query
     const where = {}
+    if (!(includeInactive === true || includeInactive === 'true')) where.status = 'Active'
     if (productId) where.productId = productId
     if (search) {
       const q = String(search).trim()
@@ -288,10 +292,11 @@ class EngineeringService {
 
   async getSubAssemblyOptions(query) {
     const where = {}
+    if (!(query.includeInactive === true || query.includeInactive === 'true')) where.status = 'Active'
     if (query.productId) where.productId = query.productId
     return SubAssembly.findAll({
       where,
-      attributes: ['id', 'code', 'name', 'productId'],
+      attributes: ['id', 'code', 'name', 'productId', 'revision', 'status'],
       order: [['code', 'ASC'], ['name', 'ASC']],
     })
   }
@@ -327,7 +332,7 @@ class EngineeringService {
     const product = await Product.findByPk(data.productId)
     if (!product) throw new AppError(400, 'Selected product is invalid for the active plant')
 
-    await this._validateSubAssemblyUniqueness({ code, name, productId: product.id })
+    await this._validateSubAssemblyUniqueness({ code, name, productId: product.id, revision: revision || null })
     const materials = await this._prepareSubAssemblyMaterials(data.materials)
 
     const created = await sequelize.transaction(async (transaction) => {
@@ -336,7 +341,12 @@ class EngineeringService {
         code,
         name,
         revision: revision || null,
+        status: 'Active',
       }, { transaction })
+      await SubAssembly.update(
+        { status: 'Inactive' },
+        { where: { productId: product.id, code, id: { [Op.ne]: subAssembly.id } }, transaction }
+      )
       await SubAssemblyMaterial.bulkCreate(
         materials.map((m) => ({ ...m, subAssemblyId: subAssembly.id })),
         { transaction }
@@ -367,10 +377,12 @@ class EngineeringService {
     if (code !== undefined && !code) throw new AppError(400, 'Sub Assy code is required')
     if (name !== undefined && !name) throw new AppError(400, 'Sub Assy name is required')
 
+    const effectiveRevision = revision !== undefined ? (revision || null) : (subAssembly.revision || null)
     await this._validateSubAssemblyUniqueness({
       code,
       name,
       productId: subAssembly.productId,
+      revision: effectiveRevision,
       excludeId: subAssembly.id,
     })
 
@@ -411,6 +423,26 @@ class EngineeringService {
     return this.findSubAssemblyById(subAssembly.id)
   }
 
+  async activateSubAssemblyRevision(id) {
+    const subAssembly = await SubAssembly.findByPk(id)
+    if (!subAssembly) throw new NotFoundError('Sub Assy')
+    if (subAssembly.status === 'Active') throw new AppError(400, 'This revision is already active')
+
+    await sequelize.transaction(async (transaction) => {
+      await SubAssembly.update(
+        { status: 'Inactive' },
+        { where: { productId: subAssembly.productId, code: subAssembly.code }, transaction }
+      )
+      await SubAssembly.update(
+        { status: 'Active' },
+        { where: { id: subAssembly.id }, transaction }
+      )
+    })
+
+    emitEvent('sub_assembly.revision_activated', { subAssemblyId: subAssembly.id, code: subAssembly.code, revision: subAssembly.revision })
+    return this.findSubAssemblyById(subAssembly.id)
+  }
+
   async deleteSubAssembly(id) {
     const subAssembly = await SubAssembly.findByPk(id)
     if (!subAssembly) throw new NotFoundError('Sub Assy')
@@ -431,8 +463,9 @@ class EngineeringService {
   /* ─────────── BOM ─────────── */
 
   async findAllBOMs(query) {
-    const { search, productPartId, productPartNo, page = 1, limit = 50 } = query
+    const { search, productPartId, productPartNo, page = 1, limit = 50, includeInactive } = query
     const where = {}
+    if (!(includeInactive === true || includeInactive === 'true')) where.status = 'Active'
     if (search) {
       where[Op.or] = [
         { productPartNo: { [Op.iLike]: `%${search}%` } },
@@ -461,7 +494,7 @@ class EngineeringService {
     return { data: rows, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
 
-  async _prepareBOMSubAssembly(data, productPartId) {
+  async _prepareBOMSubAssembly(data, productPartId, existing = null) {
     if (!Object.prototype.hasOwnProperty.call(data, 'subAssemblyId')) return data
     if (!data.subAssemblyId) {
       return {
@@ -478,6 +511,10 @@ class EngineeringService {
     if (productPartId && String(subAssembly.productId) !== String(productPartId)) {
       throw new AppError(400, 'Selected Sub Assy does not belong to the selected product')
     }
+    const unchanged = existing && String(existing.subAssemblyId) === String(subAssembly.id)
+    if (subAssembly.status === 'Inactive' && !unchanged) {
+      throw new AppError(400, 'Selected Sub Assy revision is inactive')
+    }
     return {
       ...data,
       subAssemblyCode: subAssembly.code,
@@ -488,7 +525,34 @@ class EngineeringService {
 
   async createBOM(data) {
     const prepared = await this._prepareBOMSubAssembly(data, data.productPartId)
-    return BOM.create(prepared)
+    return sequelize.transaction(async (transaction) => {
+      const productPartNo = prepared.productPartNo != null ? String(prepared.productPartNo).trim() : null
+      const revision = prepared.revision ?? null
+      const sameRevision = productPartNo
+        ? await BOM.findOne({
+            where: { productPartNo, revision },
+            attributes: ['id', 'status'],
+            transaction,
+          })
+        : null
+      const status = sameRevision?.status === 'Inactive' ? 'Inactive' : 'Active'
+      const bom = await BOM.create({ ...prepared, status }, { transaction })
+
+      if (status === 'Active' && productPartNo) {
+        const revisionRows = await BOM.findAll({
+          where: { productPartNo, revision },
+          attributes: ['id'],
+          transaction,
+        })
+        const keepIds = revisionRows.map((row) => row.id)
+        await BOM.update(
+          { status: 'Inactive' },
+          { where: { productPartNo, id: { [Op.notIn]: keepIds } }, transaction }
+        )
+      }
+
+      return bom
+    })
   }
 
   async findBOMById(id) {
@@ -500,9 +564,30 @@ class EngineeringService {
   async updateBOM(id, data) {
     const bom = await this.findBOMById(id)
     const nextProductPartId = data.productPartId !== undefined ? data.productPartId : bom.productPartId
-    const prepared = await this._prepareBOMSubAssembly(data, nextProductPartId)
-    await bom.update(prepared)
+    const prepared = await this._prepareBOMSubAssembly(data, nextProductPartId, bom)
+    const { status, ...updates } = prepared
+    await bom.update(updates)
     return bom
+  }
+
+  async activateBOMRevision(id) {
+    const bom = await this.findBOMById(id)
+    if (bom.status === 'Active') throw new AppError(400, 'This revision is already active')
+    if (!bom.productPartNo) throw new AppError(400, 'BOM revision cannot be activated without a product number')
+
+    await sequelize.transaction(async (transaction) => {
+      await BOM.update(
+        { status: 'Inactive' },
+        { where: { productPartNo: bom.productPartNo }, transaction }
+      )
+      await BOM.update(
+        { status: 'Active' },
+        { where: { productPartNo: bom.productPartNo, revision: bom.revision ?? null }, transaction }
+      )
+    })
+
+    emitEvent('bom.revision_activated', { bomId: bom.id, productPartNo: bom.productPartNo, revision: bom.revision })
+    return this.findBOMById(id)
   }
 
   async deleteBOM(id) {
@@ -768,7 +853,7 @@ class EngineeringService {
         model: Product,
         as: 'products',
         attributes: [
-          'id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision',
+          'id', 'productNo', 'internalPn', 'name', 'revision', 'drawingNo', 'drawingRevision',
           'processSheet', 'processSheetRevision', 'approvalStatus', 'status',
         ],
         through: { attributes: [] },
@@ -783,7 +868,7 @@ class EngineeringService {
         model: Product,
         as: 'products',
         attributes: [
-          'id', 'productNo', 'name', 'revision', 'drawingNo', 'drawingRevision',
+          'id', 'productNo', 'internalPn', 'name', 'revision', 'drawingNo', 'drawingRevision',
           'processSheet', 'processSheetRevision', 'approvalStatus', 'status',
         ],
         through: { attributes: [] },
@@ -877,8 +962,8 @@ class EngineeringService {
     const [productCount, partCount, bomCount, bomQtyRows, ecnCount, ecnMonth, processCount, mappingCount] = await Promise.all([
       Product.count({ where: dateWhere }),
       Part.count({ where: dateWhere }),
-      BOM.count({ where: dateWhere }),
-      BOM.findAll({ where: dateWhere, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('quantity_required'), 0)), 'quantity']], raw: true }),
+      BOM.count({ where: { ...dateWhere, status: 'Active' } }),
+      BOM.findAll({ where: { ...dateWhere, status: 'Active' }, attributes: [[sequelize.fn('SUM', sequelize.fn('COALESCE', sequelize.col('quantity_required'), 0)), 'quantity']], raw: true }),
       EngineeringChangeNote.count({ where: dateWhere }),
       EngineeringChangeNote.findAll({ attributes: monthGroup('date'), where: dateWhere, group: [sequelize.fn('date_trunc', 'month', sequelize.col('date'))], raw: true }),
       ProcessDetail.count({ where: dateWhere }),

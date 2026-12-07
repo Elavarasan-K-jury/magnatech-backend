@@ -6,6 +6,7 @@ const { createSequelizeConnection } = require('./database')
 const { getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire } = require('./redis')
 const { createCachedResource } = require('./crossServiceCache')
 const { setInternalApiKey, getInternalApiConfig, callInternalApi } = require('./internalApiClient')
+const { resolveDocumentSeries } = require('./documentSeries')
 const { notifyInApp } = require('./notify')
 const { configurePermissionMiddleware, requirePermission } = require('./requirePermission')
 const { emitEvent, getProducer, createConsumer, disconnectProducer } = require('./kafkaProducer')
@@ -52,7 +53,7 @@ module.exports = {
   createSequelizeConnection,
   getRedisClient, closeRedis, redisGet, redisSet, redisDel, redisExpire,
   createCachedResource,
-  setInternalApiKey, getInternalApiConfig, callInternalApi, notifyInApp,
+  setInternalApiKey, getInternalApiConfig, callInternalApi, resolveDocumentSeries, notifyInApp,
   configurePermissionMiddleware, requirePermission,
 
   // Kafka Producer

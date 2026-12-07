@@ -905,7 +905,8 @@ sudo crontab -e
 │   │   ├── documents/             # General documents
 │   │   ├── quality/               # Quality reports, FAI
 │   │   ├── engineering/           # Drawings, BOMs
-│   │   └── temp/                  # Temporary uploads
+│   │   └── temp/                  # Temporary up 
+loads
 │   ├── logs/                      # Service logs
 │   └── .env                       # Environment config
 │

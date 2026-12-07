@@ -30,6 +30,21 @@ const UpdateNameConfigurationInput = z.object({
   })).openapi('UpdateNameConfigurationInput'),
 }).openapi('UpdateNameConfigurationInput')
 
+const CreateDocumentSeriesInput = z.object({
+  moduleKey: z.string().min(1).openapi({ example: 'material.rm_picklist' }),
+  prefix: z.string().trim().max(60).regex(/^[A-Za-z0-9._/-]*$/, 'Only letters, numbers, ., _, / and - are allowed').nullish(),
+  number: z.string().trim().min(1).max(30).regex(/^[0-9]+$/, 'Number must contain digits only').openapi({ example: '001' }),
+  suffix: z.string().trim().max(60).regex(/^[A-Za-z0-9._/-]*$/, 'Only letters, numbers, ., _, / and - are allowed').nullish(),
+}).openapi('CreateDocumentSeriesInput')
+
+const UpdateDocumentSeriesInput = z.object({
+  prefix: z.string().trim().max(60).regex(/^[A-Za-z0-9._/-]*$/, 'Only letters, numbers, ., _, / and - are allowed').nullish(),
+  number: z.string().trim().min(1).max(30).regex(/^[0-9]+$/, 'Number must contain digits only').nullish(),
+  suffix: z.string().trim().max(60).regex(/^[A-Za-z0-9._/-]*$/, 'Only letters, numbers, ., _, / and - are allowed').nullish(),
+}).refine((value) => Object.values(value).some((entry) => entry !== undefined), {
+  message: 'At least one series field is required',
+}).openapi('UpdateDocumentSeriesInput')
+
 const CreateMachineTypeInput = z.object({
   name: z.string().min(1).openapi({ example: 'CNC' }),
   description: z.string().optional(),
@@ -69,6 +84,7 @@ module.exports = {
   CreateCustomerSegmentInput, UpdateCustomerSegmentInput,
   CreateMachineTypeInput, UpdateMachineTypeInput,
   UpdateNameConfigurationInput,
+  CreateDocumentSeriesInput, UpdateDocumentSeriesInput,
   UpdateCompanyInput,
   CreateSkillMatrixFieldInput, UpdateSkillMatrixFieldInput,
 }

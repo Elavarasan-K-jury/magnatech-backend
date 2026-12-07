@@ -219,6 +219,11 @@ function buildRmPicklistDeliveryChallanWorkbook(data = {}) {
   row += 2
   mergedCell(ws, row, 1, row, 8, '(Name of the processor & address seal)', { align: 'right', italic: true, size: 8 })
   rowHeight(ws, row, 22)
+  row += 2
+  if (data.docSeries) {
+    mergedCell(ws, row, 1, row, 8, `Doc No: ${data.docSeries}`, { bold: true, align: 'right', size: 9 })
+    rowHeight(ws, row, 22)
+  }
 
   return wb
 }

@@ -101,6 +101,36 @@ class SettingsController {
     catch (e) { next(e) }
   }
 
+  /* ─────────── DOCUMENT SERIES ─────────── */
+
+  async findAllDocumentSeries(req, res, next) {
+    try { sendSuccess(res, await settingsService.findAllDocumentSeries(), 'Document series fetched') }
+    catch (e) { next(e) }
+  }
+
+  async createDocumentSeries(req, res, next) {
+    try { sendSuccess(res, await settingsService.createDocumentSeries(req.body), 'Document series created', 201) }
+    catch (e) { next(e) }
+  }
+
+  async updateDocumentSeries(req, res, next) {
+    try { sendSuccess(res, await settingsService.updateDocumentSeries(req.params.moduleKey, req.body), 'Document series updated') }
+    catch (e) { next(e) }
+  }
+
+  async resetDocumentSeries(req, res, next) {
+    try { sendSuccess(res, await settingsService.resetDocumentSeries(req.params.moduleKey), 'Document series reset to default') }
+    catch (e) { next(e) }
+  }
+
+  async resolveDocumentSeries(req, res, next) {
+    try {
+      const result = await settingsService.resolveDocumentSeries(req.params.moduleKey)
+      if (!result) return res.status(404).json({ success: false, message: 'Document series module not found' })
+      sendSuccess(res, result, 'Document series resolved')
+    } catch (e) { next(e) }
+  }
+
   /* ─────────── COMPANY ─────────── */
 
   async getCompany(req, res, next) {

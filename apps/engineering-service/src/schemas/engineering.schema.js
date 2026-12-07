@@ -8,6 +8,7 @@ extendZodWithOpenApi(z)
 
 const CreateProductInput = z.object({
   productNo: z.string().min(1).openapi({ example: 'PROD-001' }),
+  internalPn: z.string().nullish().openapi({ example: 'MT-PN-001' }),
   name: z.string().min(1).openapi({ example: 'Landing Gear Assembly' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   drawingNo: z.string().nullish().openapi({ example: 'DW-1001' }),

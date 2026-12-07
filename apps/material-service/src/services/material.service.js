@@ -13,6 +13,7 @@ const { AppError, NotFoundError, getPlantCode, getPlantSqlFilter, decryptAssocia
 const { shortageService } = require('./shortage.service')
 const { purchaseHistoryService } = require('./purchase-history.service')
 const { buildRmPicklistDeliveryChallanWorkbook } = require('../utils/rm-delivery-challan-workbook')
+const { resolveDocumentSeries } = require('@aerospace/shared-utils')
 
 const num = (value) => {
   const n = Number(value)
@@ -1707,7 +1708,8 @@ class MaterialService {
   }
 
   async exportRmPicklistDeliveryChallanExcel(data, res) {
-    const workbook = buildRmPicklistDeliveryChallanWorkbook(data)
+    const docSeries = await resolveDocumentSeries('material.rm_picklist')
+    const workbook = buildRmPicklistDeliveryChallanWorkbook({ ...data, docSeries })
     const challanNo = String(data?.header?.challanNo || data?.header?.issueNo || 'RM-DC')
       .replace(/[^a-z0-9_-]+/gi, '-')
       .replace(/^-+|-+$/g, '')

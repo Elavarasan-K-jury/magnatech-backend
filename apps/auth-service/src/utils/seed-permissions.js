@@ -1,4 +1,4 @@
-const { sequelize, Role, Permission, RolePermission } = require('../models')
+const { sequelize, Role, Permission, RolePermission, UserPermission } = require('../models')
 const { Op } = require('sequelize')
 const { getRedisClient } = require('@aerospace/shared-utils')
 const { invalidatePermissionTree } = require('./permission-tree')
@@ -18,7 +18,7 @@ async function invalidateModulesCache() {
   }
 }
 
-const ACTION_WORDS = { VIEW: 'View', CREATE: 'Add', EDIT: 'Edit', DELETE: 'Delete' }
+const ACTION_WORDS = { VIEW: 'View', CREATE: 'Add', EDIT: 'Edit', DELETE: 'Delete', REVIEW: 'Review', APPROVE: 'Approve' }
 
 // Permission hierarchy: headline section → feature → action slugs.
 // Headline labels match the sidebar section names (useFeatureNames.tsx),
@@ -39,9 +39,9 @@ const HEADLINES = [
     slug: 'SECTION_DESIGN',
     label: 'Design & Development',
     features: [
-      { label: 'Design Input Report', slugs: ['DESIGN_INPUT_REPORT_VIEW', 'DESIGN_INPUT_REPORT_CREATE', 'DESIGN_INPUT_REPORT_EDIT', 'DESIGN_INPUT_REPORT_DELETE'] },
-      { label: 'Design Development Plan Review', slugs: ['DESIGN_PLAN_REVIEW_VIEW', 'DESIGN_PLAN_REVIEW_CREATE', 'DESIGN_PLAN_REVIEW_EDIT', 'DESIGN_PLAN_REVIEW_DELETE'] },
-      { label: 'Design Development Output Document List', slugs: ['DESIGN_OUTPUT_DOCUMENT_VIEW', 'DESIGN_OUTPUT_DOCUMENT_CREATE', 'DESIGN_OUTPUT_DOCUMENT_EDIT', 'DESIGN_OUTPUT_DOCUMENT_DELETE'] },
+      { label: 'Design Input Report', slugs: ['DESIGN_INPUT_REPORT_VIEW', 'DESIGN_INPUT_REPORT_CREATE', 'DESIGN_INPUT_REPORT_EDIT', 'DESIGN_INPUT_REPORT_DELETE', 'DESIGN_INPUT_REPORT_REVIEW', 'DESIGN_INPUT_REPORT_APPROVE'] },
+      { label: 'Design Development Plan Review', slugs: ['DESIGN_PLAN_REVIEW_VIEW', 'DESIGN_PLAN_REVIEW_CREATE', 'DESIGN_PLAN_REVIEW_EDIT', 'DESIGN_PLAN_REVIEW_DELETE', 'DESIGN_PLAN_REVIEW_REVIEW', 'DESIGN_PLAN_REVIEW_APPROVE'] },
+      { label: 'Design Development Output Document List', slugs: ['DESIGN_OUTPUT_DOCUMENT_VIEW', 'DESIGN_OUTPUT_DOCUMENT_CREATE', 'DESIGN_OUTPUT_DOCUMENT_EDIT', 'DESIGN_OUTPUT_DOCUMENT_DELETE', 'DESIGN_OUTPUT_DOCUMENT_REVIEW', 'DESIGN_OUTPUT_DOCUMENT_APPROVE'] },
     ],
   },
   {
@@ -167,6 +167,7 @@ const HEADLINES = [
       { label: 'Theme Configuration', slugs: ['SETTINGS_THEME_MANAGE'] },
       { label: 'Notifications', slugs: ['SETTINGS_NOTIFICATION_MANAGE'] },
       { label: 'Name Configuration', slugs: ['SETTINGS_NAME_CONFIG_MANAGE'] },
+      { label: 'Documented Series', slugs: ['SETTINGS_DOCUMENT_SERIES_VIEW', 'SETTINGS_DOCUMENT_SERIES_MANAGE'] },
       { label: 'Supplier Scope', slugs: ['SETTINGS_SUPPLIER_SCOPE_MANAGE'] },
       { label: 'Customer Segment', slugs: ['SETTINGS_CUSTOMER_SEGMENT_MANAGE'] },
       { label: 'Machine Types', slugs: ['SETTINGS_MACHINE_TYPE_MANAGE'] },
@@ -463,6 +464,55 @@ async function seedPermissions() {
       defaults: { roleId: link.roleId, permissionId: perm.id },
     })
     if (wasCreated) linksCreated++
+  }
+
+  // Copy Design Input Report reviewer/approver access into the plan review module.
+  const DESIGN_WORKFLOW_COPY = {
+    DESIGN_INPUT_REPORT_REVIEW: ['DESIGN_PLAN_REVIEW_VIEW', 'DESIGN_PLAN_REVIEW_REVIEW', 'DESIGN_OUTPUT_DOCUMENT_VIEW', 'DESIGN_OUTPUT_DOCUMENT_REVIEW'],
+    DESIGN_INPUT_REPORT_APPROVE: ['DESIGN_PLAN_REVIEW_VIEW', 'DESIGN_PLAN_REVIEW_APPROVE', 'DESIGN_OUTPUT_DOCUMENT_VIEW', 'DESIGN_OUTPUT_DOCUMENT_APPROVE'],
+  }
+  const inputWorkflowSlugs = Object.keys(DESIGN_WORKFLOW_COPY)
+  const roleWorkflowLinks = await RolePermission.findAll({
+    attributes: ['roleId'],
+    include: [{
+      model: Permission,
+      as: 'permission',
+      attributes: ['slug'],
+      where: { slug: { [Op.in]: inputWorkflowSlugs } },
+      required: true,
+    }],
+  })
+  for (const link of roleWorkflowLinks) {
+    for (const targetSlug of DESIGN_WORKFLOW_COPY[link.permission.slug] || []) {
+      const perm = permMap[targetSlug]
+      if (!perm) continue
+      const [, wasCreated] = await RolePermission.findOrCreate({
+        where: { roleId: link.roleId, permissionId: perm.id },
+        defaults: { roleId: link.roleId, permissionId: perm.id },
+      })
+      if (wasCreated) linksCreated++
+    }
+  }
+
+  const userWorkflowLinks = await UserPermission.findAll({
+    attributes: ['userId'],
+    include: [{
+      model: Permission,
+      as: 'permission',
+      attributes: ['slug'],
+      where: { slug: { [Op.in]: inputWorkflowSlugs } },
+      required: true,
+    }],
+  })
+  for (const link of userWorkflowLinks) {
+    for (const targetSlug of DESIGN_WORKFLOW_COPY[link.permission.slug] || []) {
+      const perm = permMap[targetSlug]
+      if (!perm) continue
+      await UserPermission.findOrCreate({
+        where: { userId: link.userId, permissionId: perm.id },
+        defaults: { userId: link.userId, permissionId: perm.id },
+      })
+    }
   }
 
   invalidatePermissionTree()

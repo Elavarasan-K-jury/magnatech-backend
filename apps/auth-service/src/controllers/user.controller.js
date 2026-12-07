@@ -3,17 +3,9 @@ const { sendSuccess, sendPaginated } = require('@aerospace/shared-utils')
 const { User } = require('../models')
 
 class UserController {
-  async getOptions(_req, res, next) {
+  async getOptions(req, res, next) {
     try {
-      const users = await User.findAll({
-        where: { isActive: true },
-        attributes: ['id', 'firstName', 'lastName', 'email', 'employeeCode', 'level'],
-        include: [
-          { association: 'role', attributes: ['name'] },
-          { association: 'department', attributes: ['name'] },
-        ],
-        order: [['firstName', 'ASC'], ['lastName', 'ASC']],
-      })
+      const users = await userService.findOptions(req.query.permission)
       sendSuccess(res, users)
     } catch (error) { next(error) }
   }

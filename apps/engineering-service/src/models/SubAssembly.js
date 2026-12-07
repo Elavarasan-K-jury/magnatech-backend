@@ -11,6 +11,7 @@ SubAssembly.init(
     code: { type: DataTypes.STRING(100), allowNull: false, field: 'code' },
     name: { type: DataTypes.STRING(200), allowNull: false, field: 'name' },
     revision: { type: DataTypes.STRING, allowNull: true, field: 'revision' },
+    status: { type: DataTypes.STRING(20), allowNull: false, defaultValue: 'Active', field: 'status' },
   },
   {
     sequelize,

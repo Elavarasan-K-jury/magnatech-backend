@@ -1,6 +1,6 @@
 const { Op } = require('sequelize')
 const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess, FGCredit } = require('../models')
-const { AppError, NotFoundError, ValidationError, getPlantCode, getPlantSqlFilter, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted } = require('@aerospace/shared-utils')
+const { AppError, NotFoundError, ValidationError, getPlantCode, getPlantSqlFilter, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted, resolveDocumentSeries } = require('@aerospace/shared-utils')
 
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
   const { rows, count } = await Instrument.findAndCountAll({ order: [['createdAt', 'DESC']] })
@@ -683,7 +683,7 @@ class QualityService {
     if (!productId) return []
     try {
       const { BOM } = require('../models')
-      const bomLines = await BOM.findAll({ where: { productPartId: productId } })
+      const bomLines = await BOM.findAll({ where: { productPartId: productId, status: 'Active' } })
       return bomLines.map((b, i) => ({
         indexNo: i + 1,
         partNumber: b.componentPartNo || '',
@@ -805,6 +805,7 @@ class QualityService {
 
   async exportFAIReportExcel(id, res) {
     const report = await this.findFAIReportById(id)
+    const docSeries = await resolveDocumentSeries('quality.fai_report')
     const ExcelJS = require('exceljs')
     const wb = new ExcelJS.Workbook()
     const navy = { argb: 'FF1B2A4A' }
@@ -950,6 +951,7 @@ class QualityService {
       ws3.addRow({ charNo: '', location: 'No characteristics recorded', designator: '', requirement: '', lower: '', upper: '', method: '' })
     }
 
+    if (docSeries) ws3.addRow({ charNo: '', location: `Doc No: ${docSeries}` })
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename=FAI-Report-${report.faiNo}.xlsx`)
     await wb.xlsx.write(res)
@@ -960,6 +962,7 @@ class QualityService {
 
   async exportFAIReportPdf(id, res) {
     const report = await this.findFAIReportById(id)
+    const docSeries = await resolveDocumentSeries('quality.fai_report')
     const PDFDocument = require('pdfkit')
     const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true })
 
@@ -1194,6 +1197,7 @@ class QualityService {
       doc.switchToPage(i)
       doc.moveTo(L, doc.page.height - 38).lineTo(L + W, doc.page.height - 38).strokeColor(gold).lineWidth(0.5).stroke()
       doc.fontSize(7).font('Helvetica').fillColor(gray)
+      if (docSeries) doc.text(`Doc No: ${docSeries}`, L, doc.page.height - 63, { width: W, align: 'center', lineBreak: false })
       doc.text(`FAI-Report ${report.faiNo}  |  Page ${i + 1} of ${totalPages}`, L, doc.page.height - 52, { width: W, align: 'center', lineBreak: false })
       doc.fillColor('#000000')
     }
@@ -1980,6 +1984,7 @@ class QualityService {
 
   async exportEightDReportExcel(id, res) {
     const report = await this.findEightDReportById(id)
+    const docSeries = await resolveDocumentSeries('quality.eight_d_report')
     const ExcelJS = require('exceljs')
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('8D Report')
@@ -2049,6 +2054,7 @@ class QualityService {
     addRow('', 'Date of Closure', report.dateOfClosure)
     addRow('', 'Status', report.status)
 
+    if (docSeries) addRow('', 'Doc No', docSeries)
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     res.setHeader('Content-Disposition', `attachment; filename=8D-Report-${report.reportNo}.xlsx`)
     await wb.xlsx.write(res)
@@ -2057,6 +2063,7 @@ class QualityService {
 
   async exportEightDReportPdf(id, res) {
     const report = await this.findEightDReportById(id)
+    const docSeries = await resolveDocumentSeries('quality.eight_d_report')
     const PDFDocument = require('pdfkit')
     const doc = new PDFDocument({ margin: 40, size: 'A4', bufferPages: true })
 
@@ -2281,6 +2288,7 @@ class QualityService {
       doc.switchToPage(i)
       doc.moveTo(L, doc.page.height - 38).lineTo(L + W, doc.page.height - 38).strokeColor(gold).lineWidth(0.5).stroke()
       doc.fontSize(7).font('Helvetica').fillColor(gray)
+      if (docSeries) doc.text(`Doc No: ${docSeries}`, L, doc.page.height - 63, { width: W, align: 'center', lineBreak: false })
       doc.text(`8D-Report ${report.reportNo}  |  Page ${i + 1} of ${totalPages}`, L, doc.page.height - 52, { width: W, align: 'center', lineBreak: false })
       doc.fillColor('#000000')
     }

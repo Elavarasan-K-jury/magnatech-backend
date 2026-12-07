@@ -86,6 +86,45 @@ class UserService {
     }
   }
 
+  async findOptions(permissionSlug) {
+    const where = { isActive: true }
+    if (permissionSlug) {
+      const permission = await Permission.findOne({ where: { slug: permissionSlug }, attributes: ['id'] })
+      const roleGrants = await RolePermission.findAll({
+        attributes: ['roleId'],
+        include: [{
+          association: 'permission',
+          attributes: [],
+          where: { [Op.or]: [{ slug: permissionSlug }, { module: 'All' }] },
+          required: true,
+        }],
+      })
+      const roleIds = [...new Set(roleGrants.map((row) => row.roleId))]
+      const userGrants = permission
+        ? await UserPermission.findAll({
+          where: { permissionId: permission.id, canView: true },
+          attributes: ['userId'],
+        })
+        : []
+      const userIds = [...new Set(userGrants.map((row) => row.userId))]
+      const allowed = []
+      if (roleIds.length) allowed.push({ roleId: { [Op.in]: roleIds } })
+      if (userIds.length) allowed.push({ id: { [Op.in]: userIds } })
+      if (allowed.length === 0) return []
+      where[Op.or] = allowed
+    }
+
+    return User.findAll({
+      where,
+      attributes: ['id', 'firstName', 'lastName', 'email', 'employeeCode', 'level'],
+      include: [
+        { association: 'role', attributes: ['name'] },
+        { association: 'department', attributes: ['name'] },
+      ],
+      order: [['firstName', 'ASC'], ['lastName', 'ASC']],
+    })
+  }
+
   async findById(id) {
     const user = await User.findByPk(id, {
       include: [
@@ -345,7 +384,7 @@ class UserService {
       }))
     }
 
-    await UserPermission.destroy({ where: { userId: id } })
+    await UserPermission.destroy({ where: { userId: id }, force: true })
     if (entries.length > 0) {
       await UserPermission.bulkCreate(entries)
     }

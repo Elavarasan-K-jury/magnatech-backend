@@ -1,3 +1,4 @@
+const { Op } = require('sequelize')
 const { engineeringService } = require('../services')
 const { Product, Part, BOM, ProcessDetail, ProcessMachineMapping } = require('../models')
 const { sendSuccess } = require('@aerospace/shared-utils')
@@ -37,7 +38,7 @@ class EngineeringController {
   async getProductOptions(req, res, next) {
     try {
       const rows = await Product.findAll({
-        attributes: ['id', 'productNo', 'name', 'status', 'approvalStatus', 'revision', 'sourceCustomer', 'sourceOrderNumber', 'drawingNo', 'drawingRevision'],
+        attributes: ['id', 'productNo', 'internalPn', 'name', 'status', 'approvalStatus', 'revision', 'sourceCustomer', 'sourceOrderNumber', 'drawingNo', 'drawingRevision'],
         order: [['productNo', 'ASC']],
       })
       sendSuccess(res, rows, 'Product options fetched')
@@ -100,6 +101,10 @@ class EngineeringController {
     try { const result = await engineeringService.updateSubAssembly(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Sub Assy updated') }
     catch (e) { next(e) }
   }
+  async activateSubAssemblyRevision(req, res, next) {
+    try { const result = await engineeringService.activateSubAssemblyRevision(req.params.id, meta(req)); sendSuccess(res, result, 'Revision activated') }
+    catch (e) { next(e) }
+  }
   async deleteSubAssembly(req, res, next) {
     try { await engineeringService.deleteSubAssembly(req.params.id, meta(req)); sendSuccess(res, null, 'Sub Assy deleted') }
     catch (e) { next(e) }
@@ -123,14 +128,20 @@ class EngineeringController {
     try { const result = await engineeringService.updateBOM(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'BOM updated') }
     catch (e) { next(e) }
   }
+  async activateBOMRevision(req, res, next) {
+    try { const result = await engineeringService.activateBOMRevision(req.params.id, meta(req)); sendSuccess(res, result, 'Revision activated') }
+    catch (e) { next(e) }
+  }
   async deleteBOM(req, res, next) {
     try { await engineeringService.deleteBOM(req.params.id, meta(req)); sendSuccess(res, null, 'BOM deleted') }
     catch (e) { next(e) }
   }
   async getBOMOptions(req, res, next) {
     try {
+      const includeInactive = req.query.includeInactive === true || req.query.includeInactive === 'true'
       const rows = await BOM.findAll({
-        attributes: ['id', 'productPartNo', 'componentPartNo', 'componentPartName', 'quantityRequired', 'unit'],
+        where: { status: includeInactive ? { [Op.ne]: 'Inactive' } : 'Active' },
+        attributes: ['id', 'productPartId', 'productPartNo', 'productPartType', 'componentPartId', 'componentPartNo', 'componentPartName', 'quantityRequired', 'unit', 'revision', 'componentRevision', 'subAssemblyId', 'subAssemblyCode', 'subAssemblyName', 'subAssemblyQty', 'sequenceNo', 'status'],
         order: [['createdAt', 'DESC']],
       })
       sendSuccess(res, rows, 'BOM options fetched')

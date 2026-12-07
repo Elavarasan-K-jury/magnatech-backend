@@ -2,7 +2,7 @@ const crypto = require('crypto')
 const { Op } = require('sequelize')
 const {
   OutsourcingOrder, OutsourcingOrderLine, OutsourcingOrderLineMaterial, OutsourcingOrderTermSelection,
-  OutsourcingInward, OutsourcingInwardLine, PurchaseOrderTerm, sequelize,
+  OutsourcingInward, OutsourcingInwardLine, PurchaseOrderTerm, StockRegister, sequelize,
 } = require('../models')
 const { AppError, NotFoundError, getPlantSqlFilter, decryptAssociations } = require('@aerospace/shared-utils')
 
@@ -599,6 +599,35 @@ class OutsourcingService {
     return this.findOutsourcingInwardById(id)
   }
 
+  async _applySubAssemblyStockDelta(line, delta, transaction) {
+    if (!delta) return null
+    const code = String(line.subAssemblyCode || '').trim()
+    if (!code) throw new AppError(400, 'Sub Assy code is required to post accepted quantity to stock')
+    const [entry] = await StockRegister.findOrCreate({
+      where: { partNumber: code, make: null, manufacturer: null },
+      defaults: {
+        partNumber: code,
+        description: line.subAssemblyName || line.description || code,
+        unit: line.unit || null,
+        currentStock: 0,
+        make: null,
+        manufacturer: null,
+      },
+      transaction,
+    })
+    const nextStock = roundQty(num(entry.currentStock) + delta)
+    if (nextStock < 0) {
+      throw new AppError(400, `Insufficient stock for ${code} to apply inspection correction`)
+    }
+    await entry.update({
+      currentStock: nextStock,
+      description: entry.description || line.subAssemblyName || line.description || code,
+      unit: entry.unit || line.unit || null,
+      lastUpdated: new Date(),
+    }, { transaction })
+    return entry
+  }
+
   async inspectOutsourcingInward(id, data) {
     const inward = await this.findOutsourcingInwardById(id)
     if (!inward.lines || !inward.lines.length) throw new AppError(400, 'No lines on this outsourcing inward')
@@ -616,6 +645,7 @@ class OutsourcingService {
           throw new AppError(400, `Accepted + rejected (${roundQty(accepted + rejected)}) cannot exceed received (${roundQty(received)})`)
         }
         const status = rejected === 0 ? 'passed' : accepted === 0 ? 'rejected' : 'partial'
+        const previousAccepted = num(line.quantityAccepted)
         await line.update({
           inspectionStatus: status,
           quantityAccepted: accepted,
@@ -624,6 +654,7 @@ class OutsourcingService {
           inspectedBy: data.inspectedBy,
           inspectedAt: new Date(),
         }, { transaction: tx })
+        await this._applySubAssemblyStockDelta(line, roundQty(accepted - previousAccepted), tx)
       }
     })
     return this.findOutsourcingInwardById(id)
