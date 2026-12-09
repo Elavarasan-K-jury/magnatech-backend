@@ -18,6 +18,7 @@ CustomerOrderLine.init(
     agreedDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'agreed_date' },
     deliveryDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'delivery_date' },
     requiredDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'required_date' },
+    attachments: { type: DataTypes.JSONB, allowNull: true, defaultValue: [], field: 'attachments' },
   },
   { sequelize, tableName: 'customer_order_lines', paranoid: true }
 )

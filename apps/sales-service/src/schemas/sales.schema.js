@@ -81,6 +81,14 @@ const CreateQuotationLineInput = z.object({
 
 const UpdateQuotationLineInput = CreateQuotationLineInput.partial().openapi('UpdateQuotationLineInput')
 
+const CustomerOrderAttachmentInput = z.object({
+  name: z.string().min(1).openapi({ example: 'drawing.pdf' }),
+  url: z.string().min(1).openapi({ example: '/uploads/drawing.pdf' }),
+  key: z.string().nullish(),
+  mimetype: z.string().nullish(),
+  size: z.number().nullish(),
+}).openapi('CustomerOrderAttachmentInput')
+
 const CreateCustomerOrderLineInput = z.object({
   productId: z.string().nullish().openapi({ example: 'PRD-001' }),
   productNoName: requiredString('PRD-001 / iPhone'),
@@ -92,6 +100,7 @@ const CreateCustomerOrderLineInput = z.object({
   agreedDate: z.string().nullish().openapi({ example: '2024-03-01' }),
   deliveryDate: z.string().nullish().openapi({ example: '2024-03-15' }),
   requiredDate: z.string().nullish().openapi({ example: '2024-03-10' }),
+  attachments: z.array(CustomerOrderAttachmentInput).nullish(),
 }).openapi('CreateCustomerOrderLineInput')
 
 const UpdateCustomerOrderLineInput = CreateCustomerOrderLineInput.partial().openapi('UpdateCustomerOrderLineInput')
