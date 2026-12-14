@@ -4,6 +4,34 @@ const { AppError, NotFoundError, getPlantCode, getPlantSqlFilter, emitEvent, cac
 
 class ProductionService {
 
+  _productCode(partNumberName) {
+    const raw = String(partNumberName || '').trim()
+    if (!raw) return ''
+    if (raw.includes(' - ')) return raw.substring(0, raw.indexOf(' - ')).trim()
+    if (raw.includes(' / ')) return raw.substring(0, raw.indexOf(' / ')).trim()
+    return raw
+  }
+
+  async _canonicalProductUnit(productId, partNumberName, requested, fallback = 'pcs') {
+    const code = this._productCode(partNumberName)
+    const unit = String(requested || '').trim()
+    if (!productId && !code) return unit || fallback
+    const [rows] = await sequelize.query(
+      `SELECT product_no, unit FROM products
+       WHERE deleted_at IS NULL
+         AND (id::text = :productId OR product_no = :code OR internal_pn = :code)
+       ORDER BY (product_no = :code) DESC, created_at DESC
+       LIMIT 1`,
+      { replacements: { productId: String(productId || ''), code: code || '' } }
+    )
+    const product = rows?.[0]
+    const canonical = product?.unit || null
+    if (canonical && unit && unit !== canonical) {
+      throw new AppError(400, `Unit ${unit} does not match the product unit ${canonical} for ${product?.product_no || code || productId}`)
+    }
+    return canonical || unit || fallback
+  }
+
   /* ─────────── ROUTE CARD ─────────── */
 
   async findAllRouteCards(query) {
@@ -49,6 +77,12 @@ class ProductionService {
       workOrderBatchNumber: header.workOrderBatchNumber || null,
     }
     await this.assertCompletionGate(cardContext, lines, header.status, { validateCompletedLines: true })
+    const batch = header.batchId ? await Batch.findByPk(header.batchId) : null
+    header.unit = await this._canonicalProductUnit(
+      header.productId || batch?.productId,
+      header.partNumberName || (batch ? `${batch.productNo || ''} - ${batch.productName || ''}` : ''),
+      header.unit || batch?.unit
+    )
     const card = await RouteCard.create(header)
     if (lines.length > 0) {
       await RouteCardLine.bulkCreate(lines.map((l) => ({ ...l, routeCardId: card.id })))
@@ -72,6 +106,15 @@ class ProductionService {
     const { lines, ...headerData } = header
     const existing = (card.lines || []).map((l) => (l && typeof l.toJSON === 'function' ? l.toJSON() : l))
     const existingById = new Map(existing.map((l) => [l.id, l]))
+    if (headerData.productId !== undefined || headerData.partNumberName !== undefined || headerData.batchId !== undefined || headerData.unit !== undefined) {
+      const batch = (headerData.batchId ?? card.batchId) ? await Batch.findByPk(headerData.batchId ?? card.batchId) : null
+      const contextChanged = headerData.productId !== undefined || headerData.partNumberName !== undefined || headerData.batchId !== undefined
+      headerData.unit = await this._canonicalProductUnit(
+        headerData.productId ?? card.productId ?? batch?.productId,
+        headerData.partNumberName ?? card.partNumberName ?? (batch ? `${batch.productNo || ''} - ${batch.productName || ''}` : ''),
+        headerData.unit !== undefined ? headerData.unit : contextChanged ? batch?.unit : (card.unit ?? batch?.unit)
+      )
+    }
     const incomingLines = data.lines || null
     const effectiveLines = incomingLines
       ? incomingLines.map((l, idx) => {
@@ -645,6 +688,7 @@ class ProductionService {
 
   async createBatch(data) {
     await this.assertBatchQuantityWithinWorkOrder(data.workOrderId, data.batchQuantity)
+    data.unit = await this._canonicalProductUnit(data.productId, data.productNo, data.unit)
     return Batch.create(data)
   }
 
@@ -728,6 +772,14 @@ class ProductionService {
   async updateBatch(id, data) {
     const batch = await this.findBatchById(id)
     await this.assertBatchRouteNotCompleted(batch)
+    if (data.productId !== undefined || data.productNo !== undefined || data.unit !== undefined) {
+      const productChanged = data.productId !== undefined || data.productNo !== undefined
+      data.unit = await this._canonicalProductUnit(
+        data.productId ?? batch.productId,
+        data.productNo ?? batch.productNo,
+        data.unit !== undefined ? data.unit : productChanged ? null : batch.unit
+      )
+    }
     const workOrderId = data.workOrderId !== undefined ? data.workOrderId : batch.workOrderId
     const batchQuantity = data.batchQuantity !== undefined ? data.batchQuantity : batch.batchQuantity
     await this.assertBatchQuantityWithinWorkOrder(workOrderId, batchQuantity, batch.id)

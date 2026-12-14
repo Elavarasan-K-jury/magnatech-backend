@@ -1,7 +1,13 @@
 const { Op } = require('sequelize')
-const { SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Company, SkillMatrixField } = require('../models')
+const { SupplierScope, CustomerSegment, NameConfiguration, DocumentSeries, MachineType, Unit, Company, SkillMatrixField, sequelize } = require('../models')
 const { DOCUMENT_SERIES_CATALOG, DOCUMENT_SERIES_BY_KEY, formatDocumentSeries, cleanPart } = require('../utils/document-series-catalog')
 const { NotFoundError, ValidationError } = require('@aerospace/shared-utils')
+
+function unitCodeWhere(code, excludeId) {
+  const clauses = [sequelize.where(sequelize.fn('lower', sequelize.col('code')), String(code).trim().toLowerCase())]
+  if (excludeId) clauses.push({ id: { [Op.ne]: excludeId } })
+  return { [Op.and]: clauses }
+}
 
 class SettingsService {
   /* ─────────── SUPPLIER SCOPE ─────────── */
@@ -120,6 +126,76 @@ class SettingsService {
   async deleteMachineType(id) {
     const mt = await this.findMachineTypeById(id)
     await mt.destroy()
+    return { id }
+  }
+
+  /* ─────────── UNIT ─────────── */
+
+  async findAllUnits(query) {
+    const { search, category, isActive, page = 1, limit = 500 } = query
+    const where = {}
+    if (search) {
+      where[Op.or] = [
+        { code: { [Op.iLike]: `%${search}%` } },
+        { name: { [Op.iLike]: `%${search}%` } },
+        { symbol: { [Op.iLike]: `%${search}%` } },
+      ]
+    }
+    if (category) where.category = category
+    if (isActive !== undefined && isActive !== '') where.isActive = isActive === 'true'
+    const offset = (page - 1) * limit
+    const { rows, count } = await Unit.findAndCountAll({
+      where,
+      offset,
+      limit: parseInt(limit, 10),
+      order: [['category', 'ASC'], ['sortOrder', 'ASC'], ['name', 'ASC']],
+    })
+    return { data: rows, total: count, page: parseInt(page, 10), limit: parseInt(limit, 10) }
+  }
+
+  async createUnit(data) {
+    const code = String(data.code || '').trim()
+    const name = String(data.name || '').trim()
+    const existing = await Unit.findOne({ where: unitCodeWhere(code) })
+    if (existing) throw new ValidationError(`A unit with code "${code}" already exists`)
+    return Unit.create({
+      code,
+      name,
+      symbol: data.symbol ? String(data.symbol).trim() : null,
+      category: data.category ? String(data.category).trim() : 'Other',
+      sortOrder: Number.isFinite(Number(data.sortOrder)) ? Number(data.sortOrder) : 0,
+      isActive: data.isActive !== false,
+      isSystem: false,
+    })
+  }
+
+  async findUnitById(id) {
+    const unit = await Unit.findByPk(id)
+    if (!unit) throw new NotFoundError('Unit')
+    return unit
+  }
+
+  async updateUnit(id, data) {
+    const unit = await this.findUnitById(id)
+    const next = { ...data }
+    if (data.code !== undefined) {
+      const code = String(data.code).trim()
+      if (unit.isSystem && code !== unit.code) throw new ValidationError('System unit codes cannot be changed')
+      const existing = await Unit.findOne({ where: unitCodeWhere(code, id) })
+      if (existing) throw new ValidationError(`A unit with code "${code}" already exists`)
+      next.code = code
+    }
+    if (data.name !== undefined) next.name = String(data.name).trim()
+    if (data.symbol !== undefined) next.symbol = data.symbol ? String(data.symbol).trim() : null
+    if (data.category !== undefined) next.category = data.category ? String(data.category).trim() : 'Other'
+    await unit.update(next)
+    return unit
+  }
+
+  async deleteUnit(id) {
+    const unit = await this.findUnitById(id)
+    if (unit.isSystem) throw new ValidationError('System units cannot be deleted; deactivate them instead')
+    await unit.destroy()
     return { id }
   }
 

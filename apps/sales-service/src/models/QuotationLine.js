@@ -10,6 +10,7 @@ QuotationLine.init(
     quotationId: { type: DataTypes.UUID, allowNull: false, field: 'quotation_id' },
     productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     productNoName: { type: DataTypes.STRING(200), allowNull: false, field: 'product_no_name' },
+    unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     quantity: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity' },
     price: { type: DataTypes.DECIMAL(15, 2), allowNull: true, field: 'price' },

@@ -2,6 +2,22 @@ const { Op } = require('sequelize')
 const { sequelize, QualityPlan, QualityPlanLine, IncomingInspection, InprocessInspection, FinalInspection, InspectionReading, FAIReport, FAILine, FAIIndexPart, FAIMaterialProcess, DimensionReport, DimensionLine, Instrument, CalibrationPlan, CalibrationHistory, NonConformanceReport, CAPARecord, CustomerComplaint, PreventiveAction, EightDReport, EightDTeamMember, EightDIcaAction, EightDWhyRow, EightDCorrectiveAction, EightDSimilarProcess, FGCredit } = require('../models')
 const { AppError, NotFoundError, ValidationError, getPlantCode, getPlantSqlFilter, createCachedResource, getRedisClient, decryptAssociations, decryptData, isEncrypted, resolveDocumentSeries } = require('@aerospace/shared-utils')
 
+async function canonicalPartUnit(partNumber, unit = null) {
+  if (!partNumber) return unit || null
+  const [rows] = await sequelize.query(`
+    SELECT part_no, unit
+    FROM parts
+    WHERE deleted_at IS NULL AND part_no = :partNumber
+    LIMIT 1
+  `, { replacements: { partNumber } })
+  const part = rows?.[0]
+  if (!part) return unit || null
+  if (unit && String(unit) !== String(part.unit)) {
+    throw new ValidationError(`Unit ${unit} does not match the part unit ${part.unit} for ${part.part_no}`)
+  }
+  return part.unit
+}
+
 const instrumentsCache = createCachedResource({ redisKey: 'quality:instruments', fetchFn: async () => {
   const { rows, count } = await Instrument.findAndCountAll({ order: [['createdAt', 'DESC']] })
   return { data: rows, total: count }
@@ -405,6 +421,7 @@ class QualityService {
           ? 'Accepted with Deviation'
           : 'Accepted'
     }
+    headerData.unit = await canonicalPartUnit(headerData.partNumber, headerData.unit)
     const insp = await IncomingInspection.create(headerData)
     // Auto-create NCR if inspection failed
     await this.maybeCreateNCRFromIncomingInspection(insp)
@@ -442,6 +459,7 @@ class QualityService {
     } else if (lines && !lines.length) {
       await InspectionReading.destroy({ where: { inspectionNo: insp.inspectionNo, inspectionType: 'Incoming' }, force: true })
     }
+    headerData.unit = await canonicalPartUnit(headerData.partNumber || insp.partNumber, headerData.unit || insp.unit)
     await insp.update(headerData)
     // Auto-create NCR if inspection failed
     await this.maybeCreateNCRFromIncomingInspection(insp)

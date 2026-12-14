@@ -181,7 +181,7 @@ class EngineeringService {
 
     const parts = await Part.findAll({
       where: { id: { [Op.in]: uniqueIds } },
-      attributes: ['id', 'partNo', 'name'],
+      attributes: ['id', 'partNo', 'name', 'unit'],
     })
     if (parts.length !== uniqueIds.length) {
       throw new AppError(400, 'One or more selected raw materials are invalid for the active plant')
@@ -194,14 +194,17 @@ class EngineeringService {
       if (!Number.isFinite(quantityRequired) || quantityRequired <= 0) {
         throw new AppError(400, `Quantity must be greater than 0 for ${part.partNo}`)
       }
-      const unit = String(m.unit || '').trim()
+      const unit = String(m.unit || part.unit || '').trim()
       if (!unit) throw new AppError(400, `Unit is required for ${part.partNo}`)
+      if (part.unit && unit !== part.unit) {
+        throw new AppError(400, `Unit ${unit} does not match the part unit ${part.unit} for ${part.partNo}`)
+      }
       return {
         partId: part.id,
         partNo: part.partNo,
         partName: part.name,
         quantityRequired,
-        unit,
+        unit: part.unit || unit,
         sequenceNo: Number.isInteger(Number(m.sequenceNo)) ? Number(m.sequenceNo) : index,
       }
     })
@@ -523,8 +526,31 @@ class EngineeringService {
     }
   }
 
+  async _validateBOMComponentUnit(data, existing = null) {
+    const componentPartId = data.componentPartId !== undefined ? data.componentPartId : existing?.componentPartId
+    if (!componentPartId) return data
+    const componentPartNo = data.componentPartNo !== undefined ? data.componentPartNo : existing?.componentPartNo
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(componentPartId))
+    const part = await Part.findOne({
+      where: isUuid
+        ? { [Op.or]: [{ id: String(componentPartId) }, { partNo: String(componentPartNo || '') }] }
+        : { partNo: String(componentPartNo || componentPartId) },
+      attributes: ['id', 'partNo', 'unit'],
+    })
+    if (!part) return data
+    const requestedUnit = data.unit !== undefined ? String(data.unit || '').trim() : null
+    if (requestedUnit && requestedUnit !== part.unit) {
+      throw new AppError(400, `Unit ${requestedUnit} does not match the part unit ${part.unit} for ${part.partNo}`)
+    }
+    if (data.unit !== undefined || existing === null) {
+      return { ...data, unit: part.unit }
+    }
+    return data
+  }
+
   async createBOM(data) {
-    const prepared = await this._prepareBOMSubAssembly(data, data.productPartId)
+    const unitChecked = await this._validateBOMComponentUnit(data)
+    const prepared = await this._prepareBOMSubAssembly(unitChecked, data.productPartId)
     return sequelize.transaction(async (transaction) => {
       const productPartNo = prepared.productPartNo != null ? String(prepared.productPartNo).trim() : null
       const revision = prepared.revision ?? null
@@ -563,8 +589,9 @@ class EngineeringService {
 
   async updateBOM(id, data) {
     const bom = await this.findBOMById(id)
+    const unitChecked = await this._validateBOMComponentUnit(data, bom)
     const nextProductPartId = data.productPartId !== undefined ? data.productPartId : bom.productPartId
-    const prepared = await this._prepareBOMSubAssembly(data, nextProductPartId, bom)
+    const prepared = await this._prepareBOMSubAssembly(unitChecked, nextProductPartId, bom)
     const { status, ...updates } = prepared
     await bom.update(updates)
     return bom

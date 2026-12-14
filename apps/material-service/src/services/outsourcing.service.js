@@ -51,6 +51,29 @@ function normalizeUuidList(values) {
 }
 
 class OutsourcingService {
+  async _canonicalSubAssemblyUnit(line, transaction) {
+    const partId = line.subAssemblyId || null
+    const code = String(line.subAssemblyCode || '').trim()
+    if (!partId && !code) return null
+    const rows = await sequelize.query(
+      `SELECT unit FROM parts
+       WHERE deleted_at IS NULL
+         AND (${partId ? 'id = :partId' : 'part_no = :code'})
+       LIMIT 1`,
+      {
+        replacements: partId ? { partId } : { code },
+        type: sequelize.QueryTypes.SELECT,
+        transaction,
+      }
+    )
+    const canonical = rows[0]?.unit || null
+    const requested = String(line.unit || '').trim()
+    if (canonical && requested && requested !== canonical) {
+      throw new AppError(400, `Unit ${requested} does not match the part unit ${canonical} for ${code || partId}`)
+    }
+    return canonical
+  }
+
   async _attachDeliveryInfo(order) {
     const json = order.toJSON ? order.toJSON() : order
     const lines = json.lines || []
@@ -490,7 +513,7 @@ class OutsourcingService {
       if (lines && lines.length) {
         const lineData = []
         for (const line of lines) {
-          lineData.push(await this.linkInwardLine(line, header.outsourcingOrderId, inward.id))
+          lineData.push(await this.linkInwardLine(line, header.outsourcingOrderId, inward.id, tx))
         }
         await this.validateOverReceiving(lineData, inward.id, tx)
         await OutsourcingInwardLine.bulkCreate(lineData, { transaction: tx })
@@ -501,7 +524,7 @@ class OutsourcingService {
     return this.findOutsourcingInwardById(result.id)
   }
 
-  async linkInwardLine(line, outsourcingOrderId, outsourcingInwardId) {
+  async linkInwardLine(line, outsourcingOrderId, outsourcingInwardId, transaction) {
     const prepared = { ...line, outsourcingInwardId }
     if (prepared.requiredDate === '' || prepared.requiredDate === undefined) prepared.requiredDate = null
 
@@ -512,7 +535,12 @@ class OutsourcingService {
     }
 
     if (prepared.quantityOrdered == null) prepared.quantityOrdered = orderLine.quantity
-    if (!prepared.unit) prepared.unit = orderLine.unit
+    const canonicalUnit = await this._canonicalSubAssemblyUnit({
+      ...prepared,
+      subAssemblyId: prepared.subAssemblyId || orderLine.subAssemblyId,
+      subAssemblyCode: prepared.subAssemblyCode || orderLine.subAssemblyCode,
+    }, transaction)
+    if (!prepared.unit) prepared.unit = canonicalUnit || orderLine.unit
     if (!prepared.description) prepared.description = orderLine.description
     if (!prepared.revision) prepared.revision = orderLine.revision
     if (!prepared.productId) prepared.productId = orderLine.productId
@@ -589,7 +617,7 @@ class OutsourcingService {
         await OutsourcingInwardLine.destroy({ where: { outsourcingInwardId: id }, transaction: tx })
         const lineData = []
         for (const line of lines) {
-          lineData.push(await this.linkInwardLine(line, orderId, id))
+          lineData.push(await this.linkInwardLine(line, orderId, id, tx))
         }
         await this.validateOverReceiving(lineData, id, tx)
         await OutsourcingInwardLine.bulkCreate(lineData, { transaction: tx })
@@ -603,18 +631,23 @@ class OutsourcingService {
     if (!delta) return null
     const code = String(line.subAssemblyCode || '').trim()
     if (!code) throw new AppError(400, 'Sub Assy code is required to post accepted quantity to stock')
+    const canonicalUnit = await this._canonicalSubAssemblyUnit(line, transaction)
+    const lineUnit = canonicalUnit || line.unit || null
     const [entry] = await StockRegister.findOrCreate({
       where: { partNumber: code, make: null, manufacturer: null },
       defaults: {
         partNumber: code,
         description: line.subAssemblyName || line.description || code,
-        unit: line.unit || null,
+        unit: lineUnit,
         currentStock: 0,
         make: null,
         manufacturer: null,
       },
       transaction,
     })
+    if (entry.unit && lineUnit && entry.unit !== lineUnit) {
+      throw new AppError(400, `Unit ${lineUnit} does not match the stock unit ${entry.unit} for ${code}`)
+    }
     const nextStock = roundQty(num(entry.currentStock) + delta)
     if (nextStock < 0) {
       throw new AppError(400, `Insufficient stock for ${code} to apply inspection correction`)
@@ -622,7 +655,7 @@ class OutsourcingService {
     await entry.update({
       currentStock: nextStock,
       description: entry.description || line.subAssemblyName || line.description || code,
-      unit: entry.unit || line.unit || null,
+      unit: entry.unit || lineUnit,
       lastUpdated: new Date(),
     }, { transaction })
     return entry

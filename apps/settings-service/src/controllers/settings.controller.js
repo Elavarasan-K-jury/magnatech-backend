@@ -84,6 +84,33 @@ class SettingsController {
     catch (e) { next(e) }
   }
 
+  /* ─────────── UNIT ─────────── */
+
+  async findAllUnits(req, res, next) {
+    try { const result = await settingsService.findAllUnits(req.query); sendSuccess(res, result.data, 'Units fetched') }
+    catch (e) { next(e) }
+  }
+
+  async createUnit(req, res, next) {
+    try { const result = await settingsService.createUnit(req.body); sendSuccess(res, result, 'Unit created', 201) }
+    catch (e) { next(e) }
+  }
+
+  async findUnitById(req, res, next) {
+    try { const result = await settingsService.findUnitById(req.params.id); sendSuccess(res, result, 'Unit fetched') }
+    catch (e) { next(e) }
+  }
+
+  async updateUnit(req, res, next) {
+    try { const result = await settingsService.updateUnit(req.params.id, req.body); sendSuccess(res, result, 'Unit updated') }
+    catch (e) { next(e) }
+  }
+
+  async deleteUnit(req, res, next) {
+    try { await settingsService.deleteUnit(req.params.id); sendSuccess(res, null, 'Unit deleted') }
+    catch (e) { next(e) }
+  }
+
   /* ─────────── NAME CONFIGURATION ─────────── */
 
   async findAllNameConfigurations(req, res, next) {

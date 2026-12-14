@@ -5,6 +5,33 @@ const { salesServiceConfig } = require('@aerospace/config')
 
 class SalesService {
 
+  async _canonicalProductUnit(productId, productNoName, requested, fallback = 'pcs') {
+    const code = this._extractProductNo(productNoName)
+    const unit = String(requested || '').trim()
+    if (!productId && !code) return unit || fallback
+    const [rows] = await sequelize.query(
+      `SELECT product_no, unit FROM products
+       WHERE deleted_at IS NULL
+         AND (id::text = :productId OR product_no = :code OR internal_pn = :code)
+       ORDER BY (product_no = :code) DESC, created_at DESC
+       LIMIT 1`,
+      { replacements: { productId: String(productId || ''), code: code || '' } }
+    )
+    const product = rows?.[0]
+    const canonical = product?.unit || null
+    if (canonical && unit && unit !== canonical) {
+      throw new AppError(400, `Unit ${unit} does not match the product unit ${canonical} for ${product?.product_no || code || productId}`)
+    }
+    return canonical || unit || fallback
+  }
+
+  async _prepareProductLines(lines) {
+    return Promise.all((lines || []).map(async (line) => ({
+      ...line,
+      unit: await this._canonicalProductUnit(line.productId, line.productNoName, line.unit),
+    })))
+  }
+
   async triggerProductApproval(data) {
     const { partNumberName, revision, customerName, orderNumber } = data
     if (!partNumberName) return
@@ -127,7 +154,7 @@ class SalesService {
 
   async createQuotation(data) {
     const header = data.header || data
-    const lines = data.lines || []
+    const lines = await this._prepareProductLines(data.lines || [])
     const existing = await Quotation.findOne({ where: { quotationReference: header.quotationReference } })
     if (existing) throw new AppError(409, 'Quotation reference already exists')
     const quotation = await Quotation.create({
@@ -169,7 +196,7 @@ class SalesService {
   async updateQuotation(id, data) {
     const quotation = await this.findQuotationById(id)
     const header = data.header || data
-    const lines = data.lines
+    const lines = Array.isArray(data.lines) ? await this._prepareProductLines(data.lines) : data.lines
     await quotation.update({ ...header })
     if (Array.isArray(lines)) {
       await QuotationLine.destroy({ where: { quotationId: id } })
@@ -213,7 +240,7 @@ class SalesService {
 
   async createCustomerOrder(data) {
     const header = data.header || data
-    const lines = data.lines || []
+    const lines = await this._prepareProductLines(data.lines || [])
     const firstLine = lines[0]
     const order = await CustomerOrder.create({
       ...header,
@@ -248,7 +275,7 @@ class SalesService {
   async updateCustomerOrder(id, data) {
     const order = await this.findCustomerOrderById(id)
     const header = data.header || data
-    const lines = data.lines
+    const lines = Array.isArray(data.lines) ? await this._prepareProductLines(data.lines) : data.lines
     await order.update({ ...header })
     if (Array.isArray(lines)) {
       await CustomerOrderLine.destroy({ where: { customerOrderId: id } })
@@ -357,6 +384,7 @@ class SalesService {
   async createWorkOrder(data) {
     await this.assertNoPendingEcn(data.partNumberName)
     await this.assertWorkOrderQuantity(data.customerOrderId, data.quantity, undefined, data.partNumberName)
+    data.unit = await this._canonicalProductUnit(data.productId, data.partNumberName, data.unit)
     const order = await WorkOrder.create(data)
     if (data.customerOrderNumber) {
       const custOrder = await CustomerOrder.findOne({ where: { orderNumber: data.customerOrderNumber } })
@@ -376,6 +404,14 @@ class SalesService {
 
   async updateWorkOrder(id, data) {
     const workOrder = await this.findWorkOrderById(id)
+    if (data.productId !== undefined || data.partNumberName !== undefined || data.unit !== undefined) {
+      const productChanged = data.productId !== undefined || data.partNumberName !== undefined
+      data.unit = await this._canonicalProductUnit(
+        data.productId ?? workOrder.productId,
+        data.partNumberName ?? workOrder.partNumberName,
+        data.unit !== undefined ? data.unit : productChanged ? null : workOrder.unit
+      )
+    }
     const productChanged = data.partNumberName != null && data.partNumberName !== workOrder.partNumberName
     if (productChanged) {
       await this.assertNoPendingEcn(data.partNumberName)

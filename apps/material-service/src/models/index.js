@@ -13,6 +13,7 @@ const PurchaseOrder = require('./PurchaseOrder')
 const PurchaseOrderLine = require('./PurchaseOrderLine')
 const PurchaseOrderTerm = require('./PurchaseOrderTerm')
 const PurchaseOrderTermSelection = require('./PurchaseOrderTermSelection')
+const PurchaseOrderPayment = require('./PurchaseOrderPayment')
 const OutsourcingOrder = require('./OutsourcingOrder')
 const OutsourcingOrderLine = require('./OutsourcingOrderLine')
 const OutsourcingOrderLineMaterial = require('./OutsourcingOrderLineMaterial')
@@ -70,6 +71,9 @@ PurchaseOrderLine.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId', as: 
 PurchaseOrder.hasMany(PurchaseOrderTermSelection, { foreignKey: 'purchaseOrderId', as: 'termSelections' })
 PurchaseOrderTermSelection.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId', as: 'purchaseOrder' })
 
+PurchaseOrder.hasMany(PurchaseOrderPayment, { foreignKey: 'purchaseOrderId', as: 'payments' })
+PurchaseOrderPayment.belongsTo(PurchaseOrder, { foreignKey: 'purchaseOrderId', as: 'purchaseOrder' })
+
 PurchaseOrderTerm.hasMany(PurchaseOrderTermSelection, { foreignKey: 'termId', as: 'selections' })
 PurchaseOrderTermSelection.belongsTo(PurchaseOrderTerm, { foreignKey: 'termId', as: 'term' })
 
@@ -115,7 +119,7 @@ registerPlantScopeHooks(sequelize)
 module.exports = {
   OrderRegister, Customer, Supplier, MaterialInward, MaterialInwardLine, Batch, BatchEvent,
   DeliveryChallan, DeliveryChallanLine, PurchaseOrder, PurchaseOrderLine,
-  PurchaseOrderTerm, PurchaseOrderTermSelection,
+  PurchaseOrderTerm, PurchaseOrderTermSelection, PurchaseOrderPayment,
   OutsourcingOrder, OutsourcingOrderLine, OutsourcingOrderLineMaterial, OutsourcingOrderTermSelection,
   OutsourcingInward, OutsourcingInwardLine,
   StockRegister, MaterialIssue, RmPicklistDeliveryChallan, MaterialRequirement, RejectionReturn,

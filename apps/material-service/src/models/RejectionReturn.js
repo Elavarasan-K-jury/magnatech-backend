@@ -10,6 +10,7 @@ RejectionReturn.init({
   orderNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'order_number' },
   dcReference: { type: DataTypes.STRING(100), allowNull: true, field: 'dc_reference' },
   partNumber: { type: DataTypes.STRING(200), allowNull: false, field: 'part_number' },
+  unit: { type: DataTypes.STRING(50), allowNull: true },
   description: { type: DataTypes.STRING(500), allowNull: true, field: 'description' },
   quantityRejected: { type: DataTypes.DECIMAL(15, 4), allowNull: false, field: 'quantity_rejected' },
   reason: { type: DataTypes.STRING(500), allowNull: true, field: 'reason' },

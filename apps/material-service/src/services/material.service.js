@@ -2,7 +2,7 @@ const { Op } = require('sequelize')
 const {
   Customer, Supplier, MaterialInward, MaterialInwardLine,
   Batch, BatchEvent, DeliveryChallan, DeliveryChallanLine,
-  PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection,
+  PurchaseOrder, PurchaseOrderLine, PurchaseOrderTerm, PurchaseOrderTermSelection, PurchaseOrderPayment,
   StockRegister, MaterialIssue, RmPicklistDeliveryChallan, MaterialReturn, MaterialRequirement, RejectionReturn,
   MaterialReturnedNote, OrderRegister,
   OutsourcingOrder, OutsourcingOrderLine, OutsourcingOrderLineMaterial,
@@ -18,6 +18,32 @@ const { resolveDocumentSeries } = require('@aerospace/shared-utils')
 const num = (value) => {
   const n = Number(value)
   return Number.isFinite(n) ? n : 0
+}
+
+async function lookupPartUnit({ partId = null, partNo = null } = {}) {
+  if (!partId && !partNo) return null
+  const [rows] = await sequelize.query(`
+    SELECT part_no, unit
+    FROM parts
+    WHERE deleted_at IS NULL
+      AND (
+        CAST(:partId AS text) IS NOT NULL AND id::text = CAST(:partId AS text)
+        OR CAST(:partNo AS text) IS NOT NULL AND part_no = CAST(:partNo AS text)
+      )
+    LIMIT 1
+  `, { replacements: { partId: partId || null, partNo: partNo || null } })
+  return rows?.[0] || null
+}
+
+async function canonicalUnit({ partId = null, partNo = null, unit = null } = {}) {
+  const part = await lookupPartUnit({ partId, partNo })
+  if (part) {
+    if (unit && String(unit) !== String(part.unit)) {
+      throw new AppError(400, `Unit ${unit} does not match the part unit ${part.unit} for ${part.part_no}`)
+    }
+    return part.unit
+  }
+  return unit || null
 }
 
 const roundQty = (value) => Math.round(num(value) * 10000) / 10000
@@ -233,7 +259,11 @@ class MaterialService {
     const result = await sequelize.transaction(async (tx) => {
       const inward = await MaterialInward.create(header, { transaction: tx })
       if (lines && lines.length) {
-        const lineData = lines.map((l) => ({ ...l, materialInwardId: inward.id }))
+        const lineData = []
+        for (const l of lines) {
+          const unit = await canonicalUnit({ partId: l.partId, partNo: l.materialCode, unit: l.unit })
+          lineData.push({ ...l, unit, materialInwardId: inward.id })
+        }
         await MaterialInwardLine.bulkCreate(lineData, { transaction: tx })
       }
       return MaterialInward.findByPk(inward.id, { transaction: tx, include: [{ association: 'lines' }] })
@@ -256,7 +286,11 @@ class MaterialService {
       await record.update(header, { transaction: tx })
       if (lines && lines.length) {
         await MaterialInwardLine.destroy({ where: { materialInwardId: id }, transaction: tx })
-        const lineData = lines.map((l) => ({ ...l, materialInwardId: id }))
+        const lineData = []
+        for (const l of lines) {
+          const unit = await canonicalUnit({ partId: l.partId, partNo: l.materialCode, unit: l.unit })
+          lineData.push({ ...l, unit, materialInwardId: id })
+        }
         await MaterialInwardLine.bulkCreate(lineData, { transaction: tx })
       }
     })
@@ -551,10 +585,19 @@ class MaterialService {
 
   /* ─────────── PURCHASE ORDER ─────────── */
 
-  async _attachDeliveryInfo(po) {
+  _attachPaymentInfo(po) {
+    const json = po?.toJSON ? po.toJSON() : po
+    const total = roundMoney(json.totalPayableAmount)
+    const paid = roundMoney(json.paidAmount)
+    const balance = roundMoney(Math.max(0, total - paid))
+    const paymentStatus = paid <= 0 ? 'unpaid' : paid >= total - 0.01 ? 'paid' : 'partially_paid'
+    return { ...json, paidAmount: paid, balanceAmount: balance, paymentStatus }
+  }
+
+  async _attachDeliveryInfo(po, options = {}) {
     const json = po.toJSON ? po.toJSON() : po
     const lines = json.lines || []
-    if (!lines.length) return { ...json, deliveryStatus: 'open' }
+    if (!lines.length) return { ...this._attachPaymentInfo(json), deliveryStatus: 'open' }
     const lineIds = lines.map((l) => l.id)
     const plantScope = getPlantSqlFilter('pi.plant_id')
     const agg = await sequelize.query(
@@ -565,7 +608,11 @@ class MaterialService {
        JOIN purchase_inwards pi ON pi.id = pil.purchase_inward_id
        WHERE pil.purchase_order_line_id IN (:lineIds) AND pi.deleted_at IS NULL AND pil.deleted_at IS NULL${plantScope.clause}
        GROUP BY pil.purchase_order_line_id`,
-      { replacements: { lineIds, ...plantScope.replacements }, type: sequelize.QueryTypes.SELECT }
+      {
+        replacements: { lineIds, ...plantScope.replacements },
+        type: sequelize.QueryTypes.SELECT,
+        ...(options.transaction ? { transaction: options.transaction } : {}),
+      }
     )
     const byLine = {}
     agg.forEach((a) => { byLine[a.lineId] = { received: parseFloat(a.received), rejected: parseFloat(a.rejected) } })
@@ -579,7 +626,7 @@ class MaterialService {
     const deliveryStatus = enriched.every((l) => l.fullyDelivered)
       ? 'complete'
       : enriched.some((l) => l.received > 0) ? 'partial' : 'open'
-    return { ...json, lines: enriched, deliveryStatus }
+    return { ...this._attachPaymentInfo(json), lines: enriched, deliveryStatus }
   }
 
   async findAllPurchaseOrders(query) {
@@ -601,7 +648,7 @@ class MaterialService {
     await decryptAssociations(rows)
     const data = []
     for (const r of rows) {
-      try { data.push(await this._attachDeliveryInfo(r)) } catch (e) { data.push({ ...r.toJSON(), deliveryStatus: 'open' }) }
+      try { data.push(await this._attachDeliveryInfo(r)) } catch (e) { data.push({ ...this._attachPaymentInfo(r), deliveryStatus: 'open' }) }
     }
     return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
@@ -629,6 +676,74 @@ class MaterialService {
     emitEvent('purchase_order.created', { poId: result.id, poNumber: result.poNumber, supplierName: result.supplierName, totalAmount: result.totalAmount })
     await shortageService.onPoCreated(result).catch((e) => console.error('[shortage] onPoCreated:', e.message))
     return result
+  }
+
+  async createPurchaseOrderPayment(id, data, meta = {}) {
+    const amount = roundMoney(data.amount)
+    if (amount <= 0) throw new AppError(400, 'Payment amount must be greater than zero')
+
+    await sequelize.transaction(async (tx) => {
+      const po = await PurchaseOrder.findByPk(id, { transaction: tx, lock: tx.LOCK.UPDATE })
+      if (!po) throw new NotFoundError('Purchase Order')
+      if (po.status === 'draft') throw new AppError(400, 'Approve the purchase order before recording payment')
+
+      const total = roundMoney(po.totalPayableAmount)
+      const paid = roundMoney(po.paidAmount)
+      const balance = roundMoney(total - paid)
+      if (total <= 0) throw new AppError(400, 'Purchase order total is not set')
+      if (balance <= 0) throw new AppError(400, 'Purchase order is already fully paid')
+
+      const withLines = await PurchaseOrder.findByPk(id, {
+        transaction: tx,
+        include: [{ association: 'lines' }],
+      })
+      const delivery = await this._attachDeliveryInfo(withLines, { transaction: tx })
+
+      if (data.paymentType === 'advance') {
+        if (!po.hasAdvancePayment) throw new AppError(400, 'Advance payment is not enabled for this purchase order')
+        if (paid > 0) throw new AppError(400, 'Advance payment has already been recorded for this purchase order')
+        if (amount >= balance) throw new AppError(400, 'Advance amount must be less than the balance; use Full Payment instead')
+      } else if (data.paymentType === 'full') {
+        if (Math.abs(amount - balance) > 0.01) throw new AppError(400, `Full payment must equal the balance amount ${balance.toFixed(2)}`)
+        if (paid > 0 && delivery.deliveryStatus !== 'complete') {
+          throw new AppError(400, 'All items must be received before paying the remaining balance')
+        }
+      } else if (data.paymentType === 'balance') {
+        if (paid <= 0) throw new AppError(400, 'No advance payment has been recorded for this purchase order')
+        if (delivery.deliveryStatus !== 'complete') throw new AppError(400, 'All items must be received before paying the balance')
+        if (Math.abs(amount - balance) > 0.01) throw new AppError(400, `Balance payment must equal the balance amount ${balance.toFixed(2)}`)
+      } else {
+        throw new AppError(400, 'Invalid payment type')
+      }
+
+      if (amount > balance + 0.01) throw new AppError(400, 'Payment amount cannot exceed the balance')
+
+      const nextPaid = roundMoney(paid + amount)
+      const paymentStatus = nextPaid >= total - 0.01 ? 'paid' : 'partially_paid'
+
+      await PurchaseOrderPayment.create({
+        purchaseOrderId: po.id,
+        paymentType: data.paymentType,
+        amount,
+        paymentDate: data.paymentDate || new Date().toISOString().slice(0, 10),
+        reference: data.reference || null,
+        notes: data.notes || null,
+        createdBy: meta.userId || null,
+      }, { transaction: tx })
+
+      await po.update({ paidAmount: nextPaid, paymentStatus }, { transaction: tx })
+    })
+
+    return this.findPurchaseOrderById(id)
+  }
+
+  async findPurchaseOrderPayments(id) {
+    const po = await PurchaseOrder.findByPk(id)
+    if (!po) throw new NotFoundError('Purchase Order')
+    return PurchaseOrderPayment.findAll({
+      where: { purchaseOrderId: id },
+      order: [['createdAt', 'DESC']],
+    })
   }
 
   async findPurchaseOrderById(id) {
@@ -1759,14 +1874,26 @@ class MaterialService {
 
   async applyStockDelta(partNumber, description, delta, tx, extra = {}) {
     if (!partNumber) return null
+    const unit = await canonicalUnit({ partNo: partNumber, unit: extra.unit })
     const where = { partNumber }
+    if (unit) where.unit = unit
     if (extra.make) where.make = extra.make
     if (extra.manufacturer) where.manufacturer = extra.manufacturer
     const [entry] = await StockRegister.findOrCreate({
       where,
-      defaults: { partNumber, description: description || '', currentStock: 0, make: extra.make || null, manufacturer: extra.manufacturer || null },
+      defaults: {
+        partNumber,
+        description: description || '',
+        currentStock: 0,
+        make: extra.make || null,
+        manufacturer: extra.manufacturer || null,
+        unit,
+      },
       transaction: tx,
     })
+    if (!entry.unit && unit) {
+      await entry.update({ unit }, { transaction: tx })
+    }
     const current = Number(entry.currentStock) || 0
     const next = current + delta
     if (next < 0) {
@@ -1777,13 +1904,14 @@ class MaterialService {
   }
 
   async createMaterialIssue(data) {
+    const unit = await canonicalUnit({ partNo: data.partNumber, unit: data.unit })
     const issue = await sequelize.transaction(async (tx) => {
-      const payload = { ...data }
+      const payload = { ...data, unit }
       const requirement = await this.findRequirementForIssue(payload, tx)
       if (requirement) payload.mrRequirementId = requirement.id
       const created = await MaterialIssue.create(payload, { transaction: tx })
       const qty = Number(created.quantityIssued) || 0
-      if (qty > 0) await this.applyStockDelta(created.partNumber, created.description, -qty, tx, { make: created.make, manufacturer: created.manufacturer })
+      if (qty > 0) await this.applyStockDelta(created.partNumber, created.description, -qty, tx, { make: created.make, manufacturer: created.manufacturer, unit: created.unit })
       if (requirement) await this.recalculateRequirement(requirement.id, tx)
       return created
     })
@@ -1840,16 +1968,19 @@ class MaterialService {
 
       const payload = { ...data }
       if (nextRequirementId) payload.mrRequirementId = nextRequirementId
+      if (payload.partNumber || payload.unit) {
+        payload.unit = await canonicalUnit({ partNo: payload.partNumber || issue.partNumber, unit: payload.unit || issue.unit })
+      }
       await issue.update(payload, { transaction: tx })
 
       const locationChanged = issue.partNumber !== oldPartNumber
         || (issue.make || null) !== (oldMake || null)
         || (issue.manufacturer || null) !== (oldManufacturer || null)
       if (locationChanged) {
-        if (oldQty > 0) await this.applyStockDelta(oldPartNumber, oldDescription, oldQty, tx, { make: oldMake, manufacturer: oldManufacturer })
-        if (newQty > 0) await this.applyStockDelta(issue.partNumber, issue.description, -newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
+        if (oldQty > 0) await this.applyStockDelta(oldPartNumber, oldDescription, oldQty, tx, { make: oldMake, manufacturer: oldManufacturer, unit: issue.unit })
+        if (newQty > 0) await this.applyStockDelta(issue.partNumber, issue.description, -newQty, tx, { make: issue.make, manufacturer: issue.manufacturer, unit: issue.unit })
       } else if (newQty !== oldQty) {
-        await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx, { make: issue.make, manufacturer: issue.manufacturer })
+        await this.applyStockDelta(issue.partNumber, issue.description, oldQty - newQty, tx, { make: issue.make, manufacturer: issue.manufacturer, unit: issue.unit })
       }
       if (previousRequirementId) await this.recalculateRequirement(previousRequirementId, tx)
       if (nextRequirementId && nextRequirementId !== previousRequirementId) {
@@ -1899,8 +2030,9 @@ class MaterialService {
   }
 
   async createMaterialReturn(data) {
+    const unit = await canonicalUnit({ partNo: data.partNumber, unit: data.unit })
     return sequelize.transaction(async (tx) => {
-      const ret = await MaterialReturn.create({ ...data, verifiedAt: data.verifiedAt || new Date() }, { transaction: tx })
+      const ret = await MaterialReturn.create({ ...data, unit, verifiedAt: data.verifiedAt || new Date() }, { transaction: tx })
       const qty = Number(ret.quantityReturned) || 0
       if (qty > 0) await this.applyStockDelta(ret.partNumber, ret.description, qty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (data.msIssueId) {
@@ -1936,8 +2068,11 @@ class MaterialService {
     const ret = await this.findMaterialReturnById(id)
     const oldQty = Number(ret.quantityReturned) || 0
     const wasVerified = !!ret.verifiedAt
+    const unit = data.partNumber || data.unit
+      ? await canonicalUnit({ partNo: data.partNumber || ret.partNumber, unit: data.unit || ret.unit })
+      : ret.unit
     return sequelize.transaction(async (tx) => {
-      await ret.update(data, { transaction: tx })
+      await ret.update({ ...data, unit }, { transaction: tx })
       const newQty = data.quantityReturned != null ? Number(data.quantityReturned) : oldQty
       if (wasVerified && newQty !== oldQty) await this.applyStockDelta(ret.partNumber, ret.description, newQty - oldQty, tx, { make: ret.make, manufacturer: ret.manufacturer })
       if (data.msIssueId) {
@@ -2002,8 +2137,10 @@ class MaterialService {
   async createReturnForNote(note, tx) {
     const existing = await MaterialReturn.findOne({ where: { returnedNoteId: note.id }, transaction: tx })
     if (existing) return existing
+    const unit = await canonicalUnit({ partNo: note.componentPartNo })
     const ret = await MaterialReturn.create({
       returnNo: note.returnNoteNo,
+      unit,
       returnNoteNo: note.returnNoteNo,
       returnedNoteId: note.id,
       verifiedAt: null,
@@ -2368,7 +2505,8 @@ class MaterialService {
   }
 
   async createRejectionReturn(data) {
-    const rr = await RejectionReturn.create(data)
+    const unit = await canonicalUnit({ partNo: data.partNumber, unit: data.unit })
+    const rr = await RejectionReturn.create({ ...data, unit })
     return rr
   }
 
@@ -2380,7 +2518,10 @@ class MaterialService {
 
   async updateRejectionReturn(id, data) {
     const rr = await this.findRejectionReturnById(id)
-    await rr.update(data)
+    const unit = data.partNumber || data.unit
+      ? await canonicalUnit({ partNo: data.partNumber || rr.partNumber, unit: data.unit || rr.unit })
+      : rr.unit
+    await rr.update({ ...data, unit })
     return rr
   }
 

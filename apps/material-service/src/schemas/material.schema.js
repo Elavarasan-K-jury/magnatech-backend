@@ -26,6 +26,7 @@ const MaterialInwardLineInput = z.object({
   partId: z.string().uuid().nullish(),
   materialCode: z.string().nullish(),
   quantity: z.number().positive(),
+  unit: z.string().nullish(),
   storageRackNo: z.string().nullish(),
   rmPricePerPiece: z.number().positive().nullish(),
   heatCode: z.string().nullish(),
@@ -115,12 +116,12 @@ const POItemInput = z.object({
 })
 
 const CreatePurchaseOrderInput = z.object({
-  poNumber: z.string().min(1).openapi({ example: 'PO-2024-001' }),
+  poNumber: z.string().min(1).max(100).openapi({ example: 'PO-2024-001' }),
   supplierId: z.string().uuid(),
   poDate: z.string().nullish(),
-  supplierReference: z.string().nullish(),
+  supplierReference: z.string().max(500).nullish(),
   supplierReferenceDate: z.string().nullish(),
-  currency: z.string().nullish().default('Rs'),
+  currency: z.string().max(10).nullish().default('Rs'),
   status: z.enum(['draft', 'approved']).nullish().default('draft'),
   notes: z.string().nullish(),
   requiredDate: z.string().nullish(),
@@ -129,22 +130,31 @@ const CreatePurchaseOrderInput = z.object({
   sgst: z.coerce.number().min(0).nullish().default(0),
   igst: z.coerce.number().min(0).nullish().default(0),
   totalPayableAmount: z.coerce.number().min(0).nullish().default(0),
+  hasAdvancePayment: z.boolean().nullish().default(false),
   sameBillingShipping: z.boolean().nullish().default(true),
   shippingAddressLine1: z.string().nullish(),
   shippingAddressLine2: z.string().nullish(),
   shippingAddressLine3: z.string().nullish(),
   shippingAddressLine4: z.string().nullish(),
-  shippingState: z.string().nullish(),
-  shippingStateCode: z.string().nullish(),
-  shippingGstin: z.string().nullish(),
+  shippingState: z.string().max(100).nullish(),
+  shippingStateCode: z.string().max(10).nullish(),
+  shippingGstin: z.string().max(50).nullish(),
   deliveryNote: z.string().nullish(),
-  transportMode: z.string().nullish(),
-  paymentTerms: z.string().nullish(),
+  transportMode: z.string().max(100).nullish(),
+  paymentTerms: z.string().max(200).nullish(),
   items: z.array(POItemInput).min(1),
   termIds: z.array(z.string().uuid()).nullish(),
 }).openapi('CreatePurchaseOrderInput')
 
 const UpdatePurchaseOrderInput = CreatePurchaseOrderInput.partial().openapi('UpdatePurchaseOrderInput')
+
+const CreatePurchaseOrderPaymentInput = z.object({
+  paymentType: z.enum(['advance', 'full', 'balance']),
+  amount: z.coerce.number().positive(),
+  paymentDate: z.string().nullish(),
+  reference: z.string().max(100).nullish(),
+  notes: z.string().nullish(),
+}).openapi('CreatePurchaseOrderPaymentInput')
 
 const CreateVendorInput = z.object({
   name: z.string().min(1).openapi({ example: 'Acme Supply Co.' }),
@@ -200,6 +210,7 @@ const CreateCustomerInput = z.object({
 
 const CreateStockRegisterInput = z.object({
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
+  unit: z.string().nullish(),
   description: z.string().nullish(),
   unit: z.string().nullish(),
   locationBin: z.string().nullish(),
@@ -223,6 +234,7 @@ const CreateMaterialIssueInput = z.object({
   issueNo: z.string().min(1).openapi({ example: 'MI-2024-001' }),
   date: z.string().nullish(),
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
+  unit: z.string().nullish(),
   description: z.string().nullish(),
   quantityIssued: z.number().positive(),
   issuedTo: z.string().nullish(),
@@ -311,6 +323,7 @@ const CreateMaterialReturnInput = z.object({
   msIssueId: z.string().uuid().nullable().nullish(),
   mrNumber: z.string().nullish(),
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
+  unit: z.string().nullish(),
   description: z.string().nullish(),
   quantityIssued: z.number().nullish(),
   quantityReturned: z.number().positive(),
@@ -377,6 +390,7 @@ const CreateRejectionReturnInput = z.object({
   date: z.string().nullish(),
   supplierName: z.string().min(1),
   partNumber: z.string().min(1).openapi({ example: 'PN-001' }),
+  unit: z.string().nullish(),
   quantityRejected: z.number().positive(),
   reason: z.string().nullish(),
   returnStatus: z.string().nullish().default('pending'),
@@ -440,6 +454,7 @@ registry.register('CreateBatchInput', CreateBatchInput)
 registry.register('SplitBatchInput', SplitBatchInput)
 registry.register('CreateDeliveryChallanInput', CreateDeliveryChallanInput)
 registry.register('CreatePurchaseOrderInput', CreatePurchaseOrderInput)
+registry.register('CreatePurchaseOrderPaymentInput', CreatePurchaseOrderPaymentInput)
 registry.register('CreateVendorInput', CreateVendorInput)
 registry.register('CreateInventoryAllocationInput', CreateInventoryAllocationInput)
 registry.register('CreatePOTermInput', CreatePOTermInput)
@@ -455,7 +470,7 @@ registry.register('CreateLocationInput', CreateLocationInput)
 
 module.exports = {
   CreateOrderRegisterInput, UpdateOrderRegisterInput,
-  CreatePurchaseOrderInput, UpdatePurchaseOrderInput,
+  CreatePurchaseOrderInput, UpdatePurchaseOrderInput, CreatePurchaseOrderPaymentInput,
   CreateVendorInput, UpdateVendorInput,
   CreateMaterialInwardInput, UpdateMaterialInwardInput,
   CreateBatchInput, UpdateBatchInput, SplitBatchInput,

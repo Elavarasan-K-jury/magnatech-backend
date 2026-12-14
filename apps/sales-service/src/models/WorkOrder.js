@@ -14,6 +14,7 @@ WorkOrder.init(
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'work_order_batch_number' },
     workOrderDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'work_order_date' },
     partNumberName: { type: DataTypes.STRING(200), allowNull: true, field: 'part_number_name' },
+    unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     quantity: { type: DataTypes.INTEGER, allowNull: true, field: 'quantity' },
     deliveryDate: { type: DataTypes.DATEONLY, allowNull: true, field: 'delivery_date' },

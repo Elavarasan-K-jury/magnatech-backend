@@ -36,12 +36,12 @@ const OutsourcingOrderItemInput = z.object({
 })
 
 const CreateOutsourcingOrderInput = z.object({
-  outsourcingPoNumber: z.string().min(1).openapi({ example: 'OPO-2026-001' }),
+  outsourcingPoNumber: z.string().min(1).max(100).openapi({ example: 'OPO-2026-001' }),
   supplierId: z.string().uuid(),
   poDate: z.string().nullish(),
-  supplierReference: z.string().nullish(),
+  supplierReference: z.string().max(500).nullish(),
   supplierReferenceDate: z.string().nullish(),
-  currency: z.string().nullish().default('Rs'),
+  currency: z.string().max(10).nullish().default('Rs'),
   status: z.enum(['draft', 'approved']).nullish().default('draft'),
   notes: z.string().nullish(),
   requiredDate: z.string().nullish(),
@@ -55,12 +55,12 @@ const CreateOutsourcingOrderInput = z.object({
   shippingAddressLine2: z.string().nullish(),
   shippingAddressLine3: z.string().nullish(),
   shippingAddressLine4: z.string().nullish(),
-  shippingState: z.string().nullish(),
-  shippingStateCode: z.string().nullish(),
-  shippingGstin: z.string().nullish(),
+  shippingState: z.string().max(100).nullish(),
+  shippingStateCode: z.string().max(10).nullish(),
+  shippingGstin: z.string().max(50).nullish(),
   deliveryNote: z.string().nullish(),
-  transportMode: z.string().nullish(),
-  paymentTerms: z.string().nullish(),
+  transportMode: z.string().max(100).nullish(),
+  paymentTerms: z.string().max(200).nullish(),
   items: z.array(OutsourcingOrderItemInput).min(1),
   termIds: z.array(z.string().uuid()).nullish(),
 }).openapi('CreateOutsourcingOrderInput')

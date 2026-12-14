@@ -53,7 +53,19 @@ const CreateMachineTypeInput = z.object({
 
 const UpdateMachineTypeInput = CreateMachineTypeInput.partial().openapi('UpdateMachineTypeInput')
 
+const CreateUnitInput = z.object({
+  code: z.string().trim().min(1).max(30).openapi({ example: 'pcs' }),
+  name: z.string().trim().min(1).max(100).openapi({ example: 'Pieces' }),
+  symbol: z.string().trim().max(30).nullish().openapi({ example: 'pcs' }),
+  category: z.string().trim().min(1).max(50).nullish().openapi({ example: 'Quantity' }),
+  sortOrder: z.number().int().nonnegative().nullish().openapi({ example: 0 }),
+  isActive: z.boolean().nullish().openapi({ example: true }),
+}).openapi('CreateUnitInput')
+
+const UpdateUnitInput = CreateUnitInput.partial().openapi('UpdateUnitInput')
+
 registry.register('CreateMachineTypeInput', CreateMachineTypeInput)
+registry.register('CreateUnitInput', CreateUnitInput)
 
 const UpdateCompanyInput = z.object({
   name: z.string().nullish(),
@@ -83,6 +95,7 @@ module.exports = {
   CreateSupplierScopeInput, UpdateSupplierScopeInput,
   CreateCustomerSegmentInput, UpdateCustomerSegmentInput,
   CreateMachineTypeInput, UpdateMachineTypeInput,
+  CreateUnitInput, UpdateUnitInput,
   UpdateNameConfigurationInput,
   CreateDocumentSeriesInput, UpdateDocumentSeriesInput,
   UpdateCompanyInput,

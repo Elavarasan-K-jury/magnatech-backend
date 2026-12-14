@@ -70,7 +70,7 @@ class EngineeringController {
   async getPartOptions(req, res, next) {
     try {
       const rows = await Part.findAll({
-        attributes: ['id', 'partNo', 'name', 'revision', 'make', 'manufacturingNo'],
+        attributes: ['id', 'partNo', 'name', 'revision', 'make', 'manufacturingNo', 'unit'],
         order: [['partNo', 'ASC']],
       })
       sendSuccess(res, rows, 'Part options fetched')

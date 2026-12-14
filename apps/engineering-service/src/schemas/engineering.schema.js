@@ -10,6 +10,7 @@ const CreateProductInput = z.object({
   productNo: z.string().min(1).openapi({ example: 'PROD-001' }),
   internalPn: z.string().nullish().openapi({ example: 'MT-PN-001' }),
   name: z.string().min(1).openapi({ example: 'Landing Gear Assembly' }),
+  unit: z.string().min(1).nullish().openapi({ example: 'pcs' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   drawingNo: z.string().nullish().openapi({ example: 'DW-1001' }),
   drawingRevision: z.string().nullish().openapi({ example: 'B' }),
@@ -40,6 +41,7 @@ const CreatePartInput = z.object({
   drawingRevision: z.string().nullish().openapi({ example: 'C' }),
   make: z.array(z.string()).nullish().openapi({ example: ['Make', 'Buy'] }),
   manufacturingNo: z.array(z.string()).nullish().openapi({ example: ['MN-001', 'MN-002'] }),
+  unit: z.string().min(1).openapi({ example: 'pcs' }),
 }).openapi('CreatePartInput')
 
 const UpdatePartInput = CreatePartInput.partial().openapi('UpdatePartInput')

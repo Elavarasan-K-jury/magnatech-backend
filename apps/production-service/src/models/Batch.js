@@ -11,6 +11,7 @@ Batch.init(
     productId: { type: DataTypes.STRING(100), allowNull: false, field: 'product_id' },
     productNo: { type: DataTypes.STRING(100), allowNull: true, field: 'product_no' },
     productName: { type: DataTypes.STRING(200), allowNull: true, field: 'product_name' },
+    unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     batchNumber: { type: DataTypes.STRING(100), allowNull: false, field: 'batch_number' },
     seriesPrefix: { type: DataTypes.STRING(100), allowNull: true, field: 'series_prefix' },
     seriesStart: { type: DataTypes.STRING(50), allowNull: true, field: 'series_start' },

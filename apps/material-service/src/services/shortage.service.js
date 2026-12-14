@@ -134,25 +134,126 @@ function shortageDisplay(requirements) {
 }
 
 class ShortageService {
+  async _partUnitMap(parts) {
+    const unique = [...new Set(parts.map((p) => String(p || '').trim()).filter(Boolean))]
+    const map = new Map()
+    if (!unique.length) return map
+    const [rows] = await sequelize.query(`
+      SELECT part_no, unit
+      FROM parts
+      WHERE deleted_at IS NULL
+        AND LOWER(part_no) IN (:parts)
+    `, { replacements: { parts: unique.map((p) => p.toLowerCase()) } })
+    for (const row of rows || []) {
+      if (row.unit) map.set(String(row.part_no).toLowerCase(), row.unit)
+    }
+    return map
+  }
+
   async _stockMap(parts) {
     const unique = [...new Set(parts.map((p) => String(p || '').trim()).filter(Boolean))]
     const map = new Map()
     if (!unique.length) return map
     const rows = await StockRegister.findAll({
-      attributes: ['partNumber', 'currentStock'],
+      attributes: ['partNumber', 'currentStock', 'unit'],
       where: { partNumber: { [Op.in]: unique } },
       paranoid: true,
     })
     for (const r of rows) {
       const key = String(r.partNumber).toLowerCase()
-      map.set(key, (map.get(key) || 0) + (Number(r.currentStock) || 0))
+      const unit = String(r.unit || '').toLowerCase()
+      const byUnit = map.get(key) || new Map()
+      byUnit.set(unit, (byUnit.get(unit) || 0) + (Number(r.currentStock) || 0))
+      map.set(key, byUnit)
     }
     return map
   }
 
-  async _stockFor(part) {
+  async _stockFor(part, unit = null) {
+    const key = String(part).toLowerCase()
     const map = await this._stockMap([part])
-    return map.get(String(part).toLowerCase()) || 0
+    const byUnit = map.get(key)
+    if (!byUnit) return 0
+    let target = String(unit || '').toLowerCase()
+    if (!target) {
+      const partUnits = await this._partUnitMap([part])
+      target = String(partUnits.get(key) || '').toLowerCase()
+    }
+    if (!target) return byUnit.size === 1 ? [...byUnit.values()][0] : 0
+    return byUnit.get(target) || 0
+  }
+
+  _poKey(plantId, partNumber, unit) {
+    return `${String(plantId || '')}::${String(partNumber || '').trim().toLowerCase()}::${String(unit || '').trim().toLowerCase()}`
+  }
+
+  async _poPendingMap(parts) {
+    const unique = [...new Set(parts.map((p) => String(p || '').trim().toLowerCase()).filter(Boolean))]
+    const map = new Map()
+    if (!unique.length) return map
+    const [rows] = await sequelize.query(`
+      SELECT pol.plant_id AS "plantId",
+             LOWER(TRIM(pol.part_number)) AS "partKey",
+             LOWER(TRIM(COALESCE(pol.unit, ''))) AS "unitKey",
+             SUM(GREATEST(pol.quantity - COALESCE(pil.received, 0) + COALESCE(pil.rejected, 0), 0)) AS pending,
+             (ARRAY_AGG(po.id ORDER BY po.created_at DESC))[1] AS "poId",
+             (ARRAY_AGG(po.po_number ORDER BY po.created_at DESC))[1] AS "poNumber"
+      FROM purchase_order_lines pol
+      JOIN purchase_orders po ON po.id = pol.purchase_order_id
+      LEFT JOIN (
+        SELECT purchase_order_line_id,
+               SUM(quantity_received) AS received,
+               SUM(quantity_rejected) AS rejected
+        FROM purchase_inward_lines
+        WHERE deleted_at IS NULL
+        GROUP BY purchase_order_line_id
+      ) pil ON pil.purchase_order_line_id = pol.id
+      WHERE po.deleted_at IS NULL
+        AND pol.deleted_at IS NULL
+        AND po.status IN ('approved', 'closed')
+        AND LOWER(TRIM(pol.part_number)) IN (:parts)
+      GROUP BY pol.plant_id, LOWER(TRIM(pol.part_number)), LOWER(TRIM(COALESCE(pol.unit, '')))
+    `, { replacements: { parts: unique } })
+    for (const row of rows || []) {
+      map.set(
+        this._poKey(row.plantId, row.partKey, row.unitKey),
+        { pending: toQty(row.pending), poId: row.poId || null, poNumber: row.poNumber || null }
+      )
+    }
+    return map
+  }
+
+  async _refreshPoStatuses(rows, { linkPo = null } = {}) {
+    const active = (rows || []).filter((row) => row.status === 'open' || row.status === 'po_created')
+    if (!active.length) return
+    const [poPending, partUnits] = await Promise.all([
+      this._poPendingMap(active.map((row) => row.partNumber)),
+      this._partUnitMap(active.map((row) => row.partNumber)),
+    ])
+    const shortageTotals = new Map()
+    const keys = new Map()
+    for (const row of active) {
+      const partKey = String(row.partNumber || '').trim().toLowerCase()
+      const unit = row.unit || partUnits.get(partKey) || ''
+      const key = this._poKey(row.plantId, row.partNumber, unit)
+      keys.set(row.id, key)
+      shortageTotals.set(key, toQty((shortageTotals.get(key) || 0) + toQty(row.pendingQty)))
+    }
+    for (const row of active) {
+      const key = keys.get(row.id)
+      const po = poPending.get(key)
+      const covered = toQty(row.pendingQty) > 0 && po && toQty(po.pending) >= toQty(shortageTotals.get(key))
+      const status = covered ? 'po_created' : 'open'
+      const updates = {}
+      if (row.status !== status) updates.status = status
+      if (covered) {
+        const poId = linkPo?.id || po.poId
+        const poNumber = linkPo?.poNumber || po.poNumber
+        if (poId && String(row.poId || '') !== String(poId)) updates.poId = poId
+        if (poNumber && row.poNumber !== poNumber) updates.poNumber = poNumber
+      }
+      if (Object.keys(updates).length) await row.update(updates)
+    }
   }
 
   async _close(row, extraNote = '', notify = true) {
@@ -160,19 +261,20 @@ class ShortageService {
       if (Number(row.pendingQty) !== 0) await row.update({ pendingQty: 0 })
       return
     }
-    const stock = notify ? await this._stockFor(row.partNumber) : null
+    const stock = notify ? await this._stockFor(row.partNumber, row.unit) : null
     await row.update({ status: 'closed', pendingQty: 0 })
     if (!notify) return
     notifyProcurement(
       'stock_shortage_closed',
       `Shortage closed: ${row.partNumber}`,
-      `Stock updated — ${qty(stock)} available${row.mrNumber ? ` (MR ${row.mrNumber})` : ''}${extraNote ? `. ${extraNote}` : ''}`,
+      `Stock updated — ${qty(stock)} ${row.unit || ''} available${row.mrNumber ? ` (MR ${row.mrNumber})` : ''}${extraNote ? `. ${extraNote}` : ''}`.trim(),
       { shortageId: row.id, partNumber: row.partNumber, mrNumber: row.mrNumber }
     )
   }
 
   _notifyOpened(row, partNumber, required, stock, pending, titlePrefix = 'Shortage') {
-    const body = `Work order ${row.workOrderBatchNumber || '-'}: required ${qty(required)}, available ${qty(stock)}, pending ${qty(pending)}`
+    const unitLabel = row.unit ? ` ${row.unit}` : ''
+    const body = `Work order ${row.workOrderBatchNumber || '-'}: required ${qty(required)}${unitLabel}, available ${qty(stock)}${unitLabel}, pending ${qty(pending)}${unitLabel}`
     notifyProcurement(
       'stock_shortage_opened',
       `${titlePrefix}: ${partNumber} — ${qty(pending)} to procure`,
@@ -193,7 +295,9 @@ class ShortageService {
     if (!workOrderId || !partNumber) return
     const canonicalPart = requirements[0]?.componentPartNo || rows[0]?.partNumber || partNumber
     const required = requirements.reduce((sum, req) => sum + requiredQty(req), 0)
-    const stock = await this._stockFor(canonicalPart)
+    const partUnits = await this._partUnitMap([canonicalPart])
+    const canonicalUnit = requirements.find((req) => req.unit)?.unit || rows.find((row) => row.unit)?.unit || partUnits.get(String(canonicalPart).toLowerCase()) || null
+    const stock = await this._stockFor(canonicalPart, canonicalUnit)
     const pending = Math.max(0, required - stock)
     const activeRows = rows.filter((row) => row.status !== 'closed')
     const primary = activeRows[0] || rows[0] || null
@@ -215,7 +319,7 @@ class ShortageService {
         workOrderBatchNumber: source.workOrderBatchNumber || null,
         partNumber: canonicalPart,
         partName: source.componentPartName || null,
-        unit: source.unit || null,
+        unit: canonicalUnit,
         ...display,
         requiredQty: required,
         pendingQty: pending,
@@ -234,7 +338,7 @@ class ShortageService {
       workOrderBatchNumber: source.workOrderBatchNumber || primary.workOrderBatchNumber || null,
       partNumber: canonicalPart,
       partName: source.componentPartName || primary.partName || null,
-      unit: source.unit || primary.unit || null,
+      unit: canonicalUnit || primary.unit || null,
       ...display,
       requiredQty: required,
       pendingQty: pending,
@@ -349,7 +453,7 @@ class ShortageService {
   async _evaluateLegacyRequirement(req) {
     const required = requiredQty(req)
     if (required <= 0) return
-    const stock = await this._stockFor(req.componentPartNo)
+    const stock = await this._stockFor(req.componentPartNo, req.unit)
     const existing = await StockShortage.findOne({ where: { requirementId: req.id } })
 
     if (stock >= required) {
@@ -365,7 +469,7 @@ class ShortageService {
         requiredQty: required,
         pendingQty: pending,
         partName: req.componentPartName || existing.partName,
-        unit: req.unit || existing.unit,
+        unit: req.unit || existing.unit || null,
         mrNumber: req.mrNumber || existing.mrNumber,
         workOrderId: req.workOrderId || existing.workOrderId,
         workOrderBatchNumber: req.workOrderBatchNumber || existing.workOrderBatchNumber,
@@ -407,15 +511,18 @@ class ShortageService {
     const parts = (po.lines || []).map((l) => l.partNumber).filter(Boolean)
     if (!parts.length) return
     const partSet = new Set(parts.map((p) => String(p).toLowerCase()))
-    const open = await StockShortage.findAll({ where: { status: 'open' } })
-    for (const row of open) {
-      if (!partSet.has(String(row.partNumber).toLowerCase())) continue
-      await row.update({ poId: po.id, poNumber: po.poNumber, status: 'po_created' })
+    const active = await StockShortage.findAll({ where: { status: { [Op.in]: ['open', 'po_created'] } } })
+    const matching = active.filter((row) => partSet.has(String(row.partNumber).toLowerCase()))
+    if (!matching.length) return
+    const openIds = new Set(matching.filter((row) => row.status === 'open').map((row) => row.id))
+    await this._refreshPoStatuses(matching, { linkPo: po })
+    for (const row of matching) {
+      if (!openIds.has(row.id) || row.status !== 'po_created') continue
       notifyProcurement(
         'stock_shortage_po_created',
         `PO ${po.poNumber} created for ${row.partNumber}`,
-        `Shortage for MR ${row.mrNumber || '-'} now covered by purchase order ${po.poNumber} (${qty(row.pendingQty)} pending)`,
-        { shortageId: row.id, partNumber: row.partNumber, poNumber: po.poNumber, poId: po.id }
+        `Shortage for MR ${row.mrNumber || '-'} now covered by purchase order ${row.poNumber || po.poNumber} (${qty(row.pendingQty)} pending)`,
+        { shortageId: row.id, partNumber: row.partNumber, poNumber: row.poNumber || po.poNumber, poId: row.poId || po.id }
       )
     }
   }
@@ -442,12 +549,17 @@ class ShortageService {
   /* ─── Incoming inspection completed (stock updated) ─── */
 
   async onInspectionDone(inward, affectedLines) {
+    const unitByPart = new Map()
+    for (const line of affectedLines || []) {
+      if (line.partNumber && line.unit) unitByPart.set(line.partNumber, line.unit)
+    }
     const parts = [...new Set((affectedLines || []).map((l) => l.partNumber).filter(Boolean))]
     for (const part of parts) {
-      const mine = (affectedLines || []).filter((l) => l.partNumber === part)
+      const unit = unitByPart.get(part) || null
+      const mine = (affectedLines || []).filter((l) => l.partNumber === part && (!unit || !l.unit || l.unit === unit))
       const accepted = mine.reduce((s, l) => s + (Number(l.quantityAccepted) || 0), 0)
       const rejected = mine.reduce((s, l) => s + (Number(l.quantityRejected) || 0), 0)
-      const stock = await this._stockFor(part)
+      const stock = await this._stockFor(part, unit)
       const rows = await StockShortage.findAll({
         where: { partNumber: part, status: { [Op.ne]: 'closed' } },
         order: [['createdAt', 'ASC']],
@@ -479,9 +591,9 @@ class ShortageService {
           notifyProcurement(
             'stock_shortage_inspection',
             rejected > 0
-              ? `Inspection done: ${qty(rejected)} rejected for ${part} — ${qty(pending)} still pending`
-              : `Inspection done for ${part} — ${qty(pending)} still pending`,
-            `Accepted ${qty(accepted)}, rejected ${qty(rejected)}. Stock ${qty(stock)}. Raise a new PO for the pending quantity.`,
+              ? `Inspection done: ${qty(rejected)}${unit ? ` ${unit}` : ''} rejected for ${part} — ${qty(pending)}${unit ? ` ${unit}` : ''} still pending`
+              : `Inspection done for ${part} — ${qty(pending)}${unit ? ` ${unit}` : ''} still pending`,
+            `Accepted ${qty(accepted)}${unit ? ` ${unit}` : ''}, rejected ${qty(rejected)}${unit ? ` ${unit}` : ''}. Stock ${qty(stock)}${unit ? ` ${unit}` : ''}. Raise a new PO for the pending quantity.`,
             { shortageId: row.id, partNumber: row.partNumber, accepted, rejected, pending }
           )
         }
@@ -502,13 +614,13 @@ class ShortageService {
     for (const row of rows) {
       const partNumber = String(row.partNumber || '').trim()
       if (!partNumber) continue
-      const key = partNumber.toLowerCase()
-      if (excludeParts.has(key)) continue
+      if (excludeParts.has(partNumber.toLowerCase())) continue
+      const key = `${partNumber.toLowerCase()}::${String(row.unit || '').toLowerCase()}`
       const item = byPart.get(key) || {
         id: row.id,
         partNumber,
         description: null,
-        unit: null,
+        unit: row.unit || null,
         currentStock: 0,
         reorderLevel: 0,
       }
@@ -608,6 +720,7 @@ class ShortageService {
       StockShortage.findAll({ where: shortageWhere, order: [['createdAt', 'ASC']] }),
       this._bomSubAssemblyMap(),
     ])
+    await this._refreshPoStatuses(shortageRows)
 
     const shortageIndex = new Map()
     for (const row of shortageRows) {
@@ -861,7 +974,7 @@ class ShortageService {
     const rows = await StockShortage.findAll({ where, order: [['createdAt', 'ASC']] })
 
     const parts = rows.map((r) => r.partNumber)
-    const stockMap = await this._stockMap(parts)
+    const [stockMap, partUnits] = await Promise.all([this._stockMap(parts), this._partUnitMap(parts)])
 
     const reqIds = [...new Set(rows.filter((r) => r.requirementId).map((r) => r.requirementId))]
     const reqStatus = new Map()
@@ -877,12 +990,14 @@ class ShortageService {
     }
 
     const pools = new Map()
-    const output = []
 
     for (const row of rows) {
       const key = String(row.partNumber).toLowerCase()
-      if (!pools.has(key)) pools.set(key, stockMap.get(key) || 0)
-      let pool = pools.get(key)
+      const unit = String(row.unit || partUnits.get(key) || '').toLowerCase()
+      const poolKey = `${key}::${unit}`
+      const stockForUnit = stockMap.get(key)?.get(unit) || 0
+      if (!pools.has(poolKey)) pools.set(poolKey, stockForUnit)
+      let pool = pools.get(poolKey)
 
       if (row.requirementId) {
         const st = reqStatus.get(String(row.requirementId))
@@ -898,7 +1013,6 @@ class ShortageService {
               { shortageId: row.id, partNumber: row.partNumber, mrNumber: row.mrNumber }
             )
           }
-          if (includeClosed) output.push({ ...row.toJSON(), source: 'requirement', availableStock: stockMap.get(key) || 0 })
           continue
         }
       }
@@ -908,7 +1022,7 @@ class ShortageService {
         const avail = Math.min(pool, required)
         const pending = required - avail
         pool -= avail
-        pools.set(key, pool)
+        pools.set(poolKey, pool)
 
         if (pending <= 0) {
           await this._close(row)
@@ -916,10 +1030,17 @@ class ShortageService {
           await row.update({ pendingQty: pending })
         }
       }
+    }
 
-      if (includeClosed || row.status !== 'closed') {
-        output.push({ ...row.toJSON(), source: 'requirement', availableStock: stockMap.get(key) || 0 })
-      }
+    await this._refreshPoStatuses(rows.filter((row) => row.status !== 'closed'))
+
+    const output = []
+    for (const row of rows) {
+      if (!includeClosed && row.status === 'closed') continue
+      const key = String(row.partNumber).toLowerCase()
+      const unit = String(row.unit || partUnits.get(key) || '').toLowerCase()
+      const stockForUnit = stockMap.get(key)?.get(unit) || 0
+      output.push({ ...row.toJSON(), source: 'requirement', availableStock: stockForUnit })
     }
 
     const activeParts = new Set(

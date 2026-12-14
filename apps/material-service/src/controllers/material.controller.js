@@ -70,6 +70,14 @@ class MaterialController {
     try { const result = await materialService.findPurchaseOrderById(req.params.id); sendSuccess(res, result, 'Purchase order fetched') }
     catch (e) { next(e) }
   }
+  async createPurchaseOrderPayment(req, res, next) {
+    try { const result = await materialService.createPurchaseOrderPayment(req.params.id, req.body, meta(req)); sendSuccess(res, result, 'Purchase order payment recorded', 201) }
+    catch (e) { next(e) }
+  }
+  async findPurchaseOrderPayments(req, res, next) {
+    try { const result = await materialService.findPurchaseOrderPayments(req.params.id); sendSuccess(res, result, 'Purchase order payments fetched') }
+    catch (e) { next(e) }
+  }
   async getLastPurchases(req, res, next) {
     try {
       const raw = req.query.partNumbers ?? req.query.partNumber ?? ''

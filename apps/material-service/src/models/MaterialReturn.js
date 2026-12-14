@@ -15,6 +15,7 @@ MaterialReturn.init({
   msIssueId: { type: DataTypes.UUID, allowNull: true, field: 'ms_issue_id' },
   mrNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'mr_number' },
   partNumber: { type: DataTypes.STRING(200), allowNull: false, field: 'part_number' },
+  unit: { type: DataTypes.STRING(50), allowNull: true },
   description: { type: DataTypes.STRING(500), allowNull: true, field: 'description' },
   quantityIssued: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'quantity_issued' },
   quantityReturned: { type: DataTypes.DECIMAL(15, 4), allowNull: false, field: 'quantity_returned' },

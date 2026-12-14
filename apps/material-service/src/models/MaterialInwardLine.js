@@ -11,6 +11,7 @@ MaterialInwardLine.init(
     partId: { type: DataTypes.UUID, allowNull: true, field: 'part_id' },
     materialCode: { type: DataTypes.STRING(100), allowNull: true, field: 'material_code' },
     quantity: { type: DataTypes.DECIMAL(15, 4), allowNull: false },
+    unit: { type: DataTypes.STRING(50), allowNull: true },
     storageRackNo: { type: DataTypes.STRING(50), allowNull: true, field: 'storage_rack_no' },
     rmPricePerPiece: { type: DataTypes.DECIMAL(15, 4), allowNull: true, field: 'rm_price_per_piece' },
     heatCode: { type: DataTypes.STRING(100), allowNull: true, field: 'heat_code' },

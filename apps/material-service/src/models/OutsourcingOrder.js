@@ -31,7 +31,7 @@ OutsourcingOrder.init(
     shippingAddressLine4: { type: DataTypes.TEXT, allowNull: true, field: 'shipping_address_line4' },
     shippingState: { type: DataTypes.STRING(100), allowNull: true, field: 'shipping_state' },
     shippingStateCode: { type: DataTypes.STRING(10), allowNull: true, field: 'shipping_state_code' },
-    shippingGstin: { type: DataTypes.STRING(20), allowNull: true, field: 'shipping_gstin' },
+    shippingGstin: { type: DataTypes.STRING(50), allowNull: true, field: 'shipping_gstin' },
     deliveryNote: { type: DataTypes.TEXT, allowNull: true, field: 'delivery_note' },
     transportMode: { type: DataTypes.STRING(100), allowNull: true, field: 'transport_mode' },
     paymentTerms: { type: DataTypes.STRING(200), allowNull: true, field: 'payment_terms' },

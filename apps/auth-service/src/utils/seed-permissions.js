@@ -171,6 +171,7 @@ const HEADLINES = [
       { label: 'Supplier Scope', slugs: ['SETTINGS_SUPPLIER_SCOPE_MANAGE'] },
       { label: 'Customer Segment', slugs: ['SETTINGS_CUSTOMER_SEGMENT_MANAGE'] },
       { label: 'Machine Types', slugs: ['SETTINGS_MACHINE_TYPE_MANAGE'] },
+      { label: 'Units', slugs: ['SETTINGS_UNIT_MANAGE'] },
       { label: 'Matrix Skills', slugs: ['SETTINGS_SKILL_MATRIX_FIELD_VIEW', 'SETTINGS_SKILL_MATRIX_FIELD_MANAGE'] },
       { label: 'Backup', slugs: ['SETTINGS_BACKUP_VIEW', 'SETTINGS_BACKUP_MANAGE'] },
     ],

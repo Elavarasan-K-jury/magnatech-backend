@@ -13,6 +13,7 @@ RouteCard.init(
     productId: { type: DataTypes.STRING(100), allowNull: true, field: 'product_id' },
     workOrderBatchNumber: { type: DataTypes.STRING(100), allowNull: true, field: 'work_order_batch_number' },
     partNumberName: { type: DataTypes.STRING(200), allowNull: true, field: 'part_number_name' },
+    unit: { type: DataTypes.STRING(50), allowNull: true, field: 'unit' },
     revision: { type: DataTypes.STRING(50), allowNull: true, field: 'revision' },
     dateCreated: { type: DataTypes.DATEONLY, allowNull: true, field: 'date_created' },
     totalOperations: { type: DataTypes.INTEGER, defaultValue: 0, field: 'total_operations' },

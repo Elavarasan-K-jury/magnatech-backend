@@ -15,6 +15,7 @@ Part.init(
     drawingRevision: { type: DataTypes.STRING(50), allowNull: true, field: 'drawing_revision' },
     make: { type: DataTypes.JSON, allowNull: true, field: 'make' },
     manufacturingNo: { type: DataTypes.JSON, allowNull: true, field: 'manufacturing_no' },
+    unit: { type: DataTypes.STRING(50), allowNull: false },
   },
   { sequelize, tableName: 'parts', paranoid: true }
 )

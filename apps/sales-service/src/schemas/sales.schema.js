@@ -58,6 +58,7 @@ const CreateQuotationInput = z.object({
   date: z.string().nullish().openapi({ example: '2024-01-15' }),
   customerName: z.string().min(1).openapi({ example: 'Acme Corp' }),
   partNumberName: z.string().nullish().openapi({ example: 'PN-1001 / Bearing' }),
+  unit: z.string().nullish().openapi({ example: 'pcs' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 100 }),
   price: z.number().positive().nullish().openapi({ example: 2500.00 }),
@@ -72,6 +73,7 @@ const UpdateQuotationInput = CreateQuotationInput.partial().openapi('UpdateQuota
 const CreateQuotationLineInput = z.object({
   productId: z.string().nullish().openapi({ example: 'PRD-001' }),
   productNoName: requiredString('PRD-001 / iPhone'),
+  unit: z.string().nullish().openapi({ example: 'pcs' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 100 }),
   price: z.number().positive().nullish().openapi({ example: 2500.00 }),
@@ -92,6 +94,7 @@ const CustomerOrderAttachmentInput = z.object({
 const CreateCustomerOrderLineInput = z.object({
   productId: z.string().nullish().openapi({ example: 'PRD-001' }),
   productNoName: requiredString('PRD-001 / iPhone'),
+  unit: z.string().nullish().openapi({ example: 'pcs' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 50 }),
   price: z.number().min(0).nullish().openapi({ example: 25.00 }),
@@ -177,6 +180,7 @@ const CreateWorkOrderInput = z.object({
   workOrderBatchNumber: z.string().min(1).openapi({ example: 'WO-2024-001' }),
   workOrderDate: z.string().nullish().openapi({ example: '2024-02-05' }),
   partNumberName: z.string().nullish().openapi({ example: 'PN-1001 / Bearing' }),
+  unit: z.string().nullish().openapi({ example: 'pcs' }),
   revision: z.string().nullish().openapi({ example: 'A' }),
   quantity: z.number().positive().nullish().openapi({ example: 50 }),
   deliveryDate: z.string().nullish().openapi({ example: '2024-03-15' }),
