@@ -2,7 +2,7 @@ const {
   hashPassword, verifyPassword, needsPasswordRehash, signToken, verifyToken, AppError, NotFoundError,
   redisSet, redisGet, redisDel,
   startExclusiveSession, isRefreshTokenActive, touchSessionAfterRefresh, revokeSession,
-  revokeAllUserSessions, invalidateSessionVerdicts,
+  revokeAllUserSessions, invalidateSessionVerdicts, decryptAssociations,
 } = require('@aerospace/shared-utils')
 const { config } = require('../config')
 const { User, RolePermission, Permission, LoginLog, UserPermission, Plant, sequelize } = require('../models')
@@ -12,6 +12,7 @@ const {
   checkLoginAllowed, recordLoginFailure, clearLoginFailures,
   consumeOtpSend, checkOtpVerifyAllowed, recordOtpVerifyFailure, clearOtpVerifyFailures,
 } = require('../utils/authThrottle')
+const { activityLogService } = require('./activityLog.service')
 const { createPasswordChangeToken, consumePasswordChangeToken } = require('../utils/passwordChangeToken')
 const { plantAssignmentService, plantAccessPayload } = require('./plantAssignment.service')
 const { plantService } = require('./plant.service')
@@ -143,12 +144,18 @@ class AuthService {
     })
     if (!user || !user.isActive) {
       await recordLoginFailure(email)
+      await activityLogService.recordLoginFailure({
+        userId: user?.id || null,
+        meta,
+        reason: user ? 'inactive_user' : 'unknown_user',
+      })
       throw new AppError(401, 'Invalid email or password')
     }
 
     const valid = await verifyPassword(password, user.passwordHash)
     if (!valid) {
       await recordLoginFailure(email)
+      await activityLogService.recordLoginFailure({ userId: user.id, meta, reason: 'invalid_password' })
       throw new AppError(401, 'Invalid email or password')
     }
 
@@ -266,6 +273,7 @@ class AuthService {
       order: [['createdAt', 'DESC']],
       limit,
     })
+    await decryptAssociations(logs)
     return logs.map((l) => ({
       id: l.id,
       userId: l.userId,
@@ -471,6 +479,7 @@ class AuthService {
     const stored = await redisGet(`otp:${email}`)
     if (!stored || stored !== String(otp)) {
       await recordOtpVerifyFailure(email)
+      await activityLogService.recordLoginFailure({ meta, reason: 'invalid_otp' })
       throw new AppError(401, 'Invalid or expired OTP')
     }
     await clearOtpVerifyFailures(email)
@@ -482,6 +491,11 @@ class AuthService {
     })
     if (!user || !user.isActive) {
       await recordLoginFailure(email)
+      await activityLogService.recordLoginFailure({
+        userId: user?.id || null,
+        meta,
+        reason: user ? 'inactive_user' : 'unknown_user',
+      })
       throw new AppError(401, 'Invalid email or password')
     }
 

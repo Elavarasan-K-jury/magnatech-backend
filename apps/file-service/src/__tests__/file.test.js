@@ -82,6 +82,20 @@ describe('File Service', () => {
       expect(res.body.data.originalName).toBe('test.txt')
     })
 
+    it('should return the file size as a number', async () => {
+      File.create.mockResolvedValue({
+        id: 'file-uuid', originalName: 'test.pdf', key: 'mock-key.pdf',
+        mimetype: 'application/pdf', size: '1397495', provider: 'local', uploadedBy: 'user-uuid',
+      })
+
+      const res = await request(app)
+        .post('/api/files/upload')
+        .attach('file', Buffer.from('hello'), 'test.pdf')
+
+      expect(res.status).toBe(201)
+      expect(res.body.data.size).toBe(1397495)
+    })
+
     it('should return 400 without file', async () => {
       const res = await request(app).post('/api/files/upload')
       expect(res.status).toBe(400)

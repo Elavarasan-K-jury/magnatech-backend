@@ -88,7 +88,7 @@ const CustomerOrderAttachmentInput = z.object({
   url: z.string().min(1).openapi({ example: '/uploads/drawing.pdf' }),
   key: z.string().nullish(),
   mimetype: z.string().nullish(),
-  size: z.number().nullish(),
+  size: z.coerce.number().nonnegative().nullish(),
 }).openapi('CustomerOrderAttachmentInput')
 
 const CreateCustomerOrderLineInput = z.object({

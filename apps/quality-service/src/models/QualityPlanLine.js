@@ -11,6 +11,7 @@ QualityPlanLine.init(
       type: DataTypes.UUID, allowNull: false, field: 'quality_plan_id',
       references: { model: 'quality_plans', key: 'id' }, onDelete: 'CASCADE',
     },
+    sequenceNo: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0, field: 'sequence_no' },
     balloonNo: { type: DataTypes.STRING(50), allowNull: true, field: 'balloon_no' },
     zone: { type: DataTypes.STRING(50), allowNull: true, field: 'zone' },
     dimnDesc: { type: DataTypes.TEXT, allowNull: true, field: 'dimn_desc' },

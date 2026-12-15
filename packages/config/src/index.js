@@ -240,6 +240,8 @@ const gatewayConfig = {
   port: parseInt(process.env.GATEWAY_PORT || '4000', 10),
   nodeEnv,
   redis: redisConfig,
+  jwt: jwtConfig,
+  internalApiKey,
   authServicePort: parseInt(process.env.AUTH_SERVICE_PORT || '4001', 10),
   fileServicePort: parseInt(process.env.FILE_SERVICE_PORT || '4003', 10),
   materialServicePort: parseInt(process.env.MATERIAL_SERVICE_PORT || '4004', 10),

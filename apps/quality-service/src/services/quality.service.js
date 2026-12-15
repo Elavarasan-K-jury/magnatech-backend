@@ -42,6 +42,16 @@ function balloonSortValue(value) {
   return match ? parseFloat(match[0]) : Number.MAX_SAFE_INTEGER
 }
 
+function sortQualityPlanLines(lines) {
+  return [...(lines || [])].sort((a, b) => {
+    const sequence = (a.sequenceNo ?? 0) - (b.sequenceNo ?? 0)
+    if (sequence) return sequence
+    const created = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+    if (created) return created
+    return String(a.id || '').localeCompare(String(b.id || ''))
+  })
+}
+
 function faiCharacteristicGroupKey(row) {
   const balloon = String(row.referenceLocation || '').trim()
   return balloon ? `balloon:${balloon.toLowerCase()}` : `char:${row.charNo ?? ''}`
@@ -230,7 +240,8 @@ class QualityService {
     })
     const data = rows.map((r) => {
       const json = r.toJSON()
-      return { ...json, lineCount: (json.lines || []).length }
+      const lines = sortQualityPlanLines(json.lines)
+      return { ...json, lines, lineCount: lines.length }
     })
     return { data, total: count, page: parseInt(page), limit: parseInt(limit) }
   }
@@ -342,7 +353,7 @@ class QualityService {
     if (fromProcess === true) headerData.finalInspection = true
     const plan = await QualityPlan.create(headerData)
     if (lines.length) {
-      await QualityPlanLine.bulkCreate(lines.map((l) => ({ ...l, qualityPlanId: plan.id })))
+      await QualityPlanLine.bulkCreate(lines.map((l, sequenceNo) => ({ ...l, qualityPlanId: plan.id, sequenceNo })))
     }
     return this.findQualityPlanById(plan.id)
   }
@@ -350,7 +361,10 @@ class QualityService {
   async findQualityPlanById(id) {
     const plan = await QualityPlan.findByPk(id)
     if (!plan) throw new NotFoundError('Quality Plan')
-    const lines = await QualityPlanLine.findAll({ where: { qualityPlanId: id } })
+    const lines = await QualityPlanLine.findAll({
+      where: { qualityPlanId: id },
+      order: [['sequenceNo', 'ASC'], ['createdAt', 'ASC'], ['id', 'ASC']],
+    })
     const json = plan.toJSON()
     return { ...json, lines, lineCount: lines.length }
   }
@@ -366,7 +380,7 @@ class QualityService {
     await plan.update(headerData)
     if (lines) {
       await QualityPlanLine.destroy({ where: { qualityPlanId: id } })
-      await QualityPlanLine.bulkCreate(lines.map((l) => ({ ...l, qualityPlanId: id })))
+      await QualityPlanLine.bulkCreate(lines.map((l, sequenceNo) => ({ ...l, qualityPlanId: id, sequenceNo })))
     }
     return this.findQualityPlanById(id)
   }

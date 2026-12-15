@@ -4,6 +4,7 @@ const Permission = require('./Permission')
 const RolePermission = require('./RolePermission')
 const User = require('./User')
 const LoginLog = require('./LoginLog')
+const ActivityLog = require('./ActivityLog')
 const UserPermission = require('./UserPermission')
 const StorageConfig = require('./StorageConfig')
 const AuthSession = require('./AuthSession')
@@ -27,6 +28,7 @@ RolePermission.belongsTo(Permission, { foreignKey: 'permissionId', as: 'permissi
 RolePermission.belongsTo(Role, { foreignKey: 'roleId', as: 'role' })
 
 LoginLog.belongsTo(User, { foreignKey: 'userId', as: 'user' })
+ActivityLog.belongsTo(User, { foreignKey: 'userId', as: 'user' })
 AuthSession.belongsTo(User, { foreignKey: 'userId', as: 'user' })
 User.hasMany(AuthSession, { foreignKey: 'userId', as: 'sessions' })
 
@@ -43,5 +45,5 @@ UserPermission.belongsTo(User, { foreignKey: 'userId', as: 'user' })
 Permission.belongsTo(Permission, { foreignKey: 'parentId', as: 'parent' })
 Permission.hasMany(Permission, { foreignKey: 'parentId', as: 'children' })
 
-module.exports = { Department, Role, Permission, RolePermission, User, LoginLog, UserPermission, StorageConfig, AuthSession, Plant, UserPlantAssignment, sequelize }
+module.exports = { Department, Role, Permission, RolePermission, User, LoginLog, ActivityLog, UserPermission, StorageConfig, AuthSession, Plant, UserPlantAssignment, sequelize }
 module.exports.default = sequelize

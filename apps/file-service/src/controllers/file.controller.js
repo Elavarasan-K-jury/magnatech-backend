@@ -35,7 +35,7 @@ class FileController {
         originalName: record.originalName,
         key: record.key,
         mimetype: record.mimetype,
-        size: record.size,
+        size: Number(record.size),
         url: storageService.getUrl(key),
       }, 'File uploaded', 201)
     } catch (error) { next(error) }
@@ -53,7 +53,7 @@ class FileController {
         originalName: record.originalName,
         key: record.key,
         mimetype: record.mimetype,
-        size: record.size,
+        size: Number(record.size),
         provider: record.provider,
         url: storageService.getUrl(record.key),
         createdAt: record.createdAt,
@@ -76,7 +76,7 @@ class FileController {
         originalName: r.originalName,
         key: r.key,
         mimetype: r.mimetype,
-        size: r.size,
+        size: Number(r.size),
         provider: r.provider,
         url: storageService.getUrl(r.key),
         createdAt: r.createdAt,

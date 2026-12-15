@@ -2,6 +2,7 @@ const { sendSuccess, sendError } = require('@aerospace/shared-utils')
 const { StorageConfig, User, RolePermission, Permission, UserPermission } = require('../models')
 const { config } = require('../config')
 const { expandSlugs, getHeadlineSlugFor } = require('../utils/permission-tree')
+const { activityLogService } = require('../services/activityLog.service')
 
 const internalAuth = (req, res, next) => {
   const key = req.headers['x-api-key']
@@ -12,6 +13,13 @@ const internalAuth = (req, res, next) => {
 }
 
 class InternalController {
+  async createActivityLogs(req, res, next) {
+    try {
+      const result = await activityLogService.createEvents(req.body?.events)
+      sendSuccess(res, result, 'Activity logs recorded', 201)
+    } catch (error) { next(error) }
+  }
+
   async getActiveStorageConfig(req, res, next) {
     try {
       const record = await StorageConfig.findOne({ where: { isActive: true }, order: [['createdAt', 'DESC']] })

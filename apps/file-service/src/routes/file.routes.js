@@ -2,8 +2,9 @@ const { Router } = require('express')
 const multer = require('multer')
 const { fileController } = require('../controllers')
 const { authenticate, requirePermission } = require('../middleware')
+const { MAX_FILE_SIZE_BYTES } = require('../config')
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 100 * 1024 * 1024 } })
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_SIZE_BYTES } })
 
 const router = Router()
 

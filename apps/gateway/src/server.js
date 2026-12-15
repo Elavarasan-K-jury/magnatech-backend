@@ -10,6 +10,7 @@ const { config } = require('./config')
 const { errorHandler } = require('./middleware')
 const { buildMergedSpec } = require('./utils/swagger')
 const { getRedisClient } = require('@aerospace/shared-utils')
+const activityAudit = require('./audit/activity')
 
 const app = express()
 
@@ -99,14 +100,22 @@ app.get('/api/v1/capabilities', (_req, res) => {
 })
 app.use(licence.middleware)
 app.get('/api/v1/license/status', licence.statusHandler)
+app.use(activityAudit.activityAudit)
 
 const flushLicence = () => {
   try {
     licence.shutdown()
   } catch (_) { /* ignore */ }
 }
-process.on('SIGTERM', () => { flushLicence(); process.exit(0) })
-process.on('SIGINT', () => { flushLicence(); process.exit(0) })
+const shutdown = async () => {
+  flushLicence()
+  try {
+    await activityAudit.shutdown()
+  } catch (_) { /* ignore */ }
+  process.exit(0)
+}
+process.on('SIGTERM', () => { shutdown() })
+process.on('SIGINT', () => { shutdown() })
 // ---------------------------------------------------------------------------
 
 function pathStartsWith(prefix) {

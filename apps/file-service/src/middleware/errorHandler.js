@@ -1,9 +1,17 @@
 const { AppError, sendError } = require('@aerospace/shared-utils')
 const { ValidationError } = require('sequelize')
+const { MAX_FILE_SIZE_MB } = require('../config')
 
 const errorHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) {
     return sendError(res, err.message, err.statusCode)
+  }
+
+  if (err.name === 'MulterError') {
+    const message = err.code === 'LIMIT_FILE_SIZE'
+      ? `File is too large. Maximum allowed size is ${MAX_FILE_SIZE_MB} MB.`
+      : err.message
+    return sendError(res, message, err.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
   }
 
   if (err instanceof ValidationError) {
